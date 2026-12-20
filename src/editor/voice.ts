@@ -1,5 +1,6 @@
 import { StateEffect, StateField } from "@codemirror/state";
 import { Decoration, EditorView, WidgetType, type DecorationSet } from "@codemirror/view";
+import { parseVoice, toHiragana, toKatakana, type VoiceCommand } from "./voiceCommands";
 
 /**
  * 音声入力。Chrome の端末内音声認識（Web Speech API の processLocally）だけを使い、音声は端末の外に出さない。
@@ -11,13 +12,14 @@ import { Decoration, EditorView, WidgetType, type DecorationSet } from "@codemir
 const LANG = "ja-JP";
 const OPTS = { langs: [LANG], processLocally: true };
 
-type RecResult = { isFinal: boolean; 0: { transcript: string } };
+type RecResult = ArrayLike<{ transcript: string }> & { isFinal: boolean };
 type RecEvent = { resultIndex: number; results: ArrayLike<RecResult> };
 type Rec = {
   lang: string;
   continuous: boolean;
   interimResults: boolean;
   processLocally: boolean;
+  maxAlternatives: number;
   start(): void;
   stop(): void;
   abort(): void;
@@ -164,14 +166,33 @@ const interimField = StateField.define<DecorationSet>({
   provide: (f) => EditorView.decorations.from(f),
 });
 
-export const voiceInput = interimField;
+// 直前に声で入れた文の位置（「変換」「取り消し」の対象）。他の人の変更や手での入力に合わせてずらす
+const setLast = StateEffect.define<{ from: number; to: number } | null>();
+const lastField = StateField.define<{ from: number; to: number } | null>({
+  create: () => null,
+  update(v, tr) {
+    for (const e of tr.effects) if (e.is(setLast)) return e.value;
+    if (!v || !tr.docChanged) return v;
+    let touched = false;
+    tr.changes.iterChangedRanges((a, b) => {
+      if (a < v.to && b > v.from) touched = true;
+    });
+    return touched ? null : { from: tr.changes.mapPos(v.from, 1), to: tr.changes.mapPos(v.to, -1) };
+  },
+});
+
+export const voiceInput = [interimField, lastField];
 
 /**
  * 音声入力を始める。確定した文はカーソル位置に入れる（元に戻すで1文ずつ戻せる）。
  * 戻り値を呼ぶと止まる（話しかけの文を確定してから）。止まったら onEnd（エラーで止まったときはその説明つき）。
  * 戻り値に true を渡すと、確定を待たずにその場で捨てる（ページを離れるとき用。onEnd は呼ばない）。
  */
-export function startVoice(view: EditorView, onEnd: (error?: string) => void): (discard?: boolean) => void {
+export function startVoice(
+  view: EditorView,
+  onEnd: (error?: string) => void,
+  notify: (message: string) => void = () => {},
+): (discard?: boolean) => void {
   const R = recognition();
   if (!R) {
     onEnd("この端末では音声入力が使えません");
@@ -182,30 +203,79 @@ export function startVoice(view: EditorView, onEnd: (error?: string) => void): (
   rec.continuous = true;
   rec.interimResults = true;
   rec.processLocally = true;
+  rec.maxAlternatives = 5; // 「変換」で選べる候補
   let stopped = false;
   let error: string | undefined;
   let ended = false;
+  let alts: string[] = []; // 直前の文の候補（[0] が入れたもの）
+  let altIndex = 0;
+
+  /** 直前に声で入れた文を置き換える（「変換」「カタカナ」「取り消し」） */
+  const runCommand = (command: VoiceCommand) => {
+    const last = view.state.field(lastField, false);
+    if (!last) return notify("直前に声で入れた文が見つかりません");
+    const cur = view.state.sliceDoc(last.from, last.to);
+    let next: string;
+    if (command === "undo") next = "";
+    else if (command === "katakana") next = toKatakana(cur);
+    else if (command === "hiragana") next = toHiragana(cur);
+    else {
+      if (alts.length < 2) return notify("ほかの候補がありません");
+      altIndex = (altIndex + 1) % alts.length;
+      next = alts[altIndex];
+    }
+    if (next === cur && command !== "undo") return notify(command === "next" ? "ほかの候補がありません" : "変えられる文字がありません");
+    view.dispatch({
+      changes: { from: last.from, to: last.to, insert: next },
+      selection: { anchor: last.from + next.length },
+      effects: setLast.of(command === "undo" ? null : { from: last.from, to: last.from + next.length }),
+      userEvent: "input.voice",
+      scrollIntoView: true,
+    });
+  };
 
   rec.onresult = (e) => {
     if (ended) return;
-    let final = "";
+    const finals: RecResult[] = [];
     let interim = "";
     for (let i = e.resultIndex; i < e.results.length; i++) {
       const r = e.results[i];
-      if (r.isFinal) final += r[0].transcript;
+      if (r.isFinal) finals.push(r);
       else interim += r[0].transcript;
     }
     const { state } = view;
-    const effects = [];
-    let changes;
-    if (final) {
-      const sel = state.selection.main;
-      const text = tidyTranscript(final, state.sliceDoc(Math.max(0, sel.from - 1), sel.from));
-      if (text) changes = state.replaceSelection(text);
+    const interimAt = (pos: number) => setInterim.of(interim ? { pos, text: interim.trim() } : null);
+    if (!finals.length) return view.dispatch({ effects: interimAt(state.selection.main.head) });
+
+    const sel = state.selection.main;
+    const before = state.sliceDoc(Math.max(0, sel.from - 1), sel.from);
+    const toText = (t: string) => {
+      const p = parseVoice(tidyTranscript(t, before));
+      return p.kind === "text" ? p.text : null;
+    };
+    const parsed = parseVoice(tidyTranscript(finals.map((r) => r[0].transcript).join(""), before));
+    if (parsed.kind === "command") {
+      view.dispatch({ effects: interimAt(state.selection.main.head) });
+      return runCommand(parsed.command);
     }
-    const head = changes ? state.update(changes).state.selection.main.head : state.selection.main.head;
-    effects.push(setInterim.of(interim ? { pos: head, text: interim.trim() } : null));
-    view.dispatch(changes ? { ...changes, effects, userEvent: "input.voice", scrollIntoView: true } : { effects });
+    const text = parsed.text;
+    if (!text) return view.dispatch({ effects: interimAt(sel.head) });
+    // 候補は1文で届いたときだけ（言い直しの「変換」用）
+    alts = [text];
+    altIndex = 0;
+    if (finals.length === 1) {
+      for (let i = 1; i < finals[0].length; i++) {
+        const t = toText(finals[0][i].transcript);
+        if (t && !alts.includes(t)) alts.push(t);
+      }
+    }
+    view.dispatch({
+      changes: { from: sel.from, to: sel.to, insert: text },
+      selection: { anchor: sel.from + text.length },
+      effects: [setLast.of({ from: sel.from, to: sel.from + text.length }), interimAt(sel.from + text.length)],
+      userEvent: "input.voice",
+      scrollIntoView: true,
+    });
   };
   rec.onerror = (e) => {
     if (e.error === "no-speech" || e.error === "aborted") return; // しばらく黙っていただけ

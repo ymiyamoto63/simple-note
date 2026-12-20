@@ -96,7 +96,7 @@ export function PageView({ id }: { id: string }) {
       stopVoice.current = null;
       setListening(false);
       if (err) toast(err);
-    });
+    }, toast);
   };
   // Ctrl/Cmd+Shift+Space で開始・停止、話している間は Esc でも止まる
   useEffect(() => {
