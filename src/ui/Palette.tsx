@@ -30,7 +30,7 @@ export function Palette({ onClose }: { onClose: () => void }) {
 
   useEffect(() => {
     let alive = true;
-    if (!parsed.terms.length && !parsed.tags.length && !parsed.folder) {
+    if (!parsed.terms.length && !parsed.folder) {
       setHits([]);
       return;
     }
@@ -68,12 +68,13 @@ export function Palette({ onClose }: { onClose: () => void }) {
       ];
     }
     const fq = fold(parsed.text);
-    const ftags = parsed.tags.map(fold);
     const ffolder = parsed.folder ? fold(parsed.folder) : null;
     const scored: { page: Page; s: number }[] = [];
     for (const p of pages) {
-      if (ffolder && fold(p.folder ?? "") !== ffolder) continue;
-      if (ftags.length && !ftags.every((t) => p.tags.some((x) => fold(x).startsWith(t)))) continue;
+      if (ffolder) {
+        const f = fold(p.folder ?? "");
+        if (f !== ffolder && !f.startsWith(ffolder + "/")) continue;
+      }
       let s = fq ? fuzzyScore(fq, fold(p.title || "無題")) : 1;
       if (s <= 0) continue;
       const r = recentRank.get(p.id);
@@ -137,7 +138,7 @@ export function Palette({ onClose }: { onClose: () => void }) {
           ref={input}
           class="palette-input"
           value={q}
-          placeholder="ページ名・本文を検索、なければ Enter で作成（#タグ in:フォルダ）"
+          placeholder="ページ名・本文を検索、なければ Enter で作成（in:ワークスペース で絞り込み）"
           onInput={(e) => setQ((e.target as HTMLInputElement).value)}
           onKeyDown={onKey}
         />

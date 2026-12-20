@@ -1,4 +1,6 @@
 import { renameLinks } from "./links";
+import { normalizeWorkspace } from "../../shared/frontmatter";
+import { movedFolder } from "./workspace";
 import { ulid } from "ulid";
 import type { Page } from "../../shared/types";
 import * as idb from "./idb";
@@ -79,7 +81,7 @@ export function subscribePage(id: string, fn: (p: Page, remote: boolean) => void
 }
 const emitPage = (p: Page, isRemote: boolean) => pageListeners.get(p.id)?.forEach((f) => f(p, isRemote));
 
-const toSearchDoc = (p: Page) => ({ id: p.id, title: p.title, body: p.body, tags: p.tags, folder: p.folder });
+const toSearchDoc = (p: Page) => ({ id: p.id, title: p.title, body: p.body, folder: p.folder });
 
 function putPage(p: Page) {
   state.pages.set(p.id, p);
@@ -296,6 +298,19 @@ export function fillTemplate(body: string, title: string, now = new Date()) {
   return body.replace(/\{\{\s*(日付|時刻|名前|タイトル)\s*\}\}/g, (_m, k: string) => (k === "日付" ? date : k === "時刻" ? time : k === "名前" ? state.me : title));
 }
 
+// ---- ワークスペース ----
+/** ワークスペースの名前を変える（＝配下のページの置き場所を書き換える）。入れ子も一緒に移る。変えたページ数を返す */
+export function renameWorkspace(from: string, to: string) {
+  let n = 0;
+  for (const p of [...state.pages.values()]) {
+    const next = movedFolder(p.folder, from, to);
+    if (next === undefined || next === p.folder) continue;
+    editPage(p.id, { folder: next }, { auto: true });
+    n++;
+  }
+  return n;
+}
+
 // ---- 編集中の合図 ----
 let lastPresence: { id: string; editing: () => boolean } | null = null;
 export function watchPresence(pageId: string, editing: () => boolean) {
@@ -316,14 +331,13 @@ export function editorsOf(pageId: string) {
 }
 
 // ---- 編集 ----
-export function createPage(init: Partial<Pick<Page, "title" | "body" | "folder" | "tags">> = {}): Page {
+export function createPage(init: Partial<Pick<Page, "title" | "body" | "folder">> = {}): Page {
   const now = Date.now();
   const p: Page = {
     id: ulid(),
     title: init.title ?? "",
     body: init.body ?? "",
-    folder: init.folder ?? null,
-    tags: init.tags ?? [],
+    folder: normalizeWorkspace(init.folder),
     pinned: false,
     etag: null,
     itemId: null,
@@ -341,10 +355,11 @@ export function createPage(init: Partial<Pick<Page, "title" | "body" | "folder" 
   return p;
 }
 
-export function editPage(id: string, patch: Partial<Pick<Page, "title" | "body" | "folder" | "tags" | "pinned">>, opts: { auto?: boolean } = {}) {
+export function editPage(id: string, patch: Partial<Pick<Page, "title" | "body" | "folder" | "pinned">>, opts: { auto?: boolean } = {}) {
   const cur = state.pages.get(id);
   if (!cur) return;
   if (patch.title !== undefined && patch.title !== cur.title) scheduleRenameFollow(id, cur.title);
+  if (patch.folder !== undefined) patch = { ...patch, folder: normalizeWorkspace(patch.folder) };
   const next: Page = { ...cur, ...patch, updatedAt: Date.now(), updatedBy: state.me };
   putPage(next);
   if (!opts.auto && (patch.body !== undefined || patch.title !== undefined)) markMine(id);
