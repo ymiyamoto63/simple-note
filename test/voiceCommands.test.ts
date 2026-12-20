@@ -15,6 +15,14 @@ describe("音声入力の言葉のコマンド", () => {
     expect(text("鍵括弧確認鍵括弧閉じ")).toBe("「確認」");
     expect(text("括弧注括弧閉じ")).toBe("（注）");
   });
+  it("「改行」が「開業」と認識されても、言い終わりなら改行にする", () => {
+    expect(text("開業")).toBe("\n");
+    expect(text("開業。")).toBe("\n");
+    expect(text("今日の議題、開業")).toBe("今日の議題\n");
+    expect(text("今日の議題かいぎょう次")).toBe("今日の議題\n次");
+    expect(text("改行。")).toBe("\n");
+    expect(text("来月開業する店")).toBe("来月開業する店");
+  });
   it("ふだんの言葉は記号にしない", () => {
     expect(text("かっこいいデザイン")).toBe("かっこいいデザイン");
     expect(text("まるで点数のよう")).toBe("まるで点数のよう");
