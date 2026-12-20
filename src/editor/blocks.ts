@@ -461,8 +461,8 @@ function loadMermaid() {
           })
         : import("mermaid").then((m) => m.default);
     mermaidP = load.then((m) => {
-      const dark = matchMedia("(prefers-color-scheme: dark)").matches;
-      m.initialize({ startOnLoad: false, securityLevel: "strict", theme: dark ? "dark" : "default", fontFamily: "inherit" });
+      // 画面は常に白地なので図も明るいテーマ
+      m.initialize({ startOnLoad: false, securityLevel: "strict", theme: "default", fontFamily: "inherit" });
       return m;
     });
   }
