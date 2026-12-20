@@ -402,3 +402,9 @@ kbd { font-family: var(--font); font-size: 11px; padding: 1px 6px; border: 1px s
   .app.is-drawer .side-backdrop { display: block; position: fixed; inset: 0; z-index: 45; background: rgba(0, 0, 0, .25); }
   .ws-page, .ws-row { padding-top: 7px; padding-bottom: 7px; }
 }
+
+/* 音声入力 */
+.icon.is-rec { color: #e5484d; background: color-mix(in srgb, #e5484d 12%, transparent); animation: rec-pulse 1.4s ease-in-out infinite; }
+@keyframes rec-pulse { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, #e5484d 18%, transparent); } }
+.cm-voice-interim { color: var(--muted); text-decoration: underline dotted; text-underline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { .icon.is-rec { animation: none; } }

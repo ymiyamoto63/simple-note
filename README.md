@@ -45,6 +45,7 @@ SharePoint への自動コピー（下記）を有効にすると、全ページ
 | ページへのリンク | `[[` |
 | トグルの開閉 | Cmd/Ctrl + Enter |
 | 戻る・進む | Cmd/Ctrl + [ / ] |
+| 音声入力の開始・停止 | Cmd/Ctrl + Shift + Space（話している間は Esc でも止まる） |
 
 - `/` メニューの各項目の右にショートカットが出ます。見出し・リスト・引用のキーは今の行（選んだ行）を変え、もう一度押すと元に戻ります。トグルとコードは選んだ行を中に包みます。数字の並びは Notion と同じです。
 - Excel の範囲を貼ると Markdown の表になります（Shift を押しながら貼るとそのまま）。
@@ -61,6 +62,8 @@ SharePoint への自動コピー（下記）を有効にすると、全ページ
 - **名前を変えてもリンクはそのまま**：リンクはページの ID を指すので切れません。さらに、他のページに貼ったリンクの表示名が旧名のままなら、自動で新しい名前に書き換えます。
 - **ファイルの添付**：PDF・Excel などをページのどこに落としても添付され、本文にリンク（📎）が入ります。貼り付けでも可。100MBまで。
 - **ゴミ箱**：削除の直後に出る「元に戻す」で一手で戻せます。30日間はゴミ箱からも戻せます。
+- **音声入力**：ページ右上の 🎤（または Cmd/Ctrl + Shift + Space）で話すと、カーソル位置に文字が入ります（話し途中は薄く表示、確定した文だけ本文に入る。もう一度押すと止まる。Cmd/Ctrl+Z で1文ずつ戻せる）。認識は Chrome が端末の中だけで行い、**音声は社外にもサーバーにも送りません**。使えるのは PC 版の Chrome 139 以降（Windows / Mac / Linux）で、初回だけ日本語の認識データを端末に入れます。Android など端末内で認識できないブラウザではボタンは出ません（スマホは Gboard などキーボードのマイクを使ってください）。
+  - **https が必要です**。ブラウザは http のページにマイクを使わせません。社内 CA の証明書で https にするか、情シスに Chrome ポリシー [`OverrideSecurityRestrictionsOnInsecureOrigin`](https://chromeenterprise.google/policies/#OverrideSecurityRestrictionsOnInsecureOrigin) へ `http://<このサーバー>:8080` を登録してもらってください（試すだけなら `chrome://flags/#unsafely-treat-insecure-origin-as-secure`）。http のままだと 🎤 を押したときに案内が出ます。
 
 ## しくみ
 
