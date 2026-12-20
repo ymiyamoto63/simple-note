@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Page } from "../shared/types";
-import { allWorkspaces, ancestors, buildTree, isUnder, movedFolder } from "../src/lib/workspace";
+import { allWorkspaces, ancestors, buildTree, droppedInto, isUnder, movedFolder } from "../src/lib/workspace";
 
 const page = (id: string, title: string, folder: string | null): Page => ({
   id, title, body: "", folder, pinned: false, etag: null, itemId: null, updatedBy: "", createdAt: 0, updatedAt: 0,
@@ -32,5 +32,15 @@ describe("ワークスペース", () => {
     expect(movedFolder(null, "開発", "技術")).toBeUndefined();
     expect(isUnder("開発/設計", "開発")).toBe(true);
     expect(isUnder("開発部", "開発")).toBe(false);
+  });
+
+  it("ワークスペースを別のワークスペースへドラッグすると、その中に入れ子で移る", () => {
+    expect(droppedInto("総務", "管理")).toBe("管理/総務");
+    expect(droppedInto("開発/設計", "管理")).toBe("管理/設計");
+    expect(droppedInto("開発/設計", null)).toBe("設計"); // 一番上の段へ
+    expect(droppedInto("開発/設計", "開発")).toBe("開発/設計"); // 今の親 → 動かない
+    expect(droppedInto("開発", "開発")).toBe("開発");
+    expect(droppedInto("開発", "開発/設計")).toBeNull(); // 自分の配下へは移せない
+    expect(droppedInto("開発", "開発部")).toBe("開発部/開発");
   });
 });
