@@ -1,0 +1,201 @@
+import { useEffect, useState } from "preact/hooks";
+import { navigate, usePath } from "../lib/router";
+import { createPage, login, markNoticesRead, state, unreadCount } from "../lib/store";
+import { useStore } from "../lib/useStore";
+import { Palette } from "./Palette";
+import { PageView } from "./PageView";
+import { Home } from "./Home";
+import { Trash } from "./Trash";
+import { isTypingTarget, modKey, nameOf, timeAgo } from "./util";
+import { lazy, Suspense } from "preact/compat";
+import { openCopilot } from "../lib/copilot";
+import { copilotUrl } from "./copilot";
+import type { ToastAction } from "./toast";
+
+const DemoBar = import.meta.env.VITE_DEMO === "1" ? lazy(() => import("../demo/DemoBar").then((m) => ({ default: m.DemoBar }))) : null;
+
+export function newPage(title = "", folder: string | null = null) {
+  const p = createPage({ title, folder });
+  navigate(`/p/${p.id}`);
+  return p;
+}
+
+export function App() {
+  useStore();
+  const path = usePath();
+  const [palette, setPalette] = useState(false);
+  const [toast, setToast] = useState<{ text: string; action?: ToastAction } | null>(null);
+
+  useEffect(() => {
+    let t: ReturnType<typeof setTimeout>;
+    const show = (v: { text: string; action?: ToastAction }, ms: number) => {
+      setToast(v);
+      clearTimeout(t);
+      t = setTimeout(() => setToast(null), ms);
+    };
+    const onDemo = (e: Event) => show({ text: (e as CustomEvent<string>).detail }, 3000);
+    const onApp = (e: Event) => {
+      const d = (e as CustomEvent<{ text: string; action?: ToastAction; ms: number }>).detail;
+      show(d, d.ms);
+    };
+    addEventListener("demo-toast", onDemo);
+    addEventListener("app-toast", onApp);
+    return () => {
+      removeEventListener("demo-toast", onDemo);
+      removeEventListener("app-toast", onApp);
+    };
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const mod = e.metaKey || e.ctrlKey;
+      if (mod && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPalette((v) => !v);
+        return;
+      }
+      if (mod && e.key === "[") {
+        e.preventDefault();
+        history.back();
+        return;
+      }
+      if (mod && e.key === "]") {
+        e.preventDefault();
+        history.forward();
+        return;
+      }
+      // エディタの外で c 一打で新規作成（Cmd+N はブラウザに奪われるため）
+      if (!mod && !e.altKey && e.key === "c" && !isTypingTarget(e.target) && !palette) {
+        e.preventDefault();
+        newPage();
+      }
+    };
+    addEventListener("keydown", onKey);
+    return () => removeEventListener("keydown", onKey);
+  }, [palette]);
+
+  const pageId = path.startsWith("/p/") ? path.slice(3) : null;
+
+  return (
+    <div class="app">
+      <header class="topbar">
+        <a
+          class="brand"
+          href="/"
+          onClick={(e) => {
+            e.preventDefault();
+            navigate("/");
+          }}
+        >
+          <span class="brand-mark" />
+          ノート
+        </a>
+        <button class="search-trigger" onClick={() => setPalette(true)}>
+          <span>ページを開く・作る</span>
+          <kbd>{modKey}K</kbd>
+        </button>
+        <button class="copilot-trigger" title="Copilot を画面の右に開く。本文を右クリックすると、選んだ部分を Copilot に頼めます" onClick={() => openCopilot(copilotUrl())}>
+          Copilot
+        </button>
+        <Notices />
+        <SaveDot />
+      </header>
+      {DemoBar && (
+        <Suspense fallback={null}>
+          <DemoBar pageId={pageId} />
+        </Suspense>
+      )}
+      {state.error && <div class="banner">{state.error}</div>}
+      <main class="main">
+        {!state.ready ? null : state.needLogin ? (
+          <Login />
+        ) : !state.firstSyncDone ? (
+          <div class="notfound">
+            <p class="muted">ページを読み込んでいます…</p>
+          </div>
+        ) : pageId ? <PageView key={pageId} id={pageId} /> : path === "/trash" ? <Trash /> : <Home onOpenPalette={() => setPalette(true)} />}
+      </main>
+      {palette && <Palette onClose={() => setPalette(false)} />}
+      {toast && (
+        <div class="toast">
+          {toast.text}
+          {toast.action && (
+            <button
+              class="toast-action"
+              onClick={() => {
+                toast.action!.run();
+                setToast(null);
+              }}
+            >
+              {toast.action.label}
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SaveDot() {
+  const s = state.saveState;
+  const label = s === "saved" ? "保存済み" : s === "pending" ? "保存中" : s === "offline" ? "オフライン（手元に保存済み・復帰後に送信）" : "保存できていません";
+  return <span class={`save-dot is-${s}`} title={label} aria-label={label} />;
+}
+
+/** ログインは無い。誰が書いたかを表示するための名前を、最初に一度だけ入れてもらう */
+function Login() {
+  return (
+    <form
+      class="empty-hero"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const v = (new FormData(e.currentTarget).get("name") as string) ?? "";
+        if (v.trim()) void login(v);
+      }}
+    >
+      <h1>ノート</h1>
+      <p>はじめに、あなたの名前を入れてください。編集した人として表示されます（このブラウザに保存されます）。</p>
+      <input class="name-input" name="name" placeholder="例: 宮本" maxLength={40} autoComplete="name" ref={(el) => el?.focus()} />
+      <button class="primary" type="submit">
+        はじめる
+      </button>
+    </form>
+  );
+}
+
+/** 更新のお知らせ: 自分が書いたページを誰かが変えた時。この端末だけで数える（サーバーには何も足さない） */
+function Notices() {
+  const [open, setOpen] = useState(false);
+  const n = unreadCount();
+  const list = state.notices.filter((x) => state.pages.has(x.pageId)).slice(0, 20);
+  return (
+    <div class="notice-wrap">
+      <button class="notice-btn" title="自分が書いたページの更新" aria-label={`お知らせ ${n}件`} onClick={() => setOpen(!open)}>
+        🔔{n > 0 && <span class="badge">{n > 9 ? "9+" : n}</span>}
+      </button>
+      {open && (
+        <div class="notice-pop" onMouseLeave={() => setOpen(false)}>
+          <h4>
+            自分が書いたページの更新
+            {n > 0 && <button onClick={() => markNoticesRead()}>すべて既読</button>}
+          </h4>
+          {list.map((x) => (
+            <button
+              class={"notice-item" + (x.read ? "" : " is-unread")}
+              onClick={() => {
+                setOpen(false);
+                navigate(`/p/${x.pageId}`);
+              }}
+            >
+              {state.pages.get(x.pageId)!.title || "無題"}
+              <small>
+                {nameOf(x.by)}さんが更新・{timeAgo(x.at)}
+              </small>
+            </button>
+          ))}
+          {!list.length && <div class="notice-empty">まだありません。自分が書いたページを誰かが更新すると、ここに出ます。</div>}
+        </div>
+      )}
+    </div>
+  );
+}

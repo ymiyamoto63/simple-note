@@ -1,0 +1,25 @@
+# 依存とビルド成果物
+node_modules/
+dist/
+dist-demo/
+*.tsbuildinfo
+
+# 実行時のデータ（本番データ・バックアップはリポジトリに入れない）
+data/
+backups/
+
+# 秘密情報（.env.example だけ登録する）
+.env
+.env.*
+!.env.example
+
+# ログ・OS・エディタ
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# 配布用zip
+*.zip

@@ -1,0 +1,48 @@
+{
+  "name": "light-notes",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "dev:api": "PORT=8787 DATA_DIR=./data BACKUP_DIR=./backups STATIC_DIR=./dist node --watch server/main.ts",
+    "build": "vite build",
+    "start": "node server/main.ts",
+    "typecheck": "tsc -b",
+    "test": "vitest run",
+    "build:demo": "vite build -c vite.demo.config.ts && node scripts/inline-demo.mjs"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.13",
+    "hono": "^5.0.3",
+    "ulid": "^3.0.2",
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "@codemirror/autocomplete": "^6.20.4",
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/lang-markdown": "^6.5.3",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/language-data": "^6.5.2",
+    "@codemirror/search": "^6.7.3",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.3",
+    "@lezer/highlight": "^1.2.5",
+    "@lezer/markdown": "^1.8.3",
+    "@preact/preset-vite": "^2.10.6",
+    "@types/node": "^26.6.12",
+    "@types/ws": "^8.18.2",
+    "fflate": "^0.8.4",
+    "happy-dom": "^21.0.4",
+    "mermaid": "^13.0.0",
+    "node-diff3": "^4.0.0",
+    "preact": "^11.3.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "description": "社内向けの軽いノート。dependencies はサーバーが使う物だけ（画面側は Vite でまとめるので devDependencies）"
+}

@@ -1,0 +1,609 @@
+import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
+import { type EditorState, type Range, StateEffect, StateField, type Text } from "@codemirror/state";
+import { Decoration, type DecorationSet, EditorView, WidgetType, keymap } from "@codemirror/view";
+import { editorEnv } from "./env";
+import { formatTable, splitRow } from "../lib/table";
+import { AGG_LABEL, AGG_ORDER, type AggKind, aggregate, columnInfo, filterRows, formatNum, parseFilter, sortRows } from "../lib/tableView";
+
+/**
+ * 複数行にまたがる描画（トグル・表・Mermaid）。ブロック置換は StateField から出す必要がある。
+ * どれもカーソルが中に入ると生の Markdown に戻る。
+ */
+
+// ---------- トグル（<details><summary>） ----------
+
+export type Toggle = {
+  index: number;
+  depth: number;
+  from: number; // <details> 行の先頭
+  to: number; // </details> 行の末尾
+  headerTo: number; // summary 行の末尾
+  footerFrom: number; // </details> 行の先頭
+  summary: string;
+  defaultOpen: boolean;
+};
+
+const OPEN_RE = /^\s*<details(\s+open)?\s*>\s*(?:<summary>(.*?)<\/summary>\s*)?$/i;
+const SUMMARY_RE = /^\s*<summary>(.*?)<\/summary>\s*$/i;
+const CLOSE_RE = /^\s*<\/details>\s*$/i;
+const FENCE_RE = /^\s*(```|~~~)/;
+
+export function findToggles(doc: Text): Toggle[] {
+  const out: Toggle[] = [];
+  const stack: Omit<Toggle, "to" | "footerFrom">[] = [];
+  let fence: string | null = null;
+  let index = 0;
+  for (let i = 1; i <= doc.lines; i++) {
+    const line = doc.line(i);
+    const text = line.text;
+    const f = FENCE_RE.exec(text);
+    if (f) {
+      if (!fence) fence = f[1];
+      else if (f[1] === fence) fence = null;
+      continue;
+    }
+    if (fence) continue;
+    const m = OPEN_RE.exec(text);
+    if (m) {
+      let summary = m[2];
+      let headerTo = line.to;
+      if (summary === undefined && i < doc.lines) {
+        const next = doc.line(i + 1);
+        const s = SUMMARY_RE.exec(next.text);
+        if (s) {
+          summary = s[1];
+          headerTo = next.to;
+          i++;
+        }
+      }
+      stack.push({ index: index++, depth: stack.length + 1, from: line.from, headerTo, summary: summary ?? "詳細", defaultOpen: !!m[1] });
+      continue;
+    }
+    if (CLOSE_RE.test(text) && stack.length) {
+      const t = stack.pop()!;
+      out.push({ ...t, to: line.to, footerFrom: line.from });
+    }
+  }
+  return out.sort((a, b) => a.from - b.from);
+}
+
+export const setToggle = StateEffect.define<{ index: number; open: boolean }>();
+export const loadToggleState = StateEffect.define<(boolean | null)[]>();
+
+const toggleOpen = StateField.define<(boolean | null)[]>({
+  create: () => [],
+  update(v, tr) {
+    for (const e of tr.effects) {
+      if (e.is(loadToggleState)) v = e.value;
+      if (e.is(setToggle)) {
+        v = v.slice();
+        v[e.value.index] = e.value.open;
+      }
+    }
+    return v;
+  },
+});
+
+const isOpen = (state: EditorState, t: Toggle) => state.field(toggleOpen)[t.index] ?? t.defaultOpen;
+
+class ToggleWidget extends WidgetType {
+  constructor(readonly t: Toggle, readonly open: boolean) {
+    super();
+  }
+  eq(o: ToggleWidget) {
+    return o.open === this.open && o.t.summary === this.t.summary && o.t.index === this.t.index && o.t.from === this.t.from && o.t.depth === this.t.depth;
+  }
+  toDOM(view: EditorView) {
+    const el = document.createElement("div");
+    el.className = `cm-toggle depth-${this.t.depth}` + (this.open ? " is-open" : "");
+    const arrow = document.createElement("span");
+    arrow.className = "cm-toggle-arrow";
+    arrow.setAttribute("role", "button");
+    arrow.setAttribute("aria-expanded", String(this.open));
+    arrow.onmousedown = (e) => {
+      e.preventDefault();
+      flipToggle(view, this.t);
+    };
+    const label = document.createElement("span");
+    label.className = "cm-toggle-summary";
+    label.textContent = stripTags(this.t.summary) || "詳細";
+    label.onmousedown = (e) => {
+      e.preventDefault();
+      // summary の文字をクリックしたら、そこを編集できるようにする
+      view.dispatch({ selection: { anchor: this.t.headerTo - "</summary>".length } });
+      view.focus();
+    };
+    el.append(arrow, label);
+    return el;
+  }
+  ignoreEvent() {
+    return true;
+  }
+}
+
+class EmptyBlock extends WidgetType {
+  eq() {
+    return true;
+  }
+  toDOM() {
+    const el = document.createElement("div");
+    el.className = "cm-toggle-end";
+    return el;
+  }
+}
+
+const stripTags = (s: string) => s.replace(/<[^>]+>/g, "").trim();
+
+export function flipToggle(view: EditorView, t: Toggle) {
+  const open = !isOpen(view.state, t);
+  const sel = view.state.selection.main.head;
+  const effects = [setToggle.of({ index: t.index, open })];
+  // 閉じる時にカーソルが中にあると生のHTMLが見えたままになるので、外へ出す
+  const moveOut = !open && sel >= t.from && sel <= t.to;
+  view.dispatch({
+    effects,
+    selection: moveOut ? { anchor: Math.min(view.state.doc.length, t.to + 1) } : undefined,
+  });
+  const env = view.state.facet(editorEnv);
+  env?.toggles.save(view.state.field(toggleOpen));
+}
+
+// ---------- 表 ----------
+
+type Cell = { text: string; pos: number };
+function parseTable(doc: Text, from: number, to: number): { rows: Cell[][]; aligns: string[] } {
+  const first = doc.lineAt(from).number;
+  const last = doc.lineAt(to).number;
+  const rows: Cell[][] = [];
+  let aligns: string[] = [];
+  for (let l = first; l <= last; l++) {
+    const line = doc.line(l);
+    if (l === first + 1) {
+      aligns = splitRow(line.text).map((a) => {
+        a = a.trim();
+        return a.startsWith(":") && a.endsWith(":") ? "center" : a.endsWith(":") ? "right" : "left";
+      });
+      continue;
+    }
+    const cells = splitRow(line.text);
+    // セルの位置（クリックでそのセルにカーソルを置くため）
+    let cursor = line.from;
+    const out: Cell[] = cells.map((text) => {
+      const at = text ? line.text.indexOf(text, cursor - line.from) : -1;
+      const pos = at >= 0 ? line.from + at : cursor;
+      cursor = at >= 0 ? pos + text.length : cursor;
+      return { text, pos };
+    });
+    rows.push(out);
+  }
+  return { rows, aligns };
+}
+
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+function inlineHtml(s: string) {
+  return esc(s.replace(/\\\|/g, "|"))
+    .replace(/&lt;br\s*\/?&gt;/gi, "<br>")
+    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/(^|[^*])\*([^*]+)\*/g, "$1<em>$2</em>")
+    .replace(/~~([^~]+)~~/g, "<s>$1</s>")
+    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_m, t, u) => (/^(https?:|\/|attachments\/)/.test(u) ? `<a class="cm-link" data-href="${u}">${t}</a>` : t));
+}
+
+/**
+ * 表の見え方（並べ替え・絞り込み・集計の種類）。本文には書かず、開いている間だけ覚える。
+ * 同じ見出しの表は、編集して描き直しても同じ見え方を保つ。
+ */
+type TableViewState = { sort: { col: number; dir: 1 | -1 } | null; filter: string; agg: Record<number, AggKind>; filterOpen: boolean };
+const tableViews = new WeakMap<EditorView, Map<string, TableViewState>>();
+function viewStateFor(view: EditorView, key: string): TableViewState {
+  let m = tableViews.get(view);
+  if (!m) tableViews.set(view, (m = new Map()));
+  let st = m.get(key);
+  if (!st) m.set(key, (st = { sort: null, filter: "", agg: {}, filterOpen: false }));
+  return st;
+}
+
+class TableWidget extends WidgetType {
+  constructor(readonly source: string, readonly from: number, readonly to: number) {
+    super();
+  }
+  eq(o: TableWidget) {
+    return o.source === this.source && o.from === this.from;
+  }
+  toDOM(view: EditorView) {
+    const { rows, aligns } = parseTable(view.state.doc, this.from, this.to);
+    const header = rows[0] ?? [];
+    const body = rows.slice(1).map((cells) => ({ cells: cells.map((c) => c.text), src: cells }));
+    const ncol = Math.max(header.length, ...body.map((r) => r.cells.length));
+    const infos = Array.from({ length: ncol }, (_, j) => columnInfo(body.map((r) => r.cells), j));
+    const st = viewStateFor(view, header.map((h) => h.text).join("|"));
+
+    const wrap = document.createElement("div");
+    wrap.className = "cm-table-wrap";
+    // 道具（絞り込み）: 行が多い表か、絞り込み中の時だけ出す
+    const tools = document.createElement("div");
+    tools.className = "cm-table-tools";
+    const filterBtn = document.createElement("button");
+    filterBtn.type = "button";
+    filterBtn.className = "cm-table-filter-btn";
+    filterBtn.title = "絞り込み（例: 佐藤　担当:佐藤　金額>1000　-完了）";
+    filterBtn.textContent = "絞り込み";
+    const input = document.createElement("input");
+    input.className = "cm-table-filter";
+    input.placeholder = "絞り込み（例: 担当:佐藤 金額>1000 -完了）";
+    input.value = st.filter;
+    const count = document.createElement("span");
+    count.className = "cm-table-count";
+    const reset = document.createElement("button");
+    reset.type = "button";
+    reset.className = "cm-table-reset";
+    reset.textContent = "元の並び";
+    const csvBtn = document.createElement("button");
+    csvBtn.type = "button";
+    csvBtn.className = "cm-table-export";
+    csvBtn.dataset.fmt = "csv";
+    csvBtn.textContent = "CSV";
+    csvBtn.title = "表示中の行を CSV でダウンロード";
+    const xlsxBtn = document.createElement("button");
+    xlsxBtn.type = "button";
+    xlsxBtn.className = "cm-table-export";
+    xlsxBtn.dataset.fmt = "xlsx";
+    xlsxBtn.textContent = "Excel";
+    xlsxBtn.title = "表示中の行を Excel（.xlsx）でダウンロード";
+    const spacer = document.createElement("span");
+    spacer.className = "cm-table-spacer";
+    tools.append(filterBtn, input, count, reset, spacer, csvBtn, xlsxBtn);
+
+    const table = document.createElement("table");
+    table.className = "cm-table";
+    const thead = document.createElement("thead");
+    const htr = document.createElement("tr");
+    for (let j = 0; j < ncol; j++) {
+      const c = header[j];
+      const th = document.createElement("th");
+      th.innerHTML = inlineHtml(c?.text ?? "");
+      th.style.textAlign = aligns[j] ?? "left";
+      th.dataset.col = String(j);
+      th.title = "クリックで並べ替え（表示だけ。本文は変わりません）";
+      const mark = document.createElement("span");
+      mark.className = "cm-sort-mark";
+      th.appendChild(mark);
+      htr.appendChild(th);
+    }
+    thead.appendChild(htr);
+    const tbody = document.createElement("tbody");
+    const tfoot = document.createElement("tfoot");
+    table.append(thead, tbody, tfoot);
+    wrap.append(tools, table);
+
+    const hasNumeric = infos.some((i) => i.numeric);
+    const visible = () => {
+      const conds = parseFilter(st.filter, header.map((h) => h.text));
+      let shown = filterRows(body, conds);
+      if (st.sort) shown = sortRows(shown, st.sort.col, st.sort.dir, infos[st.sort.col]?.numeric ?? false);
+      return shown;
+    };
+    const render = () => {
+      const shown = visible();
+      tbody.textContent = "";
+      for (const r of shown) {
+        const tr = document.createElement("tr");
+        for (let j = 0; j < ncol; j++) {
+          const c = r.src[j];
+          const td = document.createElement("td");
+          td.innerHTML = inlineHtml(c?.text ?? "");
+          td.style.textAlign = aligns[j] ?? (infos[j].numeric ? "right" : "left");
+          if (c) td.dataset.pos = String(c.pos + c.text.length);
+          tr.appendChild(td);
+        }
+        tbody.appendChild(tr);
+      }
+      htr.querySelectorAll<HTMLElement>("th").forEach((th, j) => {
+        const on = st.sort?.col === j;
+        th.classList.toggle("is-sorted", on);
+        th.querySelector(".cm-sort-mark")!.textContent = on ? (st.sort!.dir === 1 ? " ▲" : " ▼") : "";
+      });
+      // 集計行: 数の列は 合計/平均/最大/最小（クリックで切り替え）、最初の列には件数
+      tfoot.textContent = "";
+      if (hasNumeric && body.length > 1) {
+        const tr = document.createElement("tr");
+        const cells = shown.map((r) => r.cells);
+        for (let j = 0; j < ncol; j++) {
+          const td = document.createElement("td");
+          td.style.textAlign = infos[j].numeric ? "right" : "left";
+          if (infos[j].numeric) {
+            const kind = st.agg[j] ?? "sum";
+            const v = aggregate(cells, j, kind);
+            td.dataset.agg = String(j);
+            td.title = "クリックで 合計→平均→最大→最小";
+            td.innerHTML = `<span class="cm-agg-label">${AGG_LABEL[kind]}</span> ${v === null ? "—" : esc(formatNum(v, infos[j], kind))}`;
+          } else if (j === 0) td.innerHTML = `<span class="cm-agg-label">${shown.length}件</span>`;
+          tr.appendChild(td);
+        }
+        tfoot.appendChild(tr);
+      }
+      const active = !!st.filter || !!st.sort;
+      wrap.classList.toggle("is-active", active);
+      wrap.classList.toggle("is-filtering", st.filterOpen || !!st.filter);
+      count.textContent = st.filter ? `${shown.length} / ${body.length}行` : "";
+      reset.hidden = !active;
+    };
+    render();
+
+    input.oninput = () => {
+      st.filter = input.value;
+      render();
+    };
+    input.onkeydown = (e) => {
+      if (e.key === "Escape") {
+        st.filter = "";
+        st.filterOpen = false;
+        input.value = "";
+        render();
+        view.focus();
+      }
+      e.stopPropagation();
+    };
+    wrap.onmousedown = (e) => {
+      const target = e.target as HTMLElement;
+      if (target.closest("a.cm-link") || target === input) return;
+      e.preventDefault();
+      if (target.closest(".cm-table-filter-btn")) {
+        st.filterOpen = true;
+        render();
+        input.focus();
+        return;
+      }
+      const exp = target.closest<HTMLElement>(".cm-table-export");
+      if (exp) {
+        // 表示中（絞り込み・並べ替え後）の行を書き出す
+        const data = [header.map((h) => h.text), ...visible().map((r) => r.cells)];
+        const env = view.state.facet(editorEnv);
+        const base = (env?.title() || "表").replace(/[\\/:*?"<>|]/g, "_").slice(0, 60);
+        void import("../lib/tableExport").then((m) => {
+          if (exp.dataset.fmt === "csv") m.downloadBlob(new Blob([m.toCsv(data)], { type: "text/csv;charset=utf-8" }), `${base}.csv`);
+          else m.downloadBlob(new Blob([m.toXlsx(data, base) as BlobPart], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), `${base}.xlsx`);
+        });
+        return;
+      }
+      if (target.closest(".cm-table-reset")) {
+        st.sort = null;
+        st.filter = "";
+        st.filterOpen = false;
+        input.value = "";
+        render();
+        return;
+      }
+      const th = target.closest<HTMLElement>("th[data-col]");
+      if (th) {
+        // 昇順 → 降順 → 元の並び
+        const col = Number(th.dataset.col);
+        st.sort = st.sort?.col !== col ? { col, dir: 1 } : st.sort.dir === 1 ? { col, dir: -1 } : null;
+        render();
+        return;
+      }
+      const agg = target.closest<HTMLElement>("[data-agg]");
+      if (agg) {
+        const j = Number(agg.dataset.agg);
+        st.agg[j] = AGG_ORDER[(AGG_ORDER.indexOf(st.agg[j] ?? "sum") + 1) % AGG_ORDER.length];
+        render();
+        return;
+      }
+      if (target.closest(".cm-table-tools, tfoot")) return;
+      const cell = target.closest<HTMLElement>("[data-pos]");
+      view.dispatch({ selection: { anchor: cell ? Number(cell.dataset.pos) : this.from } });
+      view.focus();
+    };
+    return wrap;
+  }
+  ignoreEvent() {
+    return true;
+  }
+}
+
+// ---------- Mermaid ----------
+
+let mermaidP: Promise<typeof import("mermaid").default> | null = null;
+const svgCache = new Map<string, string>();
+let mermaidSeq = 0;
+function loadMermaid() {
+  if (!mermaidP) {
+    // 初回だけ遅延読み込み（本体は大きいので、使うページでしか読まない）
+    const load: Promise<typeof import("mermaid").default> =
+      import.meta.env.VITE_DEMO === "1"
+        ? // デモ版は1ファイルに収めるため、Mermaid だけ CDN から読む
+          new Promise((resolve, reject) => {
+            const s = document.createElement("script");
+            s.src = "https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js";
+            s.onload = () => resolve((window as unknown as { mermaid: typeof import("mermaid").default }).mermaid);
+            s.onerror = reject;
+            document.head.appendChild(s);
+          })
+        : import("mermaid").then((m) => m.default);
+    mermaidP = load.then((m) => {
+      const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+      m.initialize({ startOnLoad: false, securityLevel: "strict", theme: dark ? "dark" : "default", fontFamily: "inherit" });
+      return m;
+    });
+  }
+  return mermaidP;
+}
+
+class MermaidWidget extends WidgetType {
+  constructor(readonly code: string, readonly from: number) {
+    super();
+  }
+  eq(o: MermaidWidget) {
+    return o.code === this.code;
+  }
+  get estimatedHeight() {
+    return svgCache.has(this.code) ? -1 : 120;
+  }
+  toDOM(view: EditorView) {
+    const el = document.createElement("div");
+    el.className = "cm-mermaid";
+    const cached = svgCache.get(this.code);
+    if (cached) el.innerHTML = cached;
+    else {
+      el.classList.add("is-loading");
+      el.textContent = "図を描画中…";
+      void loadMermaid()
+        .then((m) => m.render(`mmd-${++mermaidSeq}`, this.code))
+        .then(({ svg }) => {
+          svgCache.set(this.code, svg);
+          el.classList.remove("is-loading");
+          el.innerHTML = svg;
+          view.requestMeasure();
+        })
+        .catch((err) => {
+          el.classList.remove("is-loading");
+          el.classList.add("is-error");
+          el.textContent = err instanceof Event ? "図の描画部品を読み込めませんでした（オフライン？）" : "Mermaid の記述に誤りがあります: " + String(err?.message ?? err).split("\n")[0];
+          document.querySelectorAll(`[id^="dmmd-"]`).forEach((n) => n.remove());
+        });
+    }
+    el.onmousedown = (e) => {
+      e.preventDefault();
+      view.dispatch({ selection: { anchor: this.from + 1 } });
+      view.focus();
+    };
+    return el;
+  }
+  ignoreEvent() {
+    return true;
+  }
+}
+
+// ---------- まとめ ----------
+
+type Blocks = { deco: DecorationSet; atomic: DecorationSet; toggles: Toggle[] };
+
+function compute(state: EditorState): Blocks {
+  const doc = state.doc;
+  const tree = ensureSyntaxTree(state, doc.length, 50) ?? syntaxTree(state);
+  const inside = (from: number, to: number) => state.selection.ranges.some((r) => r.from <= to && r.to >= from);
+  const out: Range<Decoration>[] = [];
+  const atomic: Range<Decoration>[] = [];
+  const toggles = findToggles(doc);
+  const collapsed: [number, number][] = [];
+  const isCollapsed = (pos: number) => collapsed.some(([a, b]) => pos >= a && pos <= b);
+
+  for (const t of toggles) {
+    if (t.depth > 2 || isCollapsed(t.from)) continue; // 3段目以降は生のHTMLのまま（深い階層を作らない）
+    const open = isOpen(state, t);
+    if (!open && !inside(t.from, t.to)) {
+      collapsed.push([t.from, t.to]);
+      const d = Decoration.replace({ widget: new ToggleWidget(t, false), block: true });
+      out.push(d.range(t.from, t.to));
+      atomic.push(d.range(t.from, t.to));
+      continue;
+    }
+    if (!inside(t.from, t.headerTo)) out.push(Decoration.replace({ widget: new ToggleWidget(t, true), block: true }).range(t.from, t.headerTo));
+    if (!inside(t.footerFrom, t.to)) out.push(Decoration.replace({ widget: new EmptyBlock(), block: true }).range(t.footerFrom, t.to));
+    const firstBody = doc.lineAt(t.headerTo).number + 1;
+    const lastBody = doc.lineAt(t.footerFrom).number - 1;
+    for (let l = firstBody; l <= lastBody; l++) out.push(Decoration.line({ class: `cm-toggle-body depth-${t.depth}` }).range(doc.line(l).from));
+  }
+
+  tree.iterate({
+    enter: (node) => {
+      if (node.name === "Table") {
+        const from = doc.lineAt(node.from).from;
+        const to = doc.lineAt(node.to).to;
+        if (isCollapsed(from)) return false;
+        if (!inside(from, to)) out.push(Decoration.replace({ widget: new TableWidget(doc.sliceString(from, to), from, to), block: true }).range(from, to));
+        return false;
+      }
+      if (node.name === "FencedCode") {
+        const info = node.node.getChild("CodeInfo");
+        if (!info || doc.sliceString(info.from, info.to).trim().toLowerCase() !== "mermaid") return false;
+        const from = doc.lineAt(node.from).from;
+        const to = doc.lineAt(node.to).to;
+        if (isCollapsed(from) || inside(from, to)) return false;
+        const textNode = node.node.getChild("CodeText");
+        const code = textNode ? doc.sliceString(textNode.from, textNode.to) : "";
+        if (code.trim()) out.push(Decoration.replace({ widget: new MermaidWidget(code, from), block: true }).range(from, to));
+        return false;
+      }
+    },
+  });
+  return { deco: Decoration.set(out, true), atomic: Decoration.set(atomic, true), toggles };
+}
+
+const blocksField = StateField.define<Blocks>({
+  create: compute,
+  update(v, tr) {
+    if (tr.docChanged || tr.selection || tr.effects.some((e) => e.is(setToggle) || e.is(loadToggleState)) || syntaxTree(tr.startState) !== syntaxTree(tr.state)) return compute(tr.state);
+    return v;
+  },
+  provide: (f) => [EditorView.decorations.from(f, (v) => v.deco), EditorView.atomicRanges.of((view) => view.state.field(f).atomic)],
+});
+
+/** 行頭で Cmd+Enter: トグルの開閉 */
+function toggleAtCursor(view: EditorView) {
+  const head = view.state.selection.main.head;
+  const line = view.state.doc.lineAt(head);
+  const t = view.state.field(blocksField).toggles.find((x) => line.from >= x.from && line.to <= x.headerTo);
+  if (!t) return false;
+  flipToggle(view, t);
+  return true;
+}
+
+/** 表の中で Tab: 列幅を揃えて次のセルへ */
+function tableTab(dir: 1 | -1) {
+  return (view: EditorView) => {
+    const { state } = view;
+    const head = state.selection.main.head;
+    let table: { from: number; to: number } | null = null;
+    syntaxTree(state).iterate({
+      from: head,
+      to: head,
+      enter: (n) => {
+        if (n.name === "Table") table = { from: state.doc.lineAt(n.from).from, to: state.doc.lineAt(n.to).to };
+      },
+    });
+    if (!table) return false;
+    const { from, to } = table as { from: number; to: number };
+    const text = state.doc.sliceString(from, to);
+    const formatted = formatTable(text);
+    // 今のセル番号を数えてから整形し、整形後の次のセルへ移る
+    const before = state.doc.sliceString(from, head);
+    const lineIdx = before.split("\n").length - 1;
+    const colIdx = (before.split("\n").pop()!.replace(/\\\|/g, "").match(/\|/g) ?? []).length - 1;
+    const lines = formatted.split("\n");
+    let target = { line: lineIdx, col: colIdx + dir };
+    const cols = splitRow(lines[0]).length;
+    if (target.col >= cols) target = { line: target.line + 1, col: 0 };
+    if (target.col < 0) target = { line: target.line - 1, col: cols - 1 };
+    if (target.line === 1) target.line += dir; // 区切り行は飛ばす
+    let insert = formatted;
+    if (target.line >= lines.length) {
+      insert = formatted + "\n" + "| " + Array(cols).fill("   ").join(" | ") + " |";
+    }
+    const newLines = insert.split("\n");
+    const tl = Math.max(0, Math.min(target.line, newLines.length - 1));
+    let offset = newLines.slice(0, tl).reduce((n, l) => n + l.length + 1, 0);
+    const row = newLines[tl];
+    let pipes = -1;
+    for (let i = 0; i < row.length; i++) {
+      if (row[i] === "|" && row[i - 1] !== "\\") pipes++;
+      if (pipes === target.col) {
+        offset += i + 2;
+        break;
+      }
+    }
+    view.dispatch({ changes: { from, to, insert }, selection: { anchor: from + Math.min(offset, insert.length) } });
+    return true;
+  };
+}
+
+export const blocks = [
+  toggleOpen,
+  blocksField,
+  keymap.of([
+    { key: "Mod-Enter", run: toggleAtCursor },
+    { key: "Tab", run: tableTab(1) },
+    { key: "Shift-Tab", run: tableTab(-1) },
+  ]),
+];

@@ -1,0 +1,444 @@
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import type { EditorView } from "@codemirror/view";
+// エディタ（CodeMirror）は別チャンク。起動と同時に読み始め、アプリの枠と一覧は待たずに描く
+const editorP = import("../editor");
+type EditorMod = Awaited<typeof editorP>;
+let editorMod: EditorMod | null = null;
+void editorP.then((m) => (editorMod = m));
+import { exportPage } from "../lib/export";
+import { currentAnchor, navigate, pageUrl, setAnchor, useAnchor } from "../lib/router";
+import { findHeading, headingsOf } from "../lib/headings";
+import { copyText } from "../lib/copilot";
+import {
+  chooseVersion,
+  createPage,
+  deletePage,
+  editPage,
+  editorsOf,
+  loadToggles,
+  pingEditing,
+  pull,
+  fileUrl,
+  restoreFromHistory,
+  saveToggles,
+  state,
+  subscribePage,
+  touchRecent,
+  watchPresence,
+  backlinksOf,
+  mentionsOf,
+  markNoticesRead,
+  templates,
+  fillTemplate,
+  TEMPLATE_FOLDER,
+  getTick,
+  restorePage,
+} from "../lib/store";
+import { toast } from "./toast";
+import { uploadFile } from "../lib/upload";
+import { useStore } from "../lib/useStore";
+import { History } from "./History";
+import { nameOf } from "./util";
+import { lineDiff } from "../lib/merge";
+import { copilotPrompts, copilotUrl, openPromptPage } from "./copilot";
+
+export function PageView({ id }: { id: string }) {
+  useStore();
+  const page = state.pages.get(id);
+  const host = useRef<HTMLDivElement>(null);
+  const titleRef = useRef<HTMLInputElement>(null);
+  const viewRef = useRef<EditorView | null>(null);
+  const [showHistory, setShowHistory] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const [missingChecked, setMissingChecked] = useState(false);
+  const exists = !!page;
+
+  useEffect(() => {
+    if (!exists) void pull().then(() => setMissingChecked(true));
+  }, [exists]);
+
+  const [mod, setMod] = useState<EditorMod | null>(editorMod);
+  useEffect(() => {
+    if (!mod) void editorP.then(setMod);
+  }, []);
+
+  useEffect(() => {
+    if (!exists || !host.current || !mod) return;
+    const { createEditor, applyRemoteDoc, loadToggleState } = mod;
+    touchRecent(id);
+    let toggles: (boolean | null)[] = [];
+    let lastTyped = 0;
+    let lastPing = 0;
+    const view = createEditor({
+      parent: host.current,
+      doc: state.pages.get(id)!.body,
+      env: {
+        pageId: id,
+        pages: () => state.pages.values(),
+        navigate,
+        createPage: (title) => createPage({ title }),
+        upload: (file) => uploadFile(file),
+        fileUrl,
+        title: () => state.pages.get(id)?.title ?? "",
+        copilot: { prompts: copilotPrompts, url: copilotUrl, editPrompts: openPromptPage },
+        toggles: { get: () => toggles, save: (v) => saveToggles(id, (toggles = v)) },
+      },
+      onChange: (body) => {
+        editPage(id, { body });
+        lastTyped = Date.now();
+        if (lastTyped - lastPing > 15_000) {
+          lastPing = lastTyped;
+          pingEditing(id);
+        }
+      },
+      onFocusTitle: () => titleRef.current?.focus(),
+    });
+    viewRef.current = view;
+    // トグルの開閉状態は人ごと・端末ごと。読み込みを待たずにエディタを出し、届いたら反映する
+    void loadToggles(id).then((v) => {
+      toggles = v;
+      view.dispatch({ effects: loadToggleState.of(v) });
+    });
+    const p = state.pages.get(id)!;
+    const anchor = currentAnchor();
+    if (anchor) requestAnimationFrame(() => goHeading(anchor, false));
+    else if (!p.title && !p.body) titleRef.current?.focus();
+    else view.focus();
+    const unsub = subscribePage(id, (np, remote) => {
+      if (remote && state.pages.has(id)) applyRemoteDoc(view, np.body);
+    });
+    const unwatch = watchPresence(id, () => Date.now() - lastTyped < 30_000);
+    return () => {
+      unsub();
+      unwatch();
+      view.destroy();
+      viewRef.current = null;
+    };
+  }, [id, exists, mod]);
+
+  /** 見出しへ移動。URL の # も合わせる（そのままアドレス欄からコピーしても見出しの位置で開ける） */
+  const goHeading = (text: string, updateUrl = true) => {
+    const v = viewRef.current;
+    if (!v || !mod) return;
+    const h = findHeading(v.state.doc.toString(), text);
+    if (!h) return;
+    mod.scrollToLine(v, h.line);
+    if (updateUrl) setAnchor(id, h.text);
+  };
+  // 同じページ内の見出しリンク（/p/ID#見出し）をたどった時
+  const anchorNow = useAnchor();
+  useEffect(() => {
+    if (anchorNow) goHeading(anchorNow, false);
+  }, [anchorNow]);
+  const copyLink = async (heading?: string) => {
+    const ok = await copyText(pageUrl(id, heading));
+    toast(ok ? (heading ? `「${heading}」へのリンクをコピーしました` : "このページのリンクをコピーしました") : "コピーできませんでした");
+  };
+  const [tocOpen, setTocOpen] = useState(false);
+  const headings = useMemo(() => (page ? headingsOf(page.body) : []), [page?.body]);
+
+  // ページのどこにファイルを落としても添付できるように（エディタの外に落とすとブラウザがファイルを開いてしまうため）
+  const [dragging, setDragging] = useState(false);
+  useEffect(() => {
+    let depth = 0;
+    const hasFiles = (e: DragEvent) => [...(e.dataTransfer?.types ?? [])].includes("Files");
+    const enter = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      depth++;
+      setDragging(true);
+    };
+    const leave = () => {
+      depth = Math.max(0, depth - 1);
+      if (!depth) setDragging(false);
+    };
+    const over = (e: DragEvent) => hasFiles(e) && e.preventDefault();
+    const drop = (e: DragEvent) => {
+      depth = 0;
+      setDragging(false);
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      // エディタの上に落とした時はエディタ側で落とした位置に入れる
+      if ((e.target as HTMLElement).closest?.(".cm-editor")) return;
+      const v = viewRef.current;
+      const files = [...(e.dataTransfer?.files ?? [])];
+      if (v && mod && files.length) mod.insertFiles(v, files, v.state.doc.length);
+    };
+    addEventListener("dragenter", enter);
+    addEventListener("dragleave", leave);
+    addEventListener("dragover", over);
+    addEventListener("drop", drop);
+    return () => {
+      removeEventListener("dragenter", enter);
+      removeEventListener("dragleave", leave);
+      removeEventListener("dragover", over);
+      removeEventListener("drop", drop);
+    };
+  }, [mod]);
+
+  // 他のページの変更でも数が変わるので、ストアの更新ごとに数え直す（数千ページでも数ミリ秒）
+  const tick = getTick();
+  const backlinks = useMemo(() => backlinksOf(id), [id, tick]);
+  const mentions = useMemo(() => (page ? mentionsOf(page, new Set(backlinks.map((b) => b.page.id))) : []), [id, tick]);
+  // 開いているページのお知らせは既読にする
+  useEffect(() => markNoticesRead(id), [id, tick]);
+  const tpls = page && !page.body.trim() && page.folder !== TEMPLATE_FOLDER ? templates() : [];
+
+  const folders = useMemo(() => [...new Set([...state.pages.values()].map((p) => p.folder).filter(Boolean))] as string[], [state.pages.size]);
+
+  if (!page) {
+    return (
+      <div class="notfound">
+        {missingChecked ? (
+          <>
+            <p>このページは見つかりません。削除されたか、まだ同期されていません。</p>
+            <a href="/trash" onClick={(e) => (e.preventDefault(), navigate("/trash"))}>
+              ゴミ箱を見る
+            </a>
+          </>
+        ) : (
+          <p class="muted">同期中…</p>
+        )}
+      </div>
+    );
+  }
+
+  const conflict = state.outbox.get(id)?.conflict;
+  const editors = editorsOf(id);
+
+  return (
+    <article class="page">
+      <div class="page-meta">
+        <input
+          class="folder-input"
+          list="folders"
+          value={page.folder ?? ""}
+          placeholder="フォルダ"
+          onChange={(e) => editPage(id, { folder: (e.target as HTMLInputElement).value.trim() || null })}
+        />
+        <datalist id="folders">
+          {folders.map((f) => (
+            <option value={f} />
+          ))}
+        </datalist>
+        <Tags tags={page.tags} onChange={(tags) => editPage(id, { tags })} />
+        <span class="spacer" />
+        {editors.length > 0 && (
+          <span class="presence" title="同時に編集すると、保存時に自動で統合します">
+            <span class="presence-dot" />
+            {editors.map((e) => nameOf(e.email)).join("、")}さんが編集中
+          </span>
+        )}
+        {headings.length >= 2 && (
+          <button class={"icon toc-toggle" + (tocOpen ? " is-on" : "")} title="目次" onClick={() => setTocOpen(!tocOpen)}>
+            ☰
+          </button>
+        )}
+        <button class={"icon" + (page.pinned ? " is-on" : "")} title="ピン留め" onClick={() => editPage(id, { pinned: !page.pinned })}>
+          {page.pinned ? "★" : "☆"}
+        </button>
+        <div class="menu-wrap">
+          <button class="icon" title="メニュー" onClick={() => setMenu(!menu)}>
+            ⋯
+          </button>
+          {menu && (
+            <div class="menu" onMouseLeave={() => setMenu(false)}>
+              <button onClick={() => (setShowHistory(true), setMenu(false))}>履歴</button>
+              <button onClick={() => (void copyLink(), setMenu(false))}>リンクをコピー</button>
+              <button
+                onClick={() => {
+                  const copy = createPage({ title: `${page.title} のコピー`, body: page.body, folder: page.folder, tags: page.tags });
+                  navigate(`/p/${copy.id}`);
+                }}
+              >
+                このページを複製
+              </button>
+              <button onClick={() => (exportPage(page), setMenu(false))}>Markdownでダウンロード</button>
+              <button
+                class="danger"
+                onClick={() => {
+                  const title = page.title || "無題";
+                  const saved = !!page.itemId;
+                  const done = deletePage(id);
+                  navigate("/", true);
+                  // 認証が無く誰でも消せるので、消した直後に一手で戻せるようにする（30日間はゴミ箱からも戻せる）
+                  toast(
+                    `「${title}」をゴミ箱に移しました`,
+                    saved
+                      ? {
+                          label: "元に戻す",
+                          run: () =>
+                            void done.then(async () => {
+                              const back = await restorePage(page.itemId!);
+                              if (back) navigate(`/p/${back}`);
+                            }),
+                        }
+                      : undefined,
+                  );
+                }}
+              >
+                ゴミ箱へ移動
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+      <input
+        ref={titleRef}
+        class="title-input"
+        value={page.title}
+        placeholder="無題"
+        onInput={(e) => editPage(id, { title: (e.target as HTMLInputElement).value })}
+        onKeyDown={(e) => {
+          if ((e.key === "Enter" || e.key === "ArrowDown") && !e.isComposing) {
+            e.preventDefault();
+            // keydown 中にフォーカスを移すと、この Enter がエディタに改行として入るので次のタスクで移す
+            setTimeout(() => {
+              const v = viewRef.current;
+              if (v) {
+                v.focus();
+                v.dispatch({ selection: { anchor: 0 } });
+              }
+            });
+          }
+        }}
+      />
+      {conflict && <ConflictPanel id={id} mine={page.body} theirs={conflict.body} who={conflict.updatedBy} />}
+      {tpls.length > 0 && (
+        <div class="templates">
+          <span class="muted">テンプレートから始める：</span>
+          {tpls.map((t) => (
+            <button
+              onClick={() => {
+                const title = page.title.trim() || fillTemplate(t.title, "");
+                const body = fillTemplate(t.body, title);
+                editPage(id, { title, body, tags: page.tags.length ? page.tags : t.tags.filter((x) => x !== "テンプレート") });
+                if (viewRef.current && mod) mod.applyRemoteDoc(viewRef.current, body);
+                viewRef.current?.focus();
+              }}
+            >
+              {t.title.replace(/\{\{[^}]*\}\}/g, "").trim() || "無題"}
+            </button>
+          ))}
+        </div>
+      )}
+      {headings.length >= 2 && (
+        <nav class={"toc" + (tocOpen ? " is-open" : "")} aria-label="目次">
+          <div class="toc-head">目次</div>
+          {headings.map((h) => (
+            <div class={`toc-item lv${h.level}`}>
+              <a
+                href={pageUrl(id, h.text)}
+                onClick={(e) => {
+                  e.preventDefault();
+                  goHeading(h.text);
+                  setTocOpen(false);
+                }}
+              >
+                {h.text}
+              </a>
+              <button class="toc-copy" title="この見出しへのリンクをコピー（Teams やメールに貼るとこの位置で開きます）" onClick={() => void copyLink(h.text)}>
+                🔗
+              </button>
+            </div>
+          ))}
+        </nav>
+      )}
+      {dragging && <div class="drop-hint">ここに落とすと添付します（PDF・Excel・画像など、100MBまで）</div>}
+      <div class="editor-host" ref={host} />
+      {(backlinks.length > 0 || mentions.length > 0) && (
+        <aside class="backlinks">
+          {backlinks.length > 0 && <h3>このページへのリンク（{backlinks.length}）</h3>}
+          {backlinks.map(({ page: b, line }) => (
+            <a class="backlink" href={`/p/${b.id}`} onClick={(e) => (e.preventDefault(), navigate(`/p/${b.id}`))}>
+              <span class="backlink-title">
+                {b.title || "無題"}
+                {b.folder && <span class="pi-folder">{b.folder}</span>}
+              </span>
+              <span class="backlink-line">{line.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/^[-*#>\s]+/, "").slice(0, 120)}</span>
+            </a>
+          ))}
+          {mentions.length > 0 && (
+            <details class="mentions">
+              <summary>リンクはないが名前が出てくるページ（{mentions.length}）</summary>
+              {mentions.map((m) => (
+                <a href={`/p/${m.id}`} onClick={(e) => (e.preventDefault(), navigate(`/p/${m.id}`))}>
+                  {m.title || "無題"}
+                </a>
+              ))}
+            </details>
+          )}
+        </aside>
+      )}
+      {showHistory && (
+        <History
+          current={page}
+          onClose={() => setShowHistory(false)}
+          onRestore={(title, body) => {
+            setShowHistory(false);
+            restoreFromHistory(id, title, body);
+            if (viewRef.current && mod) mod.applyRemoteDoc(viewRef.current, body);
+          }}
+        />
+      )}
+    </article>
+  );
+}
+
+function Tags({ tags, onChange }: { tags: string[]; onChange: (t: string[]) => void }) {
+  const [draft, setDraft] = useState("");
+  const add = () => {
+    const t = draft.replace(/^#/, "").trim();
+    if (t && !tags.includes(t)) onChange([...tags, t]);
+    setDraft("");
+  };
+  return (
+    <span class="tags">
+      {tags.map((t) => (
+        <span class="tag">
+          #{t}
+          <button class="tag-x" onClick={() => onChange(tags.filter((x) => x !== t))} aria-label={`${t} を外す`}>
+            ×
+          </button>
+        </span>
+      ))}
+      <input
+        class="tag-input"
+        value={draft}
+        placeholder="+タグ"
+        onInput={(e) => setDraft((e.target as HTMLInputElement).value)}
+        onKeyDown={(e) => {
+          if ((e.key === "Enter" || e.key === ",") && !e.isComposing) {
+            e.preventDefault();
+            add();
+          } else if (e.key === "Backspace" && !draft && tags.length) onChange(tags.slice(0, -1));
+        }}
+        onBlur={add}
+      />
+    </span>
+  );
+}
+
+function ConflictPanel({ id, mine, theirs, who }: { id: string; mine: string; theirs: string; who: string }) {
+  const diff = lineDiff(theirs, mine);
+  return (
+    <div class="conflict">
+      <p>
+        <b>{nameOf(who)}さん</b>の変更と同じ行がぶつかりました。どちらの版を残しますか？ 残さなかった方も履歴から戻せます。
+      </p>
+      <pre class="diff">
+        {diff.map((d) => (
+          <div class={`diff-${d.kind}`}>
+            {d.kind === "add" ? "自分 + " : d.kind === "del" ? "相手 − " : "       "}
+            {d.text}
+          </div>
+        ))}
+      </pre>
+      <div class="conflict-actions">
+        <button class="primary" onClick={() => void chooseVersion(id, "mine")}>
+          自分の版を使う
+        </button>
+        <button onClick={() => void chooseVersion(id, "theirs")}>{nameOf(who)}さんの版を使う</button>
+      </div>
+    </div>
+  );
+}

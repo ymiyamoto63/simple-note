@@ -1,0 +1,185 @@
+import { DatabaseSync } from "node:sqlite";
+import type { Page, TrashItem, VersionMeta } from "../shared/types.ts";
+
+/**
+ * 正本はこの SQLite ファイル1つ（/data/notes.db）。
+ * seq は書き込みごとに増える通し番号で、ブラウザは「前回の seq より後」だけを取りに来る。
+ */
+const SNAPSHOT_GAP_MS = 10 * 60_000;
+const TRASH_DAYS = 30;
+
+type Row = {
+  id: string;
+  title: string;
+  body: string;
+  folder: string | null;
+  tags: string;
+  pinned: number;
+  version: number;
+  updated_by: string;
+  created_at: number;
+  updated_at: number;
+  deleted_at: number | null;
+  deleted_by: string | null;
+  seq: number;
+};
+
+export type SaveInput = Pick<Page, "id" | "title" | "body" | "folder" | "tags" | "pinned" | "createdAt">;
+export type SaveOutcome = { ok: true; page: Page } | { ok: false; current: Page | null };
+
+export const toPage = (r: Row): Page => ({
+  id: r.id,
+  title: r.title,
+  body: r.body,
+  folder: r.folder,
+  tags: JSON.parse(r.tags) as string[],
+  pinned: !!r.pinned,
+  etag: String(r.version),
+  itemId: r.id,
+  updatedBy: r.updated_by,
+  createdAt: r.created_at,
+  updatedAt: r.updated_at,
+});
+
+export class Db {
+  readonly sql: DatabaseSync;
+
+  constructor(file: string) {
+    this.sql = new DatabaseSync(file);
+    this.sql.exec(`
+      PRAGMA journal_mode = WAL;
+      PRAGMA synchronous = NORMAL;
+      PRAGMA busy_timeout = 5000;
+      CREATE TABLE IF NOT EXISTS pages (
+        id TEXT PRIMARY KEY, title TEXT NOT NULL, body TEXT NOT NULL, folder TEXT, tags TEXT NOT NULL DEFAULT '[]',
+        pinned INTEGER NOT NULL DEFAULT 0, version INTEGER NOT NULL, updated_by TEXT NOT NULL,
+        created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, deleted_at INTEGER, deleted_by TEXT, seq INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS pages_seq ON pages(seq);
+      CREATE TABLE IF NOT EXISTS versions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, page_id TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL,
+        author TEXT NOT NULL, created_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS versions_page ON versions(page_id, created_at);
+      CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS files (name TEXT PRIMARY KEY, size INTEGER NOT NULL, created_at INTEGER NOT NULL, exported INTEGER NOT NULL DEFAULT 0);
+      CREATE TABLE IF NOT EXISTS exports (page_id TEXT PRIMARY KEY, path TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS meetings (insight_id TEXT PRIMARY KEY, page_id TEXT, at INTEGER NOT NULL);
+    `);
+  }
+
+  get<T = string>(k: string): T | null {
+    const r = this.sql.prepare("SELECT v FROM kv WHERE k = ?").get(k) as { v: string } | undefined;
+    return r ? (JSON.parse(r.v) as T) : null;
+  }
+  set(k: string, v: unknown) {
+    this.sql.prepare("INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").run(k, JSON.stringify(v));
+  }
+
+  private nextSeq(): number {
+    const n = (this.get<number>("seq") ?? 0) + 1;
+    this.set("seq", n);
+    return n;
+  }
+  get seq() {
+    return this.get<number>("seq") ?? 0;
+  }
+
+  private row(id: string) {
+    return this.sql.prepare("SELECT * FROM pages WHERE id = ?").get(id) as Row | undefined;
+  }
+  page(id: string): Page | null {
+    const r = this.row(id);
+    return r && r.deleted_at == null ? toPage(r) : null;
+  }
+
+  /** since より後に変わったページ。消えたものは removed に入る */
+  changes(since: number) {
+    const rows = this.sql.prepare("SELECT * FROM pages WHERE seq > ? ORDER BY seq").all(since) as Row[];
+    const pages: Page[] = [];
+    const removed: string[] = [];
+    for (const r of rows) {
+      if (r.deleted_at != null) {
+        if (since > 0) removed.push(r.id);
+      } else pages.push(toPage(r));
+    }
+    return { pages, removed, seq: this.seq };
+  }
+
+  /**
+   * 保存。baseEtag が今の版と違えば競合として今の中身を返す（ブラウザ側で3方向マージする）。
+   * 履歴は「前回の控えから10分経った」か「書いた人が替わった」ときだけ前の版を控える。
+   */
+  save(p: SaveInput, baseEtag: string | null, author: string, now = Date.now()): SaveOutcome {
+    this.sql.exec("BEGIN IMMEDIATE");
+    try {
+      const cur = this.row(p.id);
+      if (cur && cur.deleted_at != null) {
+        this.sql.exec("ROLLBACK");
+        return { ok: false, current: null };
+      }
+      if (cur && String(cur.version) !== baseEtag) {
+        this.sql.exec("ROLLBACK");
+        return { ok: false, current: toPage(cur) };
+      }
+      const seq = this.nextSeq();
+      if (!cur) {
+        this.sql
+          .prepare("INSERT INTO pages (id, title, body, folder, tags, pinned, version, updated_by, created_at, updated_at, seq) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)")
+          .run(p.id, p.title, p.body, p.folder, JSON.stringify(p.tags), p.pinned ? 1 : 0, author, p.createdAt || now, now, seq);
+      } else {
+        const last = this.sql.prepare("SELECT created_at FROM versions WHERE page_id = ? ORDER BY created_at DESC LIMIT 1").get(p.id) as { created_at: number } | undefined;
+        const changedText = cur.title !== p.title || cur.body !== p.body;
+        if (changedText && (cur.updated_by !== author || now - (last?.created_at ?? cur.created_at) >= SNAPSHOT_GAP_MS)) {
+          this.sql.prepare("INSERT INTO versions (page_id, title, body, author, created_at) VALUES (?, ?, ?, ?, ?)").run(p.id, cur.title, cur.body, cur.updated_by, cur.updated_at);
+        }
+        this.sql
+          .prepare("UPDATE pages SET title = ?, body = ?, folder = ?, tags = ?, pinned = ?, version = version + 1, updated_by = ?, updated_at = ?, seq = ? WHERE id = ?")
+          .run(p.title, p.body, p.folder, JSON.stringify(p.tags), p.pinned ? 1 : 0, author, now, seq, p.id);
+      }
+      this.sql.exec("COMMIT");
+      return { ok: true, page: toPage(this.row(p.id)!) };
+    } catch (e) {
+      this.sql.exec("ROLLBACK");
+      throw e;
+    }
+  }
+
+  trash(id: string, by: string, now = Date.now()) {
+    const r = this.row(id);
+    if (!r || r.deleted_at != null) return false;
+    this.sql.prepare("UPDATE pages SET deleted_at = ?, deleted_by = ?, seq = ? WHERE id = ?").run(now, by, this.nextSeq(), id);
+    return true;
+  }
+
+  restore(id: string): Page | null {
+    const r = this.row(id);
+    if (!r) return null;
+    this.sql.prepare("UPDATE pages SET deleted_at = NULL, deleted_by = NULL, version = version + 1, seq = ? WHERE id = ?").run(this.nextSeq(), id);
+    return this.page(id);
+  }
+
+  listTrash(): TrashItem[] {
+    const rows = this.sql.prepare("SELECT id, title, deleted_at, deleted_by FROM pages WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC").all() as Row[];
+    return rows.map((r) => ({ itemId: r.id, title: r.title, deletedAt: r.deleted_at!, deletedBy: r.deleted_by ?? "" }));
+  }
+
+  /** ゴミ箱に30日あったページと、その履歴を消す */
+  purge(now = Date.now()) {
+    const cutoff = now - TRASH_DAYS * 86400_000;
+    this.sql.prepare("DELETE FROM versions WHERE page_id IN (SELECT id FROM pages WHERE deleted_at < ?)").run(cutoff);
+    return Number(this.sql.prepare("DELETE FROM pages WHERE deleted_at < ?").run(cutoff).changes);
+  }
+
+  versions(id: string): VersionMeta[] {
+    const rows = this.sql.prepare("SELECT id, author, created_at FROM versions WHERE page_id = ? ORDER BY created_at DESC LIMIT 200").all(id) as { id: number; author: string; created_at: number }[];
+    return rows.map((r) => ({ id: String(r.id), author: r.author, createdAt: r.created_at, count: 1 }));
+  }
+  version(id: string, vid: string) {
+    return (this.sql.prepare("SELECT title, body FROM versions WHERE page_id = ? AND id = ?").get(id, Number(vid)) as { title: string; body: string } | undefined) ?? null;
+  }
+
+  addFile(name: string, size: number) {
+    this.sql.prepare("INSERT OR IGNORE INTO files (name, size, created_at) VALUES (?, ?, ?)").run(name, size, Date.now());
+  }
+}

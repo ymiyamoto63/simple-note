@@ -1,0 +1,45 @@
+# CLAUDE.md
+
+社内30名ほどで使う、Notion 代わりの高速 Markdown ノート「軽量ノート」。使い方・運用・M365 連携は README.md を参照。
+
+## 方針
+
+- 回答・コメント・コミットメッセージ・ドキュメントは日本語。
+- 一番の売りは**速度**。機能追加は「速さと単純さを損なわないか」で判断する。
+- 本文はただの Markdown。表示を変える機能（表の並べ替え・絞り込み、トグルの開閉状態など）は本文を書き換えない。
+- 社内サーバー1台・`docker compose up` だけで動くこと。認証なし（社内 LAN 前提）、編集者名はブラウザで入力した名前。
+- 外部サービスは任意。M365 連携（SharePoint への片方向コピー、Teams 会議要約の取り込み）は `.env` が無くても本体が動くこと。
+
+## 構成
+
+- `server/` Node.js 24 が TypeScript をそのまま実行（ビルドなし）。Hono + `node:sqlite` + ws。DB は生 SQL（ORM なし）。
+  - `main.ts` 起動と WebSocket、`app.ts` API、`db.ts` SQLite、`backup.ts` 毎晩のバックアップ、`sharepoint.ts` / `meetings.ts` / `graph.ts` M365 連携
+- `shared/` サーバーと画面で共有する型と front matter
+- `src/` 画面。Preact + CodeMirror 6、Vite でビルド
+  - `lib/` ローカル優先ストア（全ページをメモリ＋IndexedDB に保持）、検索（Web Worker、線形走査）、3方向マージ、`remote/` サーバー通信
+  - `editor/` ライブプレビュー、表・トグル・Mermaid、補完、貼り付け（HTML→Markdown）
+  - `ui/` 画面、`demo/` サーバーをブラウザ内モックにしたデモ版
+- `public/sw.js` Service Worker
+- `test/` vitest の単体テスト
+
+## コマンド
+
+```sh
+npm ci
+npm test            # 単体テスト（vitest）
+npm run typecheck   # tsc -b
+npm run build       # 画面を dist/ へ
+npm run dev:api     # サーバー :8787（要 build 済み）
+npm run dev         # 画面 :5173（/api を :8787 へ転送）
+npm run build:demo  # 1ファイルのデモ版 dist-demo/demo.html
+docker compose up -d --build   # 本番相当 :8080
+```
+
+Node.js 22.18 以上（TS 直接実行のため）。Docker イメージは Node 24。
+
+## 注意
+
+- `data/`・`backups/`・`.env` はコミットしない（.gitignore 済み）。
+- 変更したら `npm test` と `npm run typecheck` を通す。
+- 依存: サーバーが実行時に使うものだけ `dependencies`、画面側は Vite でまとめるので `devDependencies`。
+- M365 連携は実環境で未検証。Graph API の仕様はテストのモックが前提。

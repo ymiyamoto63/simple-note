@@ -1,0 +1,153 @@
+import { createHash } from "node:crypto";
+import { mkdirSync, readFileSync, existsSync, writeFileSync, statSync } from "node:fs";
+import { join, extname, resolve, sep } from "node:path";
+import { Hono } from "hono";
+import type { Db } from "./db.ts";
+
+/** 変更の合図を配る先（WebSocket の集まり）。テストでは空の実装を渡す */
+export type Hub = { broadcast(msg: unknown, exceptId?: string): void };
+
+const MAX_FILE = 100 * 1024 * 1024;
+const MAX_BODY = 2 * 1024 * 1024;
+const SAFE_EXT = /^\.[a-z0-9]{1,8}$/;
+
+/** 認証は無い。誰が書いたかは、各自がブラウザで入れた名前をそのまま信じる */
+export const who = (h: string | undefined) => {
+  try {
+    return decodeURIComponent(h ?? "").trim().slice(0, 40) || "名無し";
+  } catch {
+    return "名無し";
+  }
+};
+
+export function createApp(db: Db, hub: Hub, dataDir: string, staticDir: string | null) {
+  const filesDir = join(dataDir, "files");
+  mkdirSync(filesDir, { recursive: true });
+  const app = new Hono();
+
+  app.get("/api/health", (c) => c.json({ ok: true, seq: db.seq }));
+
+  app.get("/api/pages", (c) => c.json(db.changes(Number(c.req.query("since") ?? 0) || 0)));
+
+  app.put("/api/pages/:id", async (c) => {
+    const id = c.req.param("id");
+    const text = await c.req.text();
+    if (text.length > MAX_BODY) return c.json({ error: "too large" }, 413);
+    const b = JSON.parse(text) as { title?: unknown; body?: unknown; folder?: unknown; tags?: unknown; pinned?: unknown; createdAt?: unknown; baseEtag?: unknown };
+    if (!/^[0-9A-Za-z]{10,40}$/.test(id) || typeof b.title !== "string" || typeof b.body !== "string") return c.json({ error: "bad request" }, 400);
+    const tags = Array.isArray(b.tags) ? b.tags.filter((t): t is string => typeof t === "string").slice(0, 50) : [];
+    const res = db.save(
+      {
+        id,
+        title: b.title.slice(0, 300),
+        body: b.body,
+        folder: typeof b.folder === "string" && b.folder ? b.folder.slice(0, 100) : null,
+        tags,
+        pinned: !!b.pinned,
+        createdAt: typeof b.createdAt === "number" ? b.createdAt : Date.now(),
+      },
+      typeof b.baseEtag === "string" ? b.baseEtag : null,
+      who(c.req.header("x-user")),
+    );
+    if (!res.ok) return c.json({ current: res.current }, 409);
+    hub.broadcast({ type: "changed", pageId: id }, c.req.header("x-client"));
+    return c.json({ etag: res.page.etag, itemId: id, updatedAt: res.page.updatedAt });
+  });
+
+  app.delete("/api/pages/:id", (c) => {
+    const id = c.req.param("id");
+    if (db.trash(id, who(c.req.header("x-user")))) hub.broadcast({ type: "changed", pageId: id }, c.req.header("x-client"));
+    return c.body(null, 204);
+  });
+
+  app.get("/api/trash", (c) => c.json(db.listTrash()));
+  app.post("/api/trash/:id/restore", (c) => {
+    const p = db.restore(c.req.param("id"));
+    if (!p) return c.json({ error: "not found" }, 404);
+    hub.broadcast({ type: "changed", pageId: p.id }, c.req.header("x-client"));
+    return c.json(p);
+  });
+
+  app.get("/api/pages/:id/versions", (c) => c.json(db.versions(c.req.param("id"))));
+  app.get("/api/pages/:id/versions/:vid", (c) => {
+    const v = db.version(c.req.param("id"), c.req.param("vid"));
+    return v ? c.json(v) : c.json({ error: "not found" }, 404);
+  });
+
+  // 添付: 中身の sha256 がファイル名。同じ画像は何度貼っても1つ
+  app.post("/api/files", async (c) => {
+    const buf = Buffer.from(await c.req.arrayBuffer());
+    if (!buf.length || buf.length > MAX_FILE) return c.json({ error: "size" }, 413);
+    let ext = extname(who(c.req.header("x-filename"))).toLowerCase();
+    if (!SAFE_EXT.test(ext)) ext = "";
+    const name = createHash("sha256").update(buf).digest("hex").slice(0, 32) + ext;
+    const path = join(filesDir, name);
+    if (!existsSync(path)) writeFileSync(path, buf);
+    db.addFile(name, buf.length);
+    return c.json({ url: `/f/${name}` });
+  });
+
+  app.get("/f/:name", (c) => {
+    const name = c.req.param("name");
+    if (!/^[0-9a-f]{32}(\.[a-z0-9]{1,8})?$/.test(name)) return c.notFound();
+    const path = join(filesDir, name);
+    if (!existsSync(path)) return c.notFound();
+    const ext = extname(name);
+    const type = MIME[ext] ?? "application/octet-stream";
+    return c.body(readFileSync(path), 200, {
+      "content-type": type,
+      "cache-control": "public, max-age=31536000, immutable",
+      "x-content-type-options": "nosniff",
+      // 画像以外はその場で開かずダウンロードさせる（HTML などを貼られても実行させない）
+      ...(type.startsWith("image/") && ext !== ".svg" ? {} : { "content-disposition": "attachment", "content-security-policy": "sandbox" }),
+    });
+  });
+
+  if (staticDir) {
+    const root = resolve(staticDir);
+    const index = () => readFileSync(join(root, "index.html"), "utf8");
+    const isFile = (f: string) => f.startsWith(root + sep) && existsSync(f) && statSync(f).isFile();
+    app.get("*", (c) => {
+      const p = c.req.path;
+      if (p.startsWith("/api/")) return c.notFound();
+      const file = join(root, p);
+      if (p !== "/" && isFile(file)) {
+        const ext = extname(file);
+        return c.body(readFileSync(file), 200, {
+          "content-type": MIME[ext] ?? "application/octet-stream",
+          "cache-control": p.startsWith("/assets/") ? "public, max-age=31536000, immutable" : "no-cache",
+        });
+      }
+      // /p/… などの深いリンクはアプリ本体を返す。拡張子付きで無ければ 404
+      if (extname(p) || p.startsWith("/assets/")) return c.notFound();
+      return c.html(index(), 200, { "cache-control": "no-cache" });
+    });
+  }
+  return app;
+}
+
+const MIME: Record<string, string> = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json",
+  ".webmanifest": "application/manifest+json",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".gif": "image/gif",
+  ".webp": "image/webp",
+  ".ico": "image/x-icon",
+  ".woff2": "font/woff2",
+  ".pdf": "application/pdf",
+  ".txt": "text/plain; charset=utf-8",
+  ".md": "text/markdown; charset=utf-8",
+  ".csv": "text/csv; charset=utf-8",
+  ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  ".zip": "application/zip",
+  ".mp4": "video/mp4",
+};

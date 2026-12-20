@@ -1,0 +1,182 @@
+import { syntaxTree } from "@codemirror/language";
+import type { EditorState, Range } from "@codemirror/state";
+import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view";
+import { BulletWidget, CheckboxWidget, HrWidget, ImageWidget } from "./widgets";
+
+/**
+ * ライブプレビュー（行内）。カーソルがない行だけ記法を隠して描く。本文は常にただの Markdown。
+ * 表示範囲だけを走査するので、長いページでも1打鍵あたりの処理は画面1枚分で済む。
+ */
+
+const hide = Decoration.replace({});
+const lineDeco = (cls: string) => Decoration.line({ class: cls });
+const mark = (cls: string, attrs?: Record<string, string>) => Decoration.mark({ class: cls, attributes: attrs });
+
+export function activeLines(state: EditorState): Set<number> {
+  const set = new Set<number>();
+  for (const r of state.selection.ranges) {
+    const a = state.doc.lineAt(r.from).number;
+    const b = state.doc.lineAt(r.to).number;
+    for (let i = a; i <= b; i++) set.add(i);
+  }
+  return set;
+}
+
+function build(view: EditorView): DecorationSet {
+  const { state } = view;
+  const doc = state.doc;
+  const active = view.hasFocus ? activeLines(state) : new Set<number>();
+  const isActive = (pos: number) => active.has(doc.lineAt(pos).number);
+  const out: Range<Decoration>[] = [];
+  const tree = syntaxTree(state);
+
+  for (const { from, to } of view.visibleRanges) {
+    tree.iterate({
+      from,
+      to,
+      enter: (node) => {
+        const name = node.name;
+        const n = node.node;
+        if (/^ATXHeading(\d)$/.test(name)) {
+          const level = name.slice(-1);
+          out.push(lineDeco(`cm-h cm-h${level}`).range(doc.lineAt(node.from).from));
+          return;
+        }
+        if (/^SetextHeading/.test(name)) return;
+        switch (name) {
+          case "HeaderMark": {
+            if (n.parent?.name.startsWith("ATXHeading") && !isActive(node.from)) {
+              const line = doc.lineAt(node.from);
+              const end = Math.min(line.to, node.to + 1);
+              // 閉じ側の # は前の空白ごと隠す
+              if (node.from > line.from + 1 && node.to === line.to) out.push(hide.range(Math.max(line.from, node.from - 1), node.to));
+              else out.push(hide.range(node.from, end));
+            }
+            return;
+          }
+          case "Emphasis":
+            out.push(mark("cm-em").range(node.from, node.to));
+            return;
+          case "StrongEmphasis":
+            out.push(mark("cm-strong").range(node.from, node.to));
+            return;
+          case "Strikethrough":
+            out.push(mark("cm-strike").range(node.from, node.to));
+            return;
+          case "EmphasisMark":
+          case "StrikethroughMark":
+            if (!isActive(node.from)) out.push(hide.range(node.from, node.to));
+            else out.push(mark("cm-mark").range(node.from, node.to));
+            return;
+          case "InlineCode":
+            out.push(mark("cm-inline-code").range(node.from, node.to));
+            return;
+          case "CodeMark":
+            if (n.parent?.name === "InlineCode") {
+              if (!isActive(node.from)) out.push(hide.range(node.from, node.to));
+            }
+            return;
+          case "Link": {
+            const marks = n.getChildren("LinkMark");
+            const url = n.getChild("URL");
+            if (marks.length < 2) return;
+            const textFrom = marks[0].to;
+            const textTo = marks[1].from;
+            const href = url ? doc.sliceString(url.from, url.to) : "";
+            if (textTo > textFrom) out.push(mark("cm-link", { "data-href": href }).range(textFrom, textTo));
+            if (!isActive(node.from)) {
+              out.push(hide.range(marks[0].from, marks[0].to));
+              out.push(hide.range(marks[1].from, node.to));
+            } else {
+              out.push(mark("cm-mark").range(marks[1].from, node.to));
+            }
+            return false;
+          }
+          case "Autolink":
+          case "URL": {
+            if (n.parent?.name === "Link" || n.parent?.name === "Image") return;
+            const href = doc.sliceString(node.from, node.to).replace(/^<|>$/g, "");
+            out.push(mark("cm-link", { "data-href": href }).range(node.from, node.to));
+            return false;
+          }
+          case "Image": {
+            const url = n.getChild("URL");
+            if (!url) return false;
+            const src = doc.sliceString(url.from, url.to);
+            const marks = n.getChildren("LinkMark");
+            const alt = marks.length >= 2 ? doc.sliceString(marks[0].to, marks[1].from) : "";
+            const widget = new ImageWidget(src, alt, node.from);
+            if (!isActive(node.from)) out.push(Decoration.replace({ widget }).range(node.from, node.to));
+            else out.push(Decoration.widget({ widget, side: 1 }).range(node.to));
+            return false;
+          }
+          case "Blockquote": {
+            for (let l = doc.lineAt(node.from).number; l <= doc.lineAt(node.to).number; l++) {
+              out.push(lineDeco("cm-quote").range(doc.line(l).from));
+            }
+            return;
+          }
+          case "QuoteMark":
+            if (!isActive(node.from)) {
+              const end = doc.sliceString(node.to, node.to + 1) === " " ? node.to + 1 : node.to;
+              out.push(hide.range(node.from, end));
+            }
+            return;
+          case "Task": {
+            const marker = n.getChild("TaskMarker");
+            if (!marker) return;
+            const checked = /x/i.test(doc.sliceString(marker.from, marker.to));
+            out.push(Decoration.replace({ widget: new CheckboxWidget(checked, marker.from) }).range(marker.from, marker.to));
+            if (checked) out.push(mark("cm-task-done").range(marker.to, node.to));
+            return;
+          }
+          case "ListMark": {
+            const item = n.parent;
+            const isTask = !!item?.getChild("Task");
+            const inBullet = item?.parent?.name === "BulletList";
+            if (isActive(node.from)) return;
+            if (isTask) {
+              out.push(hide.range(node.from, Math.min(node.to + 1, doc.lineAt(node.from).to)));
+            } else if (inBullet) {
+              out.push(Decoration.replace({ widget: new BulletWidget() }).range(node.from, node.to));
+            }
+            return;
+          }
+          case "HorizontalRule": {
+            out.push(lineDeco("cm-hr").range(doc.lineAt(node.from).from));
+            if (!isActive(node.from)) out.push(Decoration.replace({ widget: new HrWidget() }).range(node.from, node.to));
+            return;
+          }
+          case "FencedCode": {
+            const first = doc.lineAt(node.from).number;
+            const last = doc.lineAt(node.to).number;
+            for (let l = first; l <= last; l++) {
+              const cls = l === first ? "cm-code cm-code-first" : l === last ? "cm-code cm-code-last" : "cm-code";
+              out.push(lineDeco(cls).range(doc.line(l).from));
+            }
+            return;
+          }
+          case "CodeInfo":
+            out.push(mark("cm-code-info").range(node.from, node.to));
+            return;
+        }
+      },
+    });
+  }
+  return Decoration.set(out, true);
+}
+
+export const livePreview = ViewPlugin.fromClass(
+  class {
+    decorations: DecorationSet;
+    constructor(view: EditorView) {
+      this.decorations = build(view);
+    }
+    update(u: ViewUpdate) {
+      if (u.docChanged || u.viewportChanged || u.selectionSet || u.focusChanged || syntaxTree(u.startState) !== syntaxTree(u.state)) {
+        this.decorations = build(u.view);
+      }
+    }
+  },
+  { decorations: (v) => v.decorations },
+);
