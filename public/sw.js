@@ -1,6 +1,8 @@
 // アプリ本体（HTML・JS・CSS）をキャッシュし、2回目以降はネットワークを待たずに起動する。
 // API と添付は扱わない（データは IndexedDB、添付はブラウザの HTTP キャッシュに任せる）。
 const CACHE = "shell-v1";
+// 画面ではない URL（API・添付・CA 証明書のダウンロード）はここを通さずサーバーへ
+const PASS = /^\/(api|f|cdn-cgi)\/|^\/ca\.crt$/;
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.add("/")).catch(() => {}));
@@ -17,7 +19,7 @@ self.addEventListener("fetch", (e) => {
   const req = e.request;
   const url = new URL(req.url);
   if (req.method !== "GET" || url.origin !== location.origin) return;
-  if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/f/") || url.pathname.startsWith("/cdn-cgi/")) return;
+  if (PASS.test(url.pathname)) return;
 
   // ログインし直す時はキャッシュを通さない
   if (req.mode === "navigate") {
