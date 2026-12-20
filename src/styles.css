@@ -226,6 +226,16 @@ kbd { font-family: var(--font); font-size: 11px; padding: 1px 6px; border: 1px s
 .cm-tooltip.cm-tooltip-autocomplete > ul { font-family: var(--font); max-height: 320px; }
 .cm-tooltip.cm-tooltip-autocomplete > ul > li { padding: 6px 12px !important; border-radius: 6px; font-size: 14px; }
 .cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected] { background: var(--accent-soft); color: var(--fg); }
+/* / メニュー: スクロールせずに全項目が見えるよう、項目が多いときは縦に流して列に並べる。右にショートカット */
+.cm-tooltip.cm-tooltip-autocomplete > ul:has(> li.cm-slash-item:nth-child(9)) { display: grid; grid-auto-flow: column; grid-template-rows: repeat(8, auto); column-gap: 2px; max-height: none; }
+.cm-tooltip.cm-tooltip-autocomplete > ul > li.cm-slash-item { display: flex; align-items: baseline; gap: 16px; }
+.cm-slash-item .cm-completionLabel { flex: 1; }
+.cm-slash-item .cm-completionDetail { margin-left: 0; font-style: normal; font-size: 11.5px; color: var(--muted); font-family: var(--mono); }
+@media (hover: none) { .cm-slash-item .cm-completionDetail { display: none; } }
+@media (max-width: 640px) {
+  .cm-tooltip.cm-tooltip-autocomplete > ul:has(> li.cm-slash-item:nth-child(6)) { display: grid; grid-auto-flow: column; grid-template-rows: repeat(5, auto); max-height: none; }
+  .cm-tooltip.cm-tooltip-autocomplete > ul > li.cm-slash-item { padding: 8px 8px !important; font-size: 13px; }
+}
 .cm-completionMatchedText { text-decoration: none; font-weight: 700; }
 .cm-panels { background: var(--panel); color: var(--fg); border-color: var(--line) !important; }
 .cm-searchMatch { background: var(--sel); }
