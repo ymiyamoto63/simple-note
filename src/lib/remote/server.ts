@@ -1,4 +1,5 @@
 import type { Page, TrashItem, VersionMeta } from "../../../shared/types";
+import { NAME_PARAM } from "../https";
 import * as idb from "../idb";
 import type { RelayHandlers, Remote, SaveResult } from "./types";
 
@@ -23,7 +24,15 @@ async function api(path: string, init: RequestInit = {}) {
 
 export const serverRemote: Remote = {
   async init() {
+    // http の画面から https へ移ってきた時は、名前を URL で受け取る
+    const u = new URL(location.href);
+    const carried = u.searchParams.get(NAME_PARAM);
+    if (carried !== null) {
+      u.searchParams.delete(NAME_PARAM);
+      history.replaceState(history.state, "", u.pathname + u.search + u.hash);
+    }
     try {
+      if (carried && !localStorage.getItem(NAME_KEY)) localStorage.setItem(NAME_KEY, carried.trim().slice(0, 40));
       name = localStorage.getItem(NAME_KEY) ?? "";
     } catch {
       /* 保存できない環境では毎回たずねる */

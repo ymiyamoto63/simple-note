@@ -1,11 +1,14 @@
 import { render } from "preact";
 import { App } from "./ui/App";
-import { boot } from "./lib/store";
+import { boot, state } from "./lib/store";
+import { moveToHttps } from "./lib/https";
 import "./styles.css";
 
 
 render(<App />, document.getElementById("app")!);
-void boot();
+void boot().then(() => {
+  if (import.meta.env.PROD && import.meta.env.VITE_DEMO !== "1") void moveToHttps(state.me, () => state.outbox.size > 0 || state.saveState === "pending");
+});
 
 if ("serviceWorker" in navigator && import.meta.env.PROD && import.meta.env.VITE_DEMO !== "1") {
   addEventListener("load", () => void navigator.serviceWorker.register("/sw.js"));

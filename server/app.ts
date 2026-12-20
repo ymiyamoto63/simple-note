@@ -20,12 +20,25 @@ export const who = (h: string | undefined) => {
   }
 };
 
-export function createApp(db: Db, hub: Hub, dataDir: string, staticDir: string | null) {
+/** HTTPS の情報。httpsPort は利用者がつなぐ番号（http の画面がここへ移る）、caCert はローカル CA の証明書（配布用） */
+export type TlsInfo = { httpsPort: number; caCert: string | null };
+
+export function createApp(db: Db, hub: Hub, dataDir: string, staticDir: string | null, tls: TlsInfo | null = null) {
   const filesDir = join(dataDir, "files");
   mkdirSync(filesDir, { recursive: true });
   const app = new Hono();
 
-  app.get("/api/health", (c) => c.json({ ok: true, seq: db.seq }));
+  // http の画面から https 側へ問い合わせて「証明書が信頼されているか」を確かめるので、ここだけ別オリジンから読めるようにする
+  app.get("/api/health", (c) => {
+    c.header("access-control-allow-origin", "*");
+    return c.json({ ok: true, seq: db.seq, https: tls?.httpsPort ?? null });
+  });
+
+  // ローカル CA の証明書。各 PC・スマホに1回入れると、警告なしで https になる
+  app.get("/ca.crt", (c) => {
+    if (!tls?.caCert) return c.text("ローカル CA は使っていません（会社の証明書を設定済み、または HTTPS=0）", 404);
+    return c.body(tls.caCert, 200, { "content-type": "application/x-x509-ca-cert", "content-disposition": 'attachment; filename="light-notes-ca.crt"', "cache-control": "no-cache" });
+  });
 
   app.get("/api/pages", (c) => c.json(db.changes(Number(c.req.query("since") ?? 0) || 0)));
 
@@ -151,3 +164,19 @@ const MIME: Record<string, string> = {
   ".zip": "application/zip",
   ".mp4": "video/mp4",
 };
+
+/**
+ * http で来た画面の表示（アドレスバーから開いた時）だけを https へ移す。
+ * API・アセット・sw.js などはそのまま答える。古い画面（Service Worker のキャッシュ）が
+ * 送り残しを http のまま保存し、新しい画面に更新されてから自分で https へ移れるようにするため
+ */
+export function httpsRedirect(req: Request, httpsPort: number): Response | null {
+  if (req.method !== "GET" && req.method !== "HEAD") return null;
+  const url = new URL(req.url);
+  if (url.pathname === "/ca.crt" || url.pathname.startsWith("/api/") || url.pathname.startsWith("/f/") || url.pathname.startsWith("/assets/")) return null;
+  const mode = req.headers.get("sec-fetch-mode");
+  const navigate = mode ? mode === "navigate" : (req.headers.get("accept") ?? "").includes("text/html");
+  if (!navigate) return null;
+  const host = (req.headers.get("host") ?? url.host).replace(/:\d+$/, "");
+  return new Response(null, { status: 308, headers: { location: `https://${host}${httpsPort === 443 ? "" : `:${httpsPort}`}${url.pathname}${url.search}` } });
+}
