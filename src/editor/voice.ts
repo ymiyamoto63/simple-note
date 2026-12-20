@@ -94,9 +94,36 @@ export function tidyTranscript(text: string, before: string): string {
   return prev && word.test(prev) && !jaChar.test(prev) && word.test(t[0]) && !jaChar.test(t[0]) ? " " + t : t;
 }
 
+// 証明書を信頼していない https（警告を「詳細設定 → 進む」で越えた状態）では、Chrome は確認も出さずにマイクを断り、
+// サイトの設定にもマイクの項目が出ない。いちばん多い原因なので、許可の失敗には必ずこの案内を添える
+const CERT_HINT = "アドレス欄に「保護されていない通信」や斜線つきの「https」が出ている場合は、証明書（ca.crt）が信頼されていないため Chrome がマイクを断っています。README の https の手順で CA を入れ、Chrome を開き直してください";
+const MIC_BLOCKED = `マイクを使えません。${CERT_HINT}。そうでなければ、アドレス欄左のアイコン →「サイトの設定」でマイクを「許可」にしてください`;
+const MIC_SYSTEM = "OS の設定で Chrome のマイクが止められています（Windows: 設定 → プライバシーとセキュリティ → マイク、Mac: システム設定 → プライバシーとセキュリティ → マイク）";
+
+/**
+ * 認識を始める前にマイクを開いてすぐ閉じる。端末内認識（processLocally）の Chrome は自分では許可の確認を出さず
+ * not-allowed で終わることがあるため、ふつうの getUserMedia で確認を出させ、断られた理由もここで見分ける。
+ * 使えれば undefined、使えなければ利用者向けの説明を返す。
+ */
+export async function askMic(): Promise<string | undefined> {
+  const md = globalThis.navigator?.mediaDevices;
+  if (!md?.getUserMedia) return undefined; // 確かめられないときは認識に任せる
+  try {
+    const s = await md.getUserMedia({ audio: true });
+    for (const t of s.getTracks()) t.stop();
+    return undefined;
+  } catch (e) {
+    const { name, message } = (e ?? {}) as { name?: string; message?: string };
+    if (name === "NotFoundError" || name === "OverconstrainedError") return ERRORS["audio-capture"];
+    if (name === "NotReadableError" || /system/i.test(message ?? "")) return MIC_SYSTEM;
+    if (name === "NotAllowedError" || name === "SecurityError") return MIC_BLOCKED;
+    return `マイクを開けませんでした（${name ?? e}）`;
+  }
+}
+
 const ERRORS: Record<string, string> = {
-  "not-allowed": "マイクの使用が許可されていません（アドレス欄の左のアイコンから許可できます）",
-  "service-not-allowed": "マイクの使用が許可されていません",
+  "not-allowed": MIC_BLOCKED,
+  "service-not-allowed": MIC_BLOCKED,
   "audio-capture": "マイクが見つかりません",
   "language-not-supported": "この端末では日本語の音声認識が使えません",
 };
@@ -201,20 +228,31 @@ export function startVoice(view: EditorView, onEnd: (error?: string) => void): (
     view.dispatch({ effects: setInterim.of(null) });
     onEnd(error);
   };
-  try {
-    rec.start();
-  } catch {
-    onEnd("音声入力を始められませんでした");
-    return () => {};
-  }
+  let started = false; // マイクの確認が済んで認識を始めたか
+  void askMic().then((micError) => {
+    if (ended) return;
+    if (stopped || micError) {
+      // 確認の間に止められた、またはマイクが使えない
+      ended = true;
+      onEnd(micError);
+      return;
+    }
+    try {
+      rec.start();
+      started = true;
+    } catch {
+      ended = true;
+      onEnd("音声入力を始められませんでした");
+    }
+  });
   return (discard) => {
     if (discard) {
       stopped = ended = true;
-      rec.abort();
+      if (started) rec.abort();
       return;
     }
     if (stopped) return;
     stopped = true;
-    rec.stop(); // 話しかけの文を確定してから onend が来る
+    if (started) rec.stop(); // 話しかけの文を確定してから onend が来る
   };
 }

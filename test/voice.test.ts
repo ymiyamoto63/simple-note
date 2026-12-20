@@ -99,12 +99,13 @@ describe("音声入力", () => {
     expect(await voiceStatus()).toBe("insecure");
   });
 
-  it("話し途中の文字は本文に入れず、確定した文だけカーソル位置に入れる", () => {
+  it("話し途中の文字は本文に入れず、確定した文だけカーソル位置に入れる", async () => {
     vi.stubGlobal("SpeechRecognition", FakeRec);
     const view = editor("前後", 1);
     const onEnd = vi.fn();
     const stop = startVoice(view, onEnd);
     const rec = FakeRec.last;
+    await vi.waitFor(() => expect(rec.starts).toBe(1));
     expect(rec.processLocally).toBe(true);
     expect(rec.lang).toBe("ja-JP");
 
@@ -126,14 +127,63 @@ describe("音声入力", () => {
     expect(onEnd).toHaveBeenCalledWith(undefined);
   });
 
-  it("マイクが拒否されたら止めて理由を伝える", () => {
+  it("認識がマイクを断られたら止めて理由を伝える", async () => {
     vi.stubGlobal("SpeechRecognition", FakeRec);
     const view = editor("");
     const onEnd = vi.fn();
     startVoice(view, onEnd);
+    await vi.waitFor(() => expect(FakeRec.last.starts).toBe(1));
     FakeRec.last.onerror?.({ error: "not-allowed" });
     FakeRec.last.onend?.();
     expect(FakeRec.last.starts).toBe(1);
-    expect(onEnd.mock.calls[0][0]).toMatch(/許可/);
+    expect(onEnd.mock.calls[0][0]).toMatch(/証明書/);
+  });
+
+  function stubMic(impl: () => Promise<unknown>) {
+    const getUserMedia = vi.fn(impl);
+    vi.stubGlobal("navigator", { ...navigator, mediaDevices: { getUserMedia } });
+    return getUserMedia;
+  }
+  const domErr = (name: string, message = "") => Object.assign(new Error(message), { name });
+
+  it("認識の前にふつうのマイク確認を出し、すぐ閉じる", async () => {
+    vi.stubGlobal("SpeechRecognition", FakeRec);
+    const track = { stop: vi.fn() };
+    const gum = stubMic(async () => ({ getTracks: () => [track] }));
+    startVoice(editor(""), vi.fn());
+    await vi.waitFor(() => expect(FakeRec.last.starts).toBe(1));
+    expect(gum).toHaveBeenCalledWith({ audio: true });
+    expect(track.stop).toHaveBeenCalled();
+  });
+
+  it("マイクを断られたら認識を始めず、原因ごとに案内する", async () => {
+    vi.stubGlobal("SpeechRecognition", FakeRec);
+    const cases: [Error, RegExp][] = [
+      [domErr("NotAllowedError", "Permission denied"), /証明書.*サイトの設定/],
+      [domErr("NotAllowedError", "Permission denied by system"), /OS の設定/],
+      [domErr("NotFoundError"), /マイクが見つかりません/],
+    ];
+    for (const [err, msg] of cases) {
+      stubMic(async () => {
+        throw err;
+      });
+      const onEnd = vi.fn();
+      startVoice(editor(""), onEnd);
+      await vi.waitFor(() => expect(onEnd).toHaveBeenCalled());
+      expect(onEnd.mock.calls[0][0]).toMatch(msg);
+      expect(FakeRec.last.starts).toBe(0);
+    }
+  });
+
+  it("マイクの確認中に止めたら、認識を始めずに終わる", async () => {
+    vi.stubGlobal("SpeechRecognition", FakeRec);
+    let allow!: (v: unknown) => void;
+    stubMic(() => new Promise((r) => (allow = r)));
+    const onEnd = vi.fn();
+    const stop = startVoice(editor(""), onEnd);
+    stop();
+    allow({ getTracks: () => [] });
+    await vi.waitFor(() => expect(onEnd).toHaveBeenCalledWith(undefined));
+    expect(FakeRec.last.starts).toBe(0);
   });
 });
