@@ -1,12 +1,31 @@
 import { defineConfig } from "vite";
 import preact from "@preact/preset-vite";
+import { defaultHosts, ensureLocalCerts } from "./server/tls.ts";
+
+// `npm run dev:https` の時だけ、サーバーと同じローカル CA（./data/tls）の証明書で https にし、LAN の他の端末からも開けるようにする。
+// スマホでマイク・クリップボードを試す用（PC の localhost は http のままでも使える）
+const tls = process.env.DEV_HTTPS === "1" ? ensureLocalCerts("data/tls", defaultHosts(process.env.TLS_HOSTS)) : null;
 
 // フロントは Vite で dist/ にビルドし、Node のサーバー（server/main.ts）が同じポートで配る。
-// 開発時は `npm run dev:api`（:8787）と `npm run dev`（Vite, :5173）を並べて起動する。
+// 開発時は `npm run dev:api`（:8787）と `npm run dev`（Vite, :5173）を並べて起動する。https で試す時は `npm run dev:https`。
 export default defineConfig({
-  plugins: [preact()],
+  plugins: [
+    preact(),
+    // 開発中もスマホに CA を入れられるように /ca.crt を配る
+    tls && {
+      name: "ca-crt",
+      configureServer(server) {
+        server.middlewares.use("/ca.crt", (_req, res) => {
+          res.setHeader("content-type", "application/x-x509-ca-cert");
+          res.setHeader("content-disposition", 'attachment; filename="light-notes-ca.crt"');
+          res.end(tls.ca);
+        });
+      },
+    },
+  ],
   worker: { format: "es" },
   server: {
+    ...(tls ? { https: { key: tls.key, cert: tls.cert }, host: true } : {}),
     proxy: {
       "/api": { target: "http://127.0.0.1:8787", ws: true },
       "/f": "http://127.0.0.1:8787",

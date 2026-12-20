@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "dev:api": "PORT=8787 DATA_DIR=./data BACKUP_DIR=./backups STATIC_DIR=./dist node --watch server/main.ts",
+    "dev:https": "DEV_HTTPS=1 vite",
+    "dev:api": "HTTPS=0 PORT=8787 DATA_DIR=./data BACKUP_DIR=./backups STATIC_DIR=./dist node --watch server/main.ts",
     "build": "vite build",
     "start": "node server/main.ts",
     "typecheck": "tsc -b",

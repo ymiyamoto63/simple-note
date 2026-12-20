@@ -8,12 +8,13 @@
 - 一番の売りは**速度**。機能追加は「速さと単純さを損なわないか」で判断する。
 - 本文はただの Markdown。表示を変える機能（表の並べ替え・絞り込み、トグルの開閉状態など）は本文を書き換えない。
 - 社内サーバー1台・`docker compose up` だけで動くこと。認証なし（社内 LAN 前提）、編集者名はブラウザで入力した名前。
+- HTTPS が標準（:8443、http :8080 は画面を転送）。証明書は自動のローカル CA か会社の証明書（`TLS_CERT`/`TLS_KEY`）。マイク・クリップボード API など安全な接続が要る機能はこれを前提にしてよいが、http（`HTTPS=0`）でも壊れないようにする。
 - 外部サービスは任意。M365 連携（SharePoint への片方向コピー、Teams 会議要約の取り込み）は `.env` が無くても本体が動くこと。
 
 ## 構成
 
 - `server/` Node.js 24 が TypeScript をそのまま実行（ビルドなし）。Hono + `node:sqlite` + ws。DB は生 SQL（ORM なし）。
-  - `main.ts` 起動と WebSocket、`app.ts` API、`db.ts` SQLite、`backup.ts` 毎晩のバックアップ、`sharepoint.ts` / `meetings.ts` / `graph.ts` M365 連携
+  - `main.ts` 起動（http/https）と WebSocket、`app.ts` API、`db.ts` SQLite、`tls.ts` 証明書（ローカル CA を node:crypto で発行）、`backup.ts` 毎晩のバックアップ、`sharepoint.ts` / `meetings.ts` / `graph.ts` M365 連携
 - `shared/` サーバーと画面で共有する型と front matter
 - `src/` 画面。Preact + CodeMirror 6、Vite でビルド
   - `lib/` ローカル優先ストア（全ページをメモリ＋IndexedDB に保持）、検索（Web Worker、線形走査）、3方向マージ、`remote/` サーバー通信
@@ -31,8 +32,9 @@ npm run typecheck   # tsc -b
 npm run build       # 画面を dist/ へ
 npm run dev:api     # サーバー :8787（要 build 済み）
 npm run dev         # 画面 :5173（/api を :8787 へ転送）
+npm run dev:https   # 画面を https で :5173（LAN の他端末から試す用）
 npm run build:demo  # 1ファイルのデモ版 dist-demo/demo.html
-docker compose up -d --build   # 本番相当 :8080
+docker compose up -d --build   # 本番相当 https :8443 / http :8080
 ```
 
 Node.js 22.18 以上（TS 直接実行のため）。Docker イメージは Node 24。
