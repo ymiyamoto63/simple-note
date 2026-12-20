@@ -44,4 +44,5 @@ Node.js 22.18 以上（TS 直接実行のため）。Docker イメージは Node
 - `data/`・`backups/`・`.env` はコミットしない（.gitignore 済み）。
 - 変更したら `npm test` と `npm run typecheck` を通す。
 - 依存: サーバーが実行時に使うものだけ `dependencies`、画面側は Vite でまとめるので `devDependencies`。
+- ワークスペースの実体は `pages.folder`（`/` 区切りで入れ子）だけで、専用の表は無い（`src/lib/workspace.ts`）。タグは廃止済み（DB の `tags` 列は過去の値を残すためだけにある）。
 - M365 連携は実環境で未検証。Graph API の仕様はテストのモックが前提。

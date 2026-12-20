@@ -14,7 +14,12 @@ export type EditorEnv = {
   /** 今のページ名（Copilot のプロンプトに差し込む） */
   title: () => string;
   copilot: { prompts: () => CopilotPrompt[]; url: () => string; editPrompts: () => void };
-  toggles: { get: () => (boolean | null)[]; save: (v: (boolean | null)[]) => void };
+  toggles: { get: () => SavedToggles; save: (v: ToggleOpenMap) => void };
 };
+
+/** トグルの開閉（人ごと・端末ごと）。キーは summary の文字＋同じ文字の何個目か */
+export type ToggleOpenMap = Record<string, boolean>;
+/** 保存済みの値。配列は以前の形式（トグルの通し番号）で、読み込み時に読み替える */
+export type SavedToggles = ToggleOpenMap | (boolean | null)[];
 
 export const editorEnv = Facet.define<EditorEnv, EditorEnv>({ combine: (v) => v[0] });

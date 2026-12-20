@@ -1,56 +1,70 @@
-import type { Completion, CompletionContext, CompletionResult } from "@codemirror/autocomplete";
-import type { EditorView } from "@codemirror/view";
+import { currentCompletions, selectedCompletionIndex, setSelectedCompletion, startCompletion, type Completion, type CompletionContext, type CompletionResult } from "@codemirror/autocomplete";
+import { Prec } from "@codemirror/state";
+import { EditorView, keymap } from "@codemirror/view";
 import { editorEnv } from "./env";
 import { fold, fuzzyScore } from "../lib/normalize";
 
-type Item = { label: string; keys: string; detail?: string; insert: string | ((view: EditorView, from: number, to: number) => void); cursor?: number };
+type Kind = "prefix" | "block" | "inline";
+/** code は KeyboardEvent.code（配列に依らず同じキー）。表示は keyLabel */
+type Item = { label: string; keys: string; code: string; keyLabel: string; kind: Kind; insert: string; cursor?: number };
 
 const today = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
 
+const isMac = typeof navigator === "object" && /Mac|iPhone|iPad/.test(navigator.platform);
+
+// ショートカットは全部「⌘⌥ / Ctrl+Alt + キー」。数字は Notion と同じ並び、残りは頭文字。
+// Mac の ⌘⌥ D・M・H・I・J・C・U・L・B はOSやChromeに奪われるので使わない。
 // 「|」の位置にカーソルを置く
-const ITEMS: Item[] = [
-  { label: "見出し1", keys: "h1 heading midashi みだし 見出し", insert: "# |" },
-  { label: "見出し2", keys: "h2 heading midashi みだし 見出し", insert: "## |" },
-  { label: "見出し3", keys: "h3 heading midashi みだし 見出し", insert: "### |" },
-  { label: "チェックリスト", keys: "todo task check ちぇっく チェック タスク", insert: "- [ ] |" },
-  { label: "箇条書き", keys: "list bullet かじょう 箇条書き リスト", insert: "- |" },
-  { label: "番号付きリスト", keys: "number ordered ばんごう 番号", insert: "1. |" },
-  { label: "トグル", keys: "toggle details fold とぐる トグル 折りたたみ", insert: "toggle" as never },
-  { label: "表", keys: "table hyou ひょう 表 テーブル", insert: "| 項目 | 内容 |\n| --- | --- |\n| | |" },
-  { label: "コード", keys: "code codeblock こーど コード", insert: "```\n|\n```" },
-  { label: "Mermaid 図", keys: "mermaid diagram chart ず 図 フローチャート", insert: "```mermaid\nflowchart LR\n  A[開始] --> B[|終了]\n```" },
-  { label: "引用", keys: "quote いんよう 引用", insert: "> |" },
-  { label: "区切り線", keys: "hr divider line くぎり 区切り", insert: "---\n|" },
-  { label: "画像・ファイル", keys: "image file upload がぞう 画像 ふぁいる ファイル 添付", insert: "upload" as never },
-  { label: "ページへのリンク", keys: "link page りんく リンク ページ", insert: "[[|" },
-  { label: "今日の日付", keys: "date today ひづけ 日付 今日", insert: () => {} },
+export const ITEMS: Item[] = [
+  { label: "見出し1", keys: "h1 heading midashi みだし 見出し", code: "Digit1", keyLabel: "1", kind: "prefix", insert: "# " },
+  { label: "見出し2", keys: "h2 heading midashi みだし 見出し", code: "Digit2", keyLabel: "2", kind: "prefix", insert: "## " },
+  { label: "見出し3", keys: "h3 heading midashi みだし 見出し", code: "Digit3", keyLabel: "3", kind: "prefix", insert: "### " },
+  { label: "チェックリスト", keys: "todo task check ちぇっく チェック タスク", code: "Digit4", keyLabel: "4", kind: "prefix", insert: "- [ ] " },
+  { label: "箇条書き", keys: "list bullet かじょう 箇条書き リスト", code: "Digit5", keyLabel: "5", kind: "prefix", insert: "- " },
+  { label: "番号リスト", keys: "number ordered ばんごう 番号 番号付きリスト", code: "Digit6", keyLabel: "6", kind: "prefix", insert: "1. " },
+  { label: "トグル", keys: "toggle details fold とぐる トグル 折りたたみ", code: "Digit7", keyLabel: "7", kind: "block", insert: "toggle" },
+  { label: "コード", keys: "code codeblock こーど コード", code: "Digit8", keyLabel: "8", kind: "block", insert: "```\n|\n```" },
+  { label: "ページリンク", keys: "link page りんく リンク ページ ページへのリンク", code: "Digit9", keyLabel: "9", kind: "inline", insert: "[[|" },
+  { label: "表", keys: "table hyou ひょう 表 テーブル", code: "KeyT", keyLabel: "T", kind: "block", insert: "| 項目 | 内容 |\n| --- | --- |\n| | |" },
+  { label: "Mermaid 図", keys: "mermaid diagram chart graph ず 図 フローチャート", code: "KeyG", keyLabel: "G", kind: "block", insert: "```mermaid\nflowchart LR\n  A[開始] --> B[|終了]\n```" },
+  { label: "引用", keys: "quote いんよう 引用", code: "KeyQ", keyLabel: "Q", kind: "prefix", insert: "> " },
+  { label: "区切り線", keys: "hr divider line くぎり 区切り", code: "Minus", keyLabel: "-", kind: "block", insert: "---\n|" },
+  { label: "画像・ファイル", keys: "image picture file upload がぞう 画像 ふぁいる ファイル 添付", code: "KeyP", keyLabel: "P", kind: "inline", insert: "upload" },
+  { label: "今日の日付", keys: "date today ひづけ 日付 今日", code: "Semicolon", keyLabel: ";", kind: "inline", insert: "date" },
 ];
+
+/** メニューに出すショートカット表記（Mac は ⌘⌥1、他は Ctrl+Alt+1） */
+export const shortcutLabel = (it: Item) => (isMac ? `⌘⌥${it.keyLabel}` : `Ctrl+Alt+${it.keyLabel}`);
 
 function applySnippet(view: EditorView, from: number, to: number, text: string) {
   const at = text.indexOf("|");
-  const insert = at >= 0 && !text.startsWith("| ") ? text.slice(0, at) + text.slice(at + 1) : text;
-  const cursor = at >= 0 && !text.startsWith("| ") ? from + at : from + insert.length;
+  const insert = at >= 0 ? text.slice(0, at) + text.slice(at + 1) : text;
+  const cursor = at >= 0 ? from + at : from + insert.length;
   view.dispatch({ changes: { from, to, insert }, selection: { anchor: cursor } });
 }
 
-function applyItem(item: Item, view: EditorView, from: number, to: number) {
-  if (item.label === "トグル") {
-    // 選択中の行があれば、それを中身として包む
-    const sel = view.state.selection.main;
-    const doc = view.state.doc;
-    const selected = !sel.empty ? doc.sliceString(sel.from, sel.to) : "";
+/** from〜to（/コマンドの文字列、なければ空）を置き換えて挿入する。wrap なら from〜to の行を中に包む（トグル・コード用） */
+function applyItem(item: Item, view: EditorView, from: number, to: number, wrap = false) {
+  const doc = view.state.doc;
+  const selected = wrap ? doc.sliceString(from, to) : "";
+  const changes = (insert: string) => ({ from, to, insert });
+  const lead = (s: string) => from + s.length;
+  if (item.insert === "toggle") {
     // </details> の後に空行がないと、続く Markdown が HTML ブロックに飲み込まれるので空行を足す
     const after = doc.sliceString(to, to + 2);
     const tail = after.startsWith("\n\n") ? "" : after.startsWith("\n") ? "\n" : "\n\n";
     const insert = `<details>\n<summary></summary>\n\n${selected}\n\n</details>${tail}`;
-    const summaryAt = from + "<details>\n<summary>".length;
-    view.dispatch({ changes: [{ from, to, insert }, ...(selected ? [{ from: sel.from, to: sel.to, insert: "" }] : [])].sort((a, b) => a.from - b.from), selection: { anchor: summaryAt } });
+    view.dispatch({ changes: changes(insert), selection: { anchor: lead("<details>\n<summary>") } });
     return;
   }
-  if (item.label === "画像・ファイル") {
+  if (item.label === "コード" && wrap) {
+    view.dispatch({ changes: changes("```\n" + selected + "\n```"), selection: { anchor: lead("```") } });
+    return;
+  }
+  if (item.insert === "upload") {
     view.dispatch({ changes: { from, to, insert: "" } });
     const input = document.createElement("input");
     input.type = "file";
@@ -61,14 +75,99 @@ function applyItem(item: Item, view: EditorView, from: number, to: number) {
     input.click();
     return;
   }
-  if (item.label === "今日の日付") return applySnippet(view, from, to, today());
+  if (item.insert === "date") return applySnippet(view, from, to, today());
   if (item.label === "表") {
-    const text = item.insert as string;
-    view.dispatch({ changes: { from, to, insert: text }, selection: { anchor: from + 2, head: from + 4 } });
+    view.dispatch({ changes: { from, to, insert: item.insert }, selection: { anchor: from + 2, head: from + 4 } });
     return;
   }
-  applySnippet(view, from, to, item.insert as string);
+  applySnippet(view, from, to, item.insert);
 }
+
+const MARKER = /^(\s*)(#{1,6} |[-*+] \[[ xX]\] |[-*+] |\d+[.)] |> )?/;
+const sameMarker = (have: string, want: string) =>
+  have === want || (/^- \[ \] $/.test(want) && /^[-*+] \[[ xX]\] $/.test(have)) || (/^\d/.test(want) && /^\d/.test(have)) || (want === "- " && /^[-*+] $/.test(have));
+
+/** 選んだ行の頭を見出し・リストなどに変える。全部すでにその形なら外す */
+export function setLinePrefix(view: EditorView, prefix: string) {
+  const { state } = view;
+  const sel = state.selection.main;
+  const first = state.doc.lineAt(sel.from).number;
+  const last = state.doc.lineAt(sel.to).number;
+  const lines = [];
+  for (let n = first; n <= last; n++) {
+    const line = state.doc.line(n);
+    if (first !== last && !line.text.trim()) continue;
+    const m = MARKER.exec(line.text)!;
+    lines.push({ line, indent: m[1], marker: m[2] ?? "" });
+  }
+  const off = lines.every((l) => sameMarker(l.marker, prefix));
+  let num = 0;
+  const changes = lines.map(({ line, indent, marker }) => {
+    const want = off ? "" : /^\d/.test(prefix) ? `${++num}. ` : prefix;
+    return { from: line.from + indent.length, to: line.from + indent.length + marker.length, insert: want };
+  });
+  view.dispatch({ changes, scrollIntoView: true, userEvent: "input" });
+}
+
+/** ショートカットで実行。/ メニューと違い、置き換える文字はない */
+export function runItem(item: Item, view: EditorView) {
+  if (item.kind === "prefix") return setLinePrefix(view, item.insert);
+  const sel = view.state.selection.main;
+  if (item.kind === "inline") {
+    applyItem(item, view, sel.from, sel.to);
+    if (item.insert.startsWith("[[")) startCompletion(view);
+    return;
+  }
+  const doc = view.state.doc;
+  const line = doc.lineAt(sel.head);
+  // トグルとコードは選んだ行を中に包む
+  if (!sel.empty && (item.insert === "toggle" || item.label === "コード")) {
+    const a = doc.lineAt(sel.from);
+    const b = doc.lineAt(sel.to);
+    return applyItem(item, view, a.from, b.to, true);
+  }
+  // 空行ならそこへ、文字のある行なら次の行へ
+  if (!line.text.trim()) return applyItem(item, view, line.from, line.to);
+  view.dispatch({ changes: { from: line.to, insert: "\n" }, selection: { anchor: line.to + 1 } });
+  applyItem(item, view, line.to + 1, line.to + 1);
+}
+
+const isSlashOpen = (view: EditorView) => {
+  const first = currentCompletions(view.state)[0];
+  return !!first && ITEMS.some((it) => it.label === first.label) && first.type === "slash";
+};
+
+/** ショートカット本体と、/ メニューを列に並べたときの ← → 移動 */
+export const slashKeys = [
+  EditorView.domEventHandlers({
+    keydown(e, view) {
+      if (e.isComposing || !e.altKey || e.shiftKey || !(isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey)) return false;
+      const item = ITEMS.find((it) => it.code === e.code);
+      if (!item) return false;
+      e.preventDefault();
+      runItem(item, view);
+      return true;
+    },
+  }),
+  Prec.highest(
+    keymap.of(
+      ([-1, 1] as const).map((dir) => ({
+        key: dir < 0 ? "ArrowLeft" : "ArrowRight",
+        run: (view: EditorView) => {
+          if (!isSlashOpen(view)) return false;
+          const ul = view.dom.querySelector<HTMLElement>(".cm-tooltip-autocomplete > ul");
+          if (!ul || getComputedStyle(ul).display !== "grid") return false;
+          const rows = getComputedStyle(ul).gridTemplateRows.split(" ").length;
+          const i = selectedCompletionIndex(view.state) ?? 0;
+          const next = i + dir * rows;
+          if (next < 0 || next >= currentCompletions(view.state).length) return true;
+          view.dispatch({ effects: setSelectedCompletion(next) });
+          return true;
+        },
+      })),
+    ),
+  ),
+];
 
 /** / 挿入メニュー。行頭か空白の直後だけ（URL や「A/B」では出さない） */
 export function slashSource(ctx: CompletionContext): CompletionResult | null {
@@ -90,6 +189,8 @@ export function slashSource(ctx: CompletionContext): CompletionResult | null {
     options: items.map(
       ({ it }, i): Completion => ({
         label: it.label,
+        detail: shortcutLabel(it),
+        type: "slash",
         boost: -i,
         apply: (view, _c, from, to) => applyItem(it, view, from, to),
       }),

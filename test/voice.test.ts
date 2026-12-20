@@ -1,0 +1,113 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { EditorState } from "@codemirror/state";
+import { EditorView } from "@codemirror/view";
+import { startVoice, tidyTranscript, voiceInput, voiceStatus } from "../src/editor/voice";
+
+class FakeRec {
+  static last: FakeRec;
+  static status = "available";
+  static available = vi.fn(async () => FakeRec.status);
+  static install = vi.fn(async () => true);
+  lang = "";
+  continuous = false;
+  interimResults = false;
+  processLocally = false;
+  starts = 0;
+  onresult: ((e: unknown) => void) | null = null;
+  onerror: ((e: { error: string }) => void) | null = null;
+  onend: (() => void) | null = null;
+  constructor() {
+    FakeRec.last = this;
+  }
+  start() {
+    this.starts++;
+  }
+  stop() {
+    this.onend?.();
+  }
+  abort() {}
+  say(...parts: [string, boolean][]) {
+    this.onresult?.({ resultIndex: 0, results: parts.map(([t, isFinal]) => ({ isFinal, 0: { transcript: t } })) });
+  }
+}
+
+function editor(doc: string, cursor = doc.length) {
+  const parent = document.createElement("div");
+  document.body.append(parent);
+  return new EditorView({ parent, state: EditorState.create({ doc, selection: { anchor: cursor }, extensions: [voiceInput] }) });
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  document.body.innerHTML = "";
+});
+
+describe("音声入力", () => {
+  it("日本語の間の空白を詰め、英数字が続くときだけ空白を足す", () => {
+    expect(tidyTranscript(" 今日 は 晴れ です ", "")).toBe("今日は晴れです");
+    expect(tidyTranscript("Teams で 会議", "")).toBe("Teamsで会議");
+    expect(tidyTranscript("hello world", "abc")).toBe(" hello world");
+    expect(tidyTranscript("こんにちは", "abc")).toBe("こんにちは");
+    expect(tidyTranscript("  ", "a")).toBe("");
+  });
+
+  it("端末内で認識できないときはボタンを出さない（クラウド認識しかない Chrome でも）", async () => {
+    vi.stubGlobal("isSecureContext", true);
+    expect(await voiceStatus()).toBe("unavailable");
+    vi.stubGlobal("webkitSpeechRecognition", class {});
+    expect(await voiceStatus()).toBe("unavailable");
+    vi.stubGlobal("SpeechRecognition", FakeRec);
+    FakeRec.status = "unavailable";
+    expect(await voiceStatus()).toBe("unavailable");
+    FakeRec.status = "downloadable";
+    expect(await voiceStatus()).toBe("downloadable");
+    FakeRec.status = "available";
+    expect(await voiceStatus()).toBe("available");
+    expect(FakeRec.available).toHaveBeenCalledWith({ langs: ["ja-JP"], processLocally: true });
+  });
+
+  it("http では使えないことを伝える", async () => {
+    vi.stubGlobal("isSecureContext", false);
+    vi.stubGlobal("SpeechRecognition", FakeRec);
+    expect(await voiceStatus()).toBe("insecure");
+  });
+
+  it("話し途中の文字は本文に入れず、確定した文だけカーソル位置に入れる", () => {
+    vi.stubGlobal("SpeechRecognition", FakeRec);
+    const view = editor("前後", 1);
+    const onEnd = vi.fn();
+    const stop = startVoice(view, onEnd);
+    const rec = FakeRec.last;
+    expect(rec.processLocally).toBe(true);
+    expect(rec.lang).toBe("ja-JP");
+
+    rec.say(["今日は", false]);
+    expect(view.state.doc.toString()).toBe("前後");
+    expect(view.dom.querySelector(".cm-voice-interim")?.textContent).toBe("今日は");
+
+    rec.say(["今日は 晴れ", true]);
+    expect(view.state.doc.toString()).toBe("前今日は晴れ後");
+    expect(view.state.selection.main.head).toBe(6);
+    expect(view.dom.querySelector(".cm-voice-interim")).toBeNull();
+
+    // 黙って自動で止まっても、ボタンで止めるまでは続ける
+    rec.onend?.();
+    expect(rec.starts).toBe(2);
+    expect(onEnd).not.toHaveBeenCalled();
+
+    stop();
+    expect(onEnd).toHaveBeenCalledWith(undefined);
+  });
+
+  it("マイクが拒否されたら止めて理由を伝える", () => {
+    vi.stubGlobal("SpeechRecognition", FakeRec);
+    const view = editor("");
+    const onEnd = vi.fn();
+    startVoice(view, onEnd);
+    FakeRec.last.onerror?.({ error: "not-allowed" });
+    FakeRec.last.onend?.();
+    expect(FakeRec.last.starts).toBe(1);
+    expect(onEnd.mock.calls[0][0]).toMatch(/許可/);
+  });
+});

@@ -1,11 +1,12 @@
 import { zipSync, strToU8 } from "fflate";
 import type { Page } from "../../shared/types";
+import { dirFor } from "../../shared/frontmatter";
 
 const safe = (s: string) => (s || "無題").replace(/[\\/:*?"<>|\n\r\t]/g, "_").slice(0, 80);
 
 function frontMatter(p: Page) {
   const lines = ["---", `title: ${JSON.stringify(p.title)}`, `id: ${p.id}`];
-  if (p.tags.length) lines.push(`tags: [${p.tags.map((t) => JSON.stringify(t)).join(", ")}]`);
+  if (p.folder) lines.push(`folder: ${JSON.stringify(p.folder)}`);
   lines.push(`updated: ${new Date(p.updatedAt).toISOString()}`, "---", "");
   return lines.join("\n");
 }
@@ -15,7 +16,7 @@ export function exportZip(pages: Iterable<Page>) {
   const files: Record<string, Uint8Array> = {};
   const used = new Set<string>();
   for (const p of pages) {
-    const dir = p.folder ? safe(p.folder) + "/" : "";
+    const dir = dirFor(p.folder); // ワークスペースの入れ子はフォルダの入れ子に
     let name = `${dir}${safe(p.title)}.md`;
     for (let i = 2; used.has(name); i++) name = `${dir}${safe(p.title)} (${i}).md`;
     used.add(name);

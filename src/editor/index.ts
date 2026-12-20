@@ -10,10 +10,11 @@ import { tags as t } from "@lezer/highlight";
 import { editorEnv, type EditorEnv } from "./env";
 import { livePreview } from "./livePreview";
 import { blocks, loadToggleState } from "./blocks";
-import { slashSource, wikiSource } from "./complete";
+import { slashKeys, slashSource, wikiSource } from "./complete";
 import { pasteHandlers } from "./paste";
 import { copilotMenu } from "./copilotMenu";
 import { isAttachment } from "./widgets";
+import { voiceInput } from "./voice";
 
 const highlight = HighlightStyle.define([
   { tag: t.heading, fontWeight: "700" },
@@ -79,9 +80,11 @@ export function createEditor(opts: { parent: HTMLElement; doc: string; env: Edit
     }),
     livePreview,
     blocks,
-    autocompletion({ override: [slashSource, wikiSource], icons: false, closeOnBlur: true, defaultKeymap: true }),
+    autocompletion({ override: [slashSource, wikiSource], icons: false, closeOnBlur: true, defaultKeymap: true, optionClass: (c) => (c.type === "slash" ? "cm-slash-item" : "") }),
+    slashKeys,
     pasteHandlers,
     copilotMenu,
+    voiceInput,
     linkClicks,
     placeholder("書き始める…  / で挿入メニュー、[[ でページへのリンク"),
     keymap.of([
@@ -148,3 +151,4 @@ export function scrollToLine(view: EditorView, line: number) {
   view.dispatch({ effects: EditorView.scrollIntoView(view.state.doc.line(n).from, { y: "start", yMargin: 96 }) });
 }
 export { insertFiles } from "./complete";
+export { voiceStatus, installVoice, startVoice, type VoiceStatus } from "./voice";

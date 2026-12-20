@@ -1,0 +1,202 @@
+import { StateEffect, StateField } from "@codemirror/state";
+import { Decoration, EditorView, WidgetType, type DecorationSet } from "@codemirror/view";
+
+/**
+ * 音声入力。Chrome の端末内音声認識（Web Speech API の processLocally）だけを使い、音声は端末の外に出さない。
+ * 端末内で認識できない環境（Android の Chrome、Safari など）ではボタンを出さない
+ * （クラウド認識にこっそり切り替わらないよう、processLocally に対応した SpeechRecognition.available が無ければ使わない）。
+ * 話している途中の文字は本文に入れず、カーソル位置に薄く重ねて見せるだけ。確定した文だけを本文に入れる。
+ */
+
+const LANG = "ja-JP";
+const OPTS = { langs: [LANG], processLocally: true };
+
+type RecResult = { isFinal: boolean; 0: { transcript: string } };
+type RecEvent = { resultIndex: number; results: ArrayLike<RecResult> };
+type Rec = {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  processLocally: boolean;
+  start(): void;
+  stop(): void;
+  abort(): void;
+  onresult: ((e: RecEvent) => void) | null;
+  onerror: ((e: { error: string }) => void) | null;
+  onend: (() => void) | null;
+};
+type RecCtor = {
+  new (): Rec;
+  available?: (o: typeof OPTS) => Promise<string>;
+  install?: (o: typeof OPTS) => Promise<boolean>;
+};
+
+function recognition(): RecCtor | null {
+  const R = (globalThis as { SpeechRecognition?: RecCtor }).SpeechRecognition;
+  return R && typeof R.available === "function" ? R : null;
+}
+
+/** available: 話せる / downloadable: 日本語データを入れれば話せる / insecure: http なので使えない / unavailable: ボタンを出さない */
+export type VoiceStatus = "available" | "downloadable" | "insecure" | "unavailable";
+
+export async function voiceStatus(): Promise<VoiceStatus> {
+  const R = recognition();
+  if (!globalThis.isSecureContext) {
+    // http ではマイクを使えず、API 自体が見えないこともある。PC なら https にすれば使えるので、押したときに理由を出す
+    return R || !/Android|iPhone|iPad/.test(globalThis.navigator?.userAgent ?? "") ? "insecure" : "unavailable";
+  }
+  if (!R) return "unavailable";
+  try {
+    const s = await R.available!(OPTS);
+    return s === "available" ? "available" : s === "unavailable" ? "unavailable" : "downloadable";
+  } catch {
+    return "unavailable";
+  }
+}
+
+/** 日本語の認識データを端末に入れる（最初の1回だけ。ボタンを押したときに呼ぶ） */
+export async function installVoice(): Promise<boolean> {
+  try {
+    return !!(await recognition()?.install?.(OPTS));
+  } catch {
+    return false;
+  }
+}
+
+const JA = String.raw`\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー、。・「」（）！？`;
+const jaGap = new RegExp(`(?<=[${JA}])\\s+|\\s+(?=[${JA}])`, "gu");
+const word = /[\p{L}\p{N}]/u;
+const jaChar = new RegExp(`[${JA}]`, "u");
+
+/** 認識した文を本文に入れる形に整える。日本語の間の空白は詰め、英数字が続くときだけ前に空白を足す */
+export function tidyTranscript(text: string, before: string): string {
+  const t = text.trim().replace(jaGap, "");
+  if (!t) return "";
+  const prev = before.slice(-1);
+  return prev && word.test(prev) && !jaChar.test(prev) && word.test(t[0]) && !jaChar.test(t[0]) ? " " + t : t;
+}
+
+const ERRORS: Record<string, string> = {
+  "not-allowed": "マイクの使用が許可されていません（アドレス欄の左のアイコンから許可できます）",
+  "service-not-allowed": "マイクの使用が許可されていません",
+  "audio-capture": "マイクが見つかりません",
+  "language-not-supported": "この端末では日本語の音声認識が使えません",
+};
+
+// 話している途中の文字（本文には入れない）
+const setInterim = StateEffect.define<{ pos: number; text: string } | null>();
+
+class InterimWidget extends WidgetType {
+  constructor(readonly text: string) {
+    super();
+  }
+  eq(o: InterimWidget) {
+    return o.text === this.text;
+  }
+  toDOM() {
+    const s = document.createElement("span");
+    s.className = "cm-voice-interim";
+    s.textContent = this.text;
+    return s;
+  }
+  ignoreEvent() {
+    return true;
+  }
+}
+
+const interimField = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update(deco, tr) {
+    deco = deco.map(tr.changes);
+    for (const e of tr.effects) {
+      if (!e.is(setInterim)) continue;
+      deco = e.value?.text
+        ? Decoration.set([Decoration.widget({ widget: new InterimWidget(e.value.text), side: 1 }).range(e.value.pos)])
+        : Decoration.none;
+    }
+    return deco;
+  },
+  provide: (f) => EditorView.decorations.from(f),
+});
+
+export const voiceInput = interimField;
+
+/**
+ * 音声入力を始める。確定した文はカーソル位置に入れる（元に戻すで1文ずつ戻せる）。
+ * 戻り値を呼ぶと止まる（話しかけの文を確定してから）。止まったら onEnd（エラーで止まったときはその説明つき）。
+ * 戻り値に true を渡すと、確定を待たずにその場で捨てる（ページを離れるとき用。onEnd は呼ばない）。
+ */
+export function startVoice(view: EditorView, onEnd: (error?: string) => void): (discard?: boolean) => void {
+  const R = recognition();
+  if (!R) {
+    onEnd("この端末では音声入力が使えません");
+    return () => {};
+  }
+  const rec = new R();
+  rec.lang = LANG;
+  rec.continuous = true;
+  rec.interimResults = true;
+  rec.processLocally = true;
+  let stopped = false;
+  let error: string | undefined;
+  let ended = false;
+
+  rec.onresult = (e) => {
+    if (ended) return;
+    let final = "";
+    let interim = "";
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const r = e.results[i];
+      if (r.isFinal) final += r[0].transcript;
+      else interim += r[0].transcript;
+    }
+    const { state } = view;
+    const effects = [];
+    let changes;
+    if (final) {
+      const sel = state.selection.main;
+      const text = tidyTranscript(final, state.sliceDoc(Math.max(0, sel.from - 1), sel.from));
+      if (text) changes = state.replaceSelection(text);
+    }
+    const head = changes ? state.update(changes).state.selection.main.head : state.selection.main.head;
+    effects.push(setInterim.of(interim ? { pos: head, text: interim.trim() } : null));
+    view.dispatch(changes ? { ...changes, effects, userEvent: "input.voice", scrollIntoView: true } : { effects });
+  };
+  rec.onerror = (e) => {
+    if (e.error === "no-speech" || e.error === "aborted") return; // しばらく黙っていただけ
+    stopped = true;
+    error = ERRORS[e.error] ?? `音声入力を続けられませんでした（${e.error}）`;
+  };
+  rec.onend = () => {
+    if (ended) return;
+    // Chrome は黙っていると自分で止まるので、ボタンで止めるまでは続ける
+    if (!stopped) {
+      try {
+        rec.start();
+        return;
+      } catch {
+        /* 続けられなければ終わる */
+      }
+    }
+    ended = true;
+    if (!view.dom.isConnected) return;
+    view.dispatch({ effects: setInterim.of(null) });
+    onEnd(error);
+  };
+  try {
+    rec.start();
+  } catch {
+    onEnd("音声入力を始められませんでした");
+    return () => {};
+  }
+  return (discard) => {
+    if (discard) {
+      stopped = ended = true;
+      rec.abort();
+      return;
+    }
+    if (stopped) return;
+    stopped = true;
+    rec.stop(); // 話しかけの文を確定してから onend が来る
+  };
+}

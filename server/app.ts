@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, existsSync, writeFileSync, statSync } from "no
 import { join, extname, resolve, sep } from "node:path";
 import { Hono } from "hono";
 import type { Db } from "./db.ts";
+import { normalizeWorkspace } from "../shared/frontmatter.ts";
 
 /** 変更の合図を配る先（WebSocket の集まり）。テストでは空の実装を渡す */
 export type Hub = { broadcast(msg: unknown, exceptId?: string): void };
@@ -46,16 +47,14 @@ export function createApp(db: Db, hub: Hub, dataDir: string, staticDir: string |
     const id = c.req.param("id");
     const text = await c.req.text();
     if (text.length > MAX_BODY) return c.json({ error: "too large" }, 413);
-    const b = JSON.parse(text) as { title?: unknown; body?: unknown; folder?: unknown; tags?: unknown; pinned?: unknown; createdAt?: unknown; baseEtag?: unknown };
+    const b = JSON.parse(text) as { title?: unknown; body?: unknown; folder?: unknown; pinned?: unknown; createdAt?: unknown; baseEtag?: unknown };
     if (!/^[0-9A-Za-z]{10,40}$/.test(id) || typeof b.title !== "string" || typeof b.body !== "string") return c.json({ error: "bad request" }, 400);
-    const tags = Array.isArray(b.tags) ? b.tags.filter((t): t is string => typeof t === "string").slice(0, 50) : [];
     const res = db.save(
       {
         id,
         title: b.title.slice(0, 300),
         body: b.body,
-        folder: typeof b.folder === "string" && b.folder ? b.folder.slice(0, 100) : null,
-        tags,
+        folder: typeof b.folder === "string" ? normalizeWorkspace(b.folder) : null,
         pinned: !!b.pinned,
         createdAt: typeof b.createdAt === "number" ? b.createdAt : Date.now(),
       },

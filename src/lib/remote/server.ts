@@ -66,7 +66,7 @@ export const serverRemote: Remote = {
     const res = await api(`/api/pages/${p.id}`, {
       method: "PUT",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ title: p.title, body: p.body, folder: p.folder, tags: p.tags, pinned: p.pinned, createdAt: p.createdAt, baseEtag }),
+      body: JSON.stringify({ title: p.title, body: p.body, folder: p.folder, pinned: p.pinned, createdAt: p.createdAt, baseEtag }),
     });
     const j = await res.json();
     if (res.status === 409) return { ok: false, current: j.current as Page | null };
