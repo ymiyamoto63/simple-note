@@ -1,7 +1,7 @@
 import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
-import { type EditorState, type Range, StateEffect, StateField, type Text } from "@codemirror/state";
+import { type EditorState, type Range, StateEffect, StateField, type Text, Transaction } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, WidgetType, keymap } from "@codemirror/view";
-import { editorEnv } from "./env";
+import { editorEnv, type SavedToggles, type ToggleOpenMap } from "./env";
 import { formatTable, splitRow } from "../lib/table";
 import { AGG_LABEL, AGG_ORDER, type AggKind, aggregate, columnInfo, filterRows, formatNum, parseFilter, sortRows } from "../lib/tableView";
 
@@ -14,6 +14,8 @@ import { AGG_LABEL, AGG_ORDER, type AggKind, aggregate, columnInfo, filterRows, 
 
 export type Toggle = {
   index: number;
+  /** 開閉状態を覚えるときの名前。summary の文字＋同じ文字の何個目か（前にトグルが増減してもずれない） */
+  key: string;
   depth: number;
   from: number; // <details> 行の先頭
   to: number; // </details> 行の末尾
@@ -27,10 +29,12 @@ const OPEN_RE = /^\s*<details(\s+open)?\s*>\s*(?:<summary>(.*?)<\/summary>\s*)?$
 const SUMMARY_RE = /^\s*<summary>(.*?)<\/summary>\s*$/i;
 const CLOSE_RE = /^\s*<\/details>\s*$/i;
 const FENCE_RE = /^\s*(```|~~~)/;
+const stripTags = (s: string) => s.replace(/<[^>]+>/g, "").trim();
 
 export function findToggles(doc: Text): Toggle[] {
   const out: Toggle[] = [];
   const stack: Omit<Toggle, "to" | "footerFrom">[] = [];
+  const seen = new Map<string, number>();
   let fence: string | null = null;
   let index = 0;
   for (let i = 1; i <= doc.lines; i++) {
@@ -56,7 +60,10 @@ export function findToggles(doc: Text): Toggle[] {
           i++;
         }
       }
-      stack.push({ index: index++, depth: stack.length + 1, from: line.from, headerTo, summary: summary ?? "詳細", defaultOpen: !!m[1] });
+      const label = stripTags(summary ?? "");
+      const n = seen.get(label) ?? 0;
+      seen.set(label, n + 1);
+      stack.push({ index: index++, key: `${label}#${n}`, depth: stack.length + 1, from: line.from, headerTo, summary: summary ?? "詳細", defaultOpen: !!m[1] });
       continue;
     }
     if (CLOSE_RE.test(text) && stack.length) {
@@ -67,24 +74,49 @@ export function findToggles(doc: Text): Toggle[] {
   return out.sort((a, b) => a.from - b.from);
 }
 
-export const setToggle = StateEffect.define<{ index: number; open: boolean }>();
-export const loadToggleState = StateEffect.define<(boolean | null)[]>();
+export const setToggle = StateEffect.define<{ key: string; open: boolean }>();
+export const loadToggleState = StateEffect.define<SavedToggles>();
 
-const toggleOpen = StateField.define<(boolean | null)[]>({
-  create: () => [],
+/** 以前の保存形式（トグルの通し番号の配列）を、今の本文のトグル名へ読み替える */
+export function migrateToggles(saved: SavedToggles, doc: Text): ToggleOpenMap {
+  if (!Array.isArray(saved)) return saved ?? {};
+  const out: ToggleOpenMap = {};
+  for (const t of findToggles(doc)) {
+    const v = saved[t.index];
+    if (typeof v === "boolean") out[t.key] = v;
+  }
+  return out;
+}
+
+const toggleOpen = StateField.define<ToggleOpenMap>({
+  create: () => ({}),
   update(v, tr) {
     for (const e of tr.effects) {
-      if (e.is(loadToggleState)) v = e.value;
-      if (e.is(setToggle)) {
-        v = v.slice();
-        v[e.value.index] = e.value.open;
-      }
+      if (e.is(loadToggleState)) v = migrateToggles(e.value, tr.state.doc);
+      if (e.is(setToggle)) v = { ...v, [e.value.key]: e.value.open };
     }
     return v;
   },
 });
 
-const isOpen = (state: EditorState, t: Toggle) => state.field(toggleOpen)[t.index] ?? t.defaultOpen;
+const isOpen = (state: EditorState, t: Toggle) => state.field(toggleOpen)[t.key] ?? t.defaultOpen;
+
+/**
+ * カーソルを人が動かしたか。ページを開いた直後のカーソル（先頭）では、
+ * 先頭のトグルや表を生の Markdown に戻さない。
+ */
+const hideRaw = StateEffect.define<null>();
+const cursorPlaced = StateField.define<boolean>({
+  create: () => false,
+  update(v, tr) {
+    if (tr.effects.some((e) => e.is(hideRaw))) return false;
+    if (tr.selection && tr.annotation(Transaction.userEvent) !== undefined) return true;
+    return v;
+  },
+});
+
+/** スマホなど指で触る画面か。summary の文字をタップしたら開閉する */
+const coarsePointer = () => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
 
 class ToggleWidget extends WidgetType {
   constructor(readonly t: Toggle, readonly open: boolean) {
@@ -109,8 +141,13 @@ class ToggleWidget extends WidgetType {
     label.textContent = stripTags(this.t.summary) || "詳細";
     label.onmousedown = (e) => {
       e.preventDefault();
+      // 指で触る画面では、閉じたトグルの文字のタップは開閉（▶ は小さくて押しにくい）。開いていれば編集
+      if (!this.open && coarsePointer()) {
+        flipToggle(view, this.t);
+        return;
+      }
       // summary の文字をクリックしたら、そこを編集できるようにする
-      view.dispatch({ selection: { anchor: this.t.headerTo - "</summary>".length } });
+      view.dispatch({ selection: { anchor: this.t.headerTo - "</summary>".length }, userEvent: "select.pointer" });
       view.focus();
     };
     el.append(arrow, label);
@@ -132,18 +169,20 @@ class EmptyBlock extends WidgetType {
   }
 }
 
-const stripTags = (s: string) => s.replace(/<[^>]+>/g, "").trim();
-
 export function flipToggle(view: EditorView, t: Toggle) {
-  const open = !isOpen(view.state, t);
-  const sel = view.state.selection.main.head;
-  const effects = [setToggle.of({ index: t.index, open })];
-  // 閉じる時にカーソルが中にあると生のHTMLが見えたままになるので、外へ出す
-  const moveOut = !open && sel >= t.from && sel <= t.to;
-  view.dispatch({
-    effects,
-    selection: moveOut ? { anchor: Math.min(view.state.doc.length, t.to + 1) } : undefined,
-  });
+  const { state } = view;
+  const open = !isOpen(state, t);
+  const effects: StateEffect<unknown>[] = [setToggle.of({ key: t.key, open })];
+  // 閉じる時にカーソルが中（前後の端も含む）にあると生のHTMLが見えたままになるので、外へ出す。
+  // 本文の末尾・先頭のトグルで外に行き場がなければ、次にカーソルを動かすまで生のHTMLを隠す
+  const inside = state.selection.ranges.some((r) => r.from <= t.to && r.to >= t.from);
+  let selection: { anchor: number } | undefined;
+  if (!open && inside) {
+    if (t.to < state.doc.length) selection = { anchor: t.to + 1 };
+    else if (t.from > 0) selection = { anchor: t.from - 1 };
+    else effects.push(hideRaw.of(null));
+  }
+  view.dispatch({ effects, selection });
   const env = view.state.facet(editorEnv);
   env?.toggles.save(view.state.field(toggleOpen));
 }
@@ -482,7 +521,8 @@ type Blocks = { deco: DecorationSet; atomic: DecorationSet; toggles: Toggle[] };
 function compute(state: EditorState): Blocks {
   const doc = state.doc;
   const tree = ensureSyntaxTree(state, doc.length, 50) ?? syntaxTree(state);
-  const inside = (from: number, to: number) => state.selection.ranges.some((r) => r.from <= to && r.to >= from);
+  const placed = state.field(cursorPlaced);
+  const inside = (from: number, to: number) => placed && state.selection.ranges.some((r) => r.from <= to && r.to >= from);
   const out: Range<Decoration>[] = [];
   const atomic: Range<Decoration>[] = [];
   const toggles = findToggles(doc);
@@ -531,10 +571,10 @@ function compute(state: EditorState): Blocks {
   return { deco: Decoration.set(out, true), atomic: Decoration.set(atomic, true), toggles };
 }
 
-const blocksField = StateField.define<Blocks>({
+export const blocksField = StateField.define<Blocks>({
   create: compute,
   update(v, tr) {
-    if (tr.docChanged || tr.selection || tr.effects.some((e) => e.is(setToggle) || e.is(loadToggleState)) || syntaxTree(tr.startState) !== syntaxTree(tr.state)) return compute(tr.state);
+    if (tr.docChanged || tr.selection || tr.effects.some((e) => e.is(setToggle) || e.is(loadToggleState) || e.is(hideRaw)) || tr.startState.field(cursorPlaced) !== tr.state.field(cursorPlaced) || syntaxTree(tr.startState) !== syntaxTree(tr.state)) return compute(tr.state);
     return v;
   },
   provide: (f) => [EditorView.decorations.from(f, (v) => v.deco), EditorView.atomicRanges.of((view) => view.state.field(f).atomic)],
@@ -600,6 +640,7 @@ function tableTab(dir: 1 | -1) {
 
 export const blocks = [
   toggleOpen,
+  cursorPlaced,
   blocksField,
   keymap.of([
     { key: "Mod-Enter", run: toggleAtCursor },

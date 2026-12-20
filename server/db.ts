@@ -13,7 +13,6 @@ type Row = {
   title: string;
   body: string;
   folder: string | null;
-  tags: string;
   pinned: number;
   version: number;
   updated_by: string;
@@ -24,7 +23,7 @@ type Row = {
   seq: number;
 };
 
-export type SaveInput = Pick<Page, "id" | "title" | "body" | "folder" | "tags" | "pinned" | "createdAt">;
+export type SaveInput = Pick<Page, "id" | "title" | "body" | "folder" | "pinned" | "createdAt">;
 export type SaveOutcome = { ok: true; page: Page } | { ok: false; current: Page | null };
 
 export const toPage = (r: Row): Page => ({
@@ -32,7 +31,6 @@ export const toPage = (r: Row): Page => ({
   title: r.title,
   body: r.body,
   folder: r.folder,
-  tags: JSON.parse(r.tags) as string[],
   pinned: !!r.pinned,
   etag: String(r.version),
   itemId: r.id,
@@ -51,7 +49,7 @@ export class Db {
       PRAGMA synchronous = NORMAL;
       PRAGMA busy_timeout = 5000;
       CREATE TABLE IF NOT EXISTS pages (
-        id TEXT PRIMARY KEY, title TEXT NOT NULL, body TEXT NOT NULL, folder TEXT, tags TEXT NOT NULL DEFAULT '[]',
+        id TEXT PRIMARY KEY, title TEXT NOT NULL, body TEXT NOT NULL, folder TEXT, tags TEXT NOT NULL DEFAULT '[]', -- tags は廃止（過去の値を消さないよう列だけ残す）
         pinned INTEGER NOT NULL DEFAULT 0, version INTEGER NOT NULL, updated_by TEXT NOT NULL,
         created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, deleted_at INTEGER, deleted_by TEXT, seq INTEGER NOT NULL
       );
@@ -125,8 +123,8 @@ export class Db {
       const seq = this.nextSeq();
       if (!cur) {
         this.sql
-          .prepare("INSERT INTO pages (id, title, body, folder, tags, pinned, version, updated_by, created_at, updated_at, seq) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)")
-          .run(p.id, p.title, p.body, p.folder, JSON.stringify(p.tags), p.pinned ? 1 : 0, author, p.createdAt || now, now, seq);
+          .prepare("INSERT INTO pages (id, title, body, folder, pinned, version, updated_by, created_at, updated_at, seq) VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?)")
+          .run(p.id, p.title, p.body, p.folder, p.pinned ? 1 : 0, author, p.createdAt || now, now, seq);
       } else {
         const last = this.sql.prepare("SELECT created_at FROM versions WHERE page_id = ? ORDER BY created_at DESC LIMIT 1").get(p.id) as { created_at: number } | undefined;
         const changedText = cur.title !== p.title || cur.body !== p.body;
@@ -134,8 +132,8 @@ export class Db {
           this.sql.prepare("INSERT INTO versions (page_id, title, body, author, created_at) VALUES (?, ?, ?, ?, ?)").run(p.id, cur.title, cur.body, cur.updated_by, cur.updated_at);
         }
         this.sql
-          .prepare("UPDATE pages SET title = ?, body = ?, folder = ?, tags = ?, pinned = ?, version = version + 1, updated_by = ?, updated_at = ?, seq = ? WHERE id = ?")
-          .run(p.title, p.body, p.folder, JSON.stringify(p.tags), p.pinned ? 1 : 0, author, now, seq, p.id);
+          .prepare("UPDATE pages SET title = ?, body = ?, folder = ?, pinned = ?, version = version + 1, updated_by = ?, updated_at = ?, seq = ? WHERE id = ?")
+          .run(p.title, p.body, p.folder, p.pinned ? 1 : 0, author, now, seq, p.id);
       }
       this.sql.exec("COMMIT");
       return { ok: true, page: toPage(this.row(p.id)!) };

@@ -14,9 +14,7 @@ function Row({ p }: { p: Page }) {
   return (
     <a class="row" href={`/p/${p.id}`} onClick={(e) => go(e, `/p/${p.id}`)}>
       <span class="row-title">{p.title || "無題"}</span>
-      {p.tags.slice(0, 3).map((t) => (
-        <span class="tag">#{t}</span>
-      ))}
+      {p.folder && <span class="row-meta">{p.folder}</span>}
       <span class="row-meta">{timeAgo(p.updatedAt)}</span>
     </a>
   );
@@ -29,13 +27,12 @@ export function Home({ onOpenPalette }: { onOpenPalette: () => void }) {
     .map((r) => state.pages.get(r.id))
     .filter((p): p is Page => !!p)
     .slice(0, 8);
-  const byFolder = new Map<string, Page[]>();
-  for (const p of pages) {
-    const k = p.folder ?? "";
-    if (!byFolder.has(k)) byFolder.set(k, []);
-    byFolder.get(k)!.push(p);
-  }
-  const folders = [...byFolder.entries()].sort(([a], [b]) => (a === "" ? 1 : b === "" ? -1 : a.localeCompare(b, "ja")));
+  // ワークスペースごとの一覧は左メニューにある。ここは最近の動きだけ
+  const seen = new Set([...pinned, ...recent].map((p) => p.id));
+  const updated = pages
+    .filter((p) => !seen.has(p.id))
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .slice(0, 30);
 
   return (
     <div class="home">
@@ -66,27 +63,19 @@ export function Home({ onOpenPalette }: { onOpenPalette: () => void }) {
           ))}
         </section>
       )}
-      {folders.map(([folder, list]) => (
+      {updated.length > 0 && (
         <section>
-          <h2>
-            {folder || "未分類"} <span class="count">{list.length}</span>
-            <button class="ghost small" onClick={() => newPage("", folder || null)} title="このフォルダに作成">
-              ＋
-            </button>
-          </h2>
-          {list
-            .sort((a, b) => b.updatedAt - a.updatedAt)
-            .slice(0, 30)
-            .map((p) => (
-              <Row p={p} />
-            ))}
-          {list.length > 30 && (
+          <h2>最近更新されたページ</h2>
+          {updated.map((p) => (
+            <Row p={p} />
+          ))}
+          {pages.length > seen.size + updated.length && (
             <button class="ghost small" onClick={onOpenPalette}>
-              ほか {list.length - 30} 件は {modKey}K で「in:{folder || "…"}」
+              ほかのページは左のワークスペースか {modKey}K で
             </button>
           )}
         </section>
-      ))}
+      )}
       <footer class="home-foot">
         <a href="/trash" onClick={(e) => go(e, "/trash")}>
           ゴミ箱

@@ -13,26 +13,24 @@ const post = (m: WorkerIn) => worker.postMessage(m);
 export const indexDocs = (docs: SearchDoc[]) => docs.length && post({ type: "upsert", docs });
 export const removeDocs = (ids: string[]) => ids.length && post({ type: "remove", ids });
 
-export type ParsedQuery = { terms: string[]; tags: string[]; folder: string | null; text: string };
+export type ParsedQuery = { terms: string[]; folder: string | null; text: string };
 
-/** 「#タグ」「in:フォルダ」を同じ入力欄で受け付ける */
+/** 「in:ワークスペース」を同じ入力欄で受け付ける（配下の入れ子も含む） */
 export function parseQuery(q: string): ParsedQuery {
   const terms: string[] = [];
-  const tags: string[] = [];
   let folder: string | null = null;
   for (const w of q.trim().split(/[\s　]+/)) {
     if (!w) continue;
-    if (w.startsWith("#") && w.length > 1) tags.push(w.slice(1));
-    else if (w.startsWith("in:") && w.length > 3) folder = w.slice(3);
+    if (w.startsWith("in:") && w.length > 3) folder = w.slice(3);
     else terms.push(w);
   }
-  return { terms, tags, folder, text: terms.join(" ") };
+  return { terms, folder, text: terms.join(" ") };
 }
 
 export function searchBodies(p: ParsedQuery, limit = 30): Promise<SearchHit[]> {
   const id = ++reqId;
   return new Promise((resolve) => {
     waiting.set(id, resolve);
-    post({ type: "query", reqId: id, terms: p.terms, tags: p.tags, folder: p.folder, limit });
+    post({ type: "query", reqId: id, terms: p.terms, folder: p.folder, limit });
   });
 }
