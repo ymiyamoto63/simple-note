@@ -1,6 +1,7 @@
 import { StateEffect, StateField } from "@codemirror/state";
 import { Decoration, EditorView, WidgetType, type DecorationSet } from "@codemirror/view";
 import { parseVoice, toHiragana, toKatakana, type VoiceCommand } from "./voiceCommands";
+import { acceptPolish, autoPunctuate, paragraphBreak, type Polisher } from "./voiceAuto";
 
 /**
  * 音声入力。Chrome の端末内音声認識（Web Speech API の processLocally）だけを使い、音声は端末の外に出さない。
@@ -166,22 +167,36 @@ const interimField = StateField.define<DecorationSet>({
   provide: (f) => EditorView.decorations.from(f),
 });
 
-// 直前に声で入れた文の位置（「変換」「取り消し」の対象）。他の人の変更や手での入力に合わせてずらす
-const setLast = StateEffect.define<{ from: number; to: number } | null>();
-const lastField = StateField.define<{ from: number; to: number } | null>({
-  create: () => null,
+// 声で入れた文の位置を名前つきで覚える（"last": 直前の文＝「変換」「取り消し」の対象、"para": 清書を待つ段落、"polish:N": 清書中）。
+// 他の人の変更や手での入力に合わせてずらし、その範囲が手で直されたら忘れる
+type Range = { from: number; to: number };
+const setRange = StateEffect.define<{ id: string; range: Range | null }>();
+const rangesField = StateField.define<Record<string, Range>>({
+  create: () => ({}),
   update(v, tr) {
-    for (const e of tr.effects) if (e.is(setLast)) return e.value;
-    if (!v || !tr.docChanged) return v;
-    let touched = false;
-    tr.changes.iterChangedRanges((a, b) => {
-      if (a < v.to && b > v.from) touched = true;
-    });
-    return touched ? null : { from: tr.changes.mapPos(v.from, 1), to: tr.changes.mapPos(v.to, -1) };
+    let out = v;
+    if (tr.docChanged) {
+      out = {};
+      for (const [id, r] of Object.entries(v)) {
+        let touched = false;
+        tr.changes.iterChangedRanges((a, b) => {
+          if (a < r.to && b > r.from) touched = true;
+        });
+        if (!touched) out[id] = { from: tr.changes.mapPos(r.from, 1), to: tr.changes.mapPos(r.to, -1) };
+      }
+    }
+    for (const e of tr.effects) {
+      if (!e.is(setRange)) continue;
+      out = { ...out };
+      if (e.value.range) out[e.value.id] = e.value.range;
+      else delete out[e.value.id];
+    }
+    return out;
   },
 });
+const rangeOf = (view: EditorView, id: string): Range | undefined => view.state.field(rangesField, false)?.[id];
 
-export const voiceInput = [interimField, lastField];
+export const voiceInput = [interimField, rangesField];
 
 /**
  * 音声入力を始める。確定した文はカーソル位置に入れる（元に戻すで1文ずつ戻せる）。
@@ -192,6 +207,7 @@ export function startVoice(
   view: EditorView,
   onEnd: (error?: string) => void,
   notify: (message: string) => void = () => {},
+  polisher: Promise<Polisher | null> = Promise.resolve(null),
 ): (discard?: boolean) => void {
   const R = recognition();
   if (!R) {
@@ -209,10 +225,41 @@ export function startVoice(
   let ended = false;
   let alts: string[] = []; // 直前の文の候補（[0] が入れたもの）
   let altIndex = 0;
+  let lastFinalAt = 0; // 前の区切りが確定した時刻
+  let phraseStartAt = 0; // 今の区切りを話し始めた時刻
+  let polishTimer: ReturnType<typeof setTimeout> | undefined;
+  let polishSeq = 0;
+
+  /** 清書を待つ段落を AI に渡す。結果が届くまでに手で直されていたら採らない（他の人の変更でずれても追いかける） */
+  const polishPara = () => {
+    clearTimeout(polishTimer);
+    const r = rangeOf(view, "para");
+    if (!r) return;
+    const id = `polish:${++polishSeq}`;
+    const orig = view.state.sliceDoc(r.from, r.to);
+    view.dispatch({ effects: [setRange.of({ id: "para", range: null }), setRange.of({ id, range: r })] });
+    void polisher.then(async (p) => {
+      const out = p && orig.trim() ? await p.polish(orig) : null;
+      if (!view.dom.isConnected) return;
+      const cur = rangeOf(view, id);
+      const ok = cur && view.state.sliceDoc(cur.from, cur.to) === orig && acceptPolish(orig, out);
+      const effects = [setRange.of({ id, range: null })];
+      if (!ok) return view.dispatch({ effects });
+      const sel = view.state.selection.main;
+      const atEnd = sel.empty && sel.head === cur.to; // 段落の終わりで続きを話している
+      const text = out.replace(/\n+$/, "") + (orig.endsWith("\n") ? "\n" : "");
+      view.dispatch({
+        changes: { from: cur.from, to: cur.to, insert: text },
+        ...(atEnd ? { selection: { anchor: cur.from + text.length } } : {}),
+        effects: [...effects, setRange.of({ id: "last", range: null })],
+        userEvent: "input.voice.polish",
+      });
+    });
+  };
 
   /** 直前に声で入れた文を置き換える（「変換」「カタカナ」「取り消し」） */
   const runCommand = (command: VoiceCommand) => {
-    const last = view.state.field(lastField, false);
+    const last = rangeOf(view, "last");
     if (!last) return notify("直前に声で入れた文が見つかりません");
     const cur = view.state.sliceDoc(last.from, last.to);
     let next: string;
@@ -228,7 +275,7 @@ export function startVoice(
     view.dispatch({
       changes: { from: last.from, to: last.to, insert: next },
       selection: { anchor: last.from + next.length },
-      effects: setLast.of(command === "undo" ? null : { from: last.from, to: last.from + next.length }),
+      effects: setRange.of({ id: "last", range: command === "undo" ? null : { from: last.from, to: last.from + next.length } }),
       userEvent: "input.voice",
       scrollIntoView: true,
     });
@@ -236,6 +283,8 @@ export function startVoice(
 
   rec.onresult = (e) => {
     if (ended) return;
+    const now = Date.now();
+    if (!phraseStartAt) phraseStartAt = now;
     const finals: RecResult[] = [];
     let interim = "";
     for (let i = e.resultIndex; i < e.results.length; i++) {
@@ -247,35 +296,54 @@ export function startVoice(
     const interimAt = (pos: number) => setInterim.of(interim ? { pos, text: interim.trim() } : null);
     if (!finals.length) return view.dispatch({ effects: interimAt(state.selection.main.head) });
 
+    const pause = lastFinalAt ? phraseStartAt - lastFinalAt : 0;
+    lastFinalAt = now;
+    phraseStartAt = 0;
     const sel = state.selection.main;
     const before = state.sliceDoc(Math.max(0, sel.from - 1), sel.from);
-    const toText = (t: string) => {
+    // 言葉のコマンドで入れた記号はそのまま、そうでなければ区切りの終わりに句読点を補う
+    const shape = (t: string) => {
       const p = parseVoice(tidyTranscript(t, before));
-      return p.kind === "text" ? p.text : null;
+      return p.kind === "text" ? { kind: "text" as const, text: autoPunctuate(p.text) } : p;
     };
-    const parsed = parseVoice(tidyTranscript(finals.map((r) => r[0].transcript).join(""), before));
+    const parsed = shape(finals.map((r) => r[0].transcript).join(""));
     if (parsed.kind === "command") {
       view.dispatch({ effects: interimAt(state.selection.main.head) });
       return runCommand(parsed.command);
     }
-    const text = parsed.text;
+    let text = parsed.text;
     if (!text) return view.dispatch({ effects: interimAt(sel.head) });
+    const lead = paragraphBreak(before, pause) ? "\n" : "";
     // 候補は1文で届いたときだけ（言い直しの「変換」用）
     alts = [text];
     altIndex = 0;
     if (finals.length === 1) {
       for (let i = 1; i < finals[0].length; i++) {
-        const t = toText(finals[0][i].transcript);
-        if (t && !alts.includes(t)) alts.push(t);
+        const t = shape(finals[0][i].transcript);
+        if (t.kind === "text" && t.text && !alts.includes(t.text)) alts.push(t.text);
       }
     }
+    // 黙っていて改行したら、それまでの段落はすぐ清書に回す
+    if (lead) polishPara();
+    const from = sel.from + lead.length;
+    text = lead + text;
+    const end = sel.from + text.length;
+    const para = rangeOf(view, "para");
     view.dispatch({
       changes: { from: sel.from, to: sel.to, insert: text },
-      selection: { anchor: sel.from + text.length },
-      effects: [setLast.of({ from: sel.from, to: sel.from + text.length }), interimAt(sel.from + text.length)],
+      selection: { anchor: end },
+      effects: [
+        setRange.of({ id: "last", range: { from, to: end } }),
+        // 段落の続きなら清書の範囲を伸ばす
+        setRange.of({ id: "para", range: { from: para && para.to === sel.from && !lead ? para.from : from, to: end } }),
+        interimAt(end),
+      ],
       userEvent: "input.voice",
       scrollIntoView: true,
     });
+    // 文を言い終えたら、少し待って（続けて話していなければ）清書する
+    clearTimeout(polishTimer);
+    if (/[。？！\n]$/.test(text)) polishTimer = setTimeout(polishPara, 1200);
   };
   rec.onerror = (e) => {
     if (e.error === "no-speech" || e.error === "aborted") return; // しばらく黙っていただけ
@@ -296,6 +364,18 @@ export function startVoice(
     ended = true;
     if (!view.dom.isConnected) return;
     view.dispatch({ effects: setInterim.of(null) });
+    // 話し終えたとき最後が「、」なら「。」に
+    const last = rangeOf(view, "last");
+    if (last && last.to > last.from && view.state.sliceDoc(last.to - 1, last.to) === "、") {
+      const para = rangeOf(view, "para");
+      view.dispatch({
+        changes: { from: last.to - 1, to: last.to, insert: "。" },
+        // 1文字の置き換えなので位置は変わらない。範囲を忘れないよう付け直す
+        effects: [setRange.of({ id: "last", range: last }), setRange.of({ id: "para", range: para ?? null })],
+        userEvent: "input.voice",
+      });
+    }
+    polishPara();
     onEnd(error);
   };
   let started = false; // マイクの確認が済んで認識を始めたか

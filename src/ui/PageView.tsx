@@ -48,6 +48,36 @@ import { copilotPrompts, copilotUrl, openPromptPage } from "./copilot";
 
 const VOICE_KEY = isMac ? "⌘⇧Space" : "Ctrl+Shift+Space";
 
+const AI_KEY = "light-notes-voice-ai"; // "1": AI の清書を有効にした / "0": 案内を見て断った（または閉じた）
+
+/**
+ * 音声入力の AI 清書（Chrome の端末内 AI）。モデルが入っていればそのまま使い、未導入なら1度だけ案内して、
+ * 押されたらダウンロードする（ダウンロードはボタンを押した直後でないと始められない）。
+ */
+function voicePolisher(mod: EditorMod) {
+  const choice = localStorage.getItem(AI_KEY);
+  const p = mod.getPolisher(choice === "1");
+  if (choice === null) {
+    void mod.polishStatus().then((s) => {
+      if (s !== "downloadable") return;
+      localStorage.setItem(AI_KEY, "0");
+      toast(
+        "端末内の AI で、誤変換や句読点・改行を自動で整えられます（初回だけ数GBを PC に入れます。文字も音声も外に出ません）",
+        {
+          label: "有効にする",
+          run: () => {
+            localStorage.setItem(AI_KEY, "1");
+            toast("AI を PC に入れています。終わると次の音声入力から自動で整えます");
+            void mod.getPolisher(true).then((ok) => !ok && toast("この PC では AI を用意できませんでした"));
+          },
+        },
+        12000,
+      );
+    });
+  }
+  return p;
+}
+
 export function PageView({ id }: { id: string }) {
   useStore();
   const page = state.pages.get(id);
@@ -92,11 +122,16 @@ export function PageView({ id }: { id: string }) {
     }
     v.focus();
     setListening(true);
-    stopVoice.current = mod.startVoice(v, (err) => {
-      stopVoice.current = null;
-      setListening(false);
-      if (err) toast(err);
-    }, toast);
+    stopVoice.current = mod.startVoice(
+      v,
+      (err) => {
+        stopVoice.current = null;
+        setListening(false);
+        if (err) toast(err);
+      },
+      toast,
+      voicePolisher(mod),
+    );
   };
   // Ctrl/Cmd+Shift+Space で開始・停止、話している間は Esc でも止まる
   useEffect(() => {

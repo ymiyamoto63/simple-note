@@ -152,3 +152,4 @@ export function scrollToLine(view: EditorView, line: number) {
 }
 export { insertFiles } from "./complete";
 export { voiceStatus, installVoice, startVoice, type VoiceStatus } from "./voice";
+export { getPolisher, polishStatus } from "./voiceAuto";
