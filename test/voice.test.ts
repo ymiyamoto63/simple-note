@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { startVoice, tidyTranscript, voiceInput, voiceStatus } from "../src/editor/voice";
+import { PARAGRAPH_PAUSE, type Polisher } from "../src/editor/voiceAuto";
 
 class FakeRec {
   static last: FakeRec;
@@ -119,8 +120,8 @@ describe("音声入力", () => {
     expect(view.dom.querySelector(".cm-voice-interim")?.textContent).toBe("今日は");
 
     rec.say(["今日は 晴れ", true]);
-    expect(view.state.doc.toString()).toBe("前今日は晴れ後");
-    expect(view.state.selection.main.head).toBe(6);
+    expect(view.state.doc.toString()).toBe("前今日は晴れ、後");
+    expect(view.state.selection.main.head).toBe(7);
     expect(view.dom.querySelector(".cm-voice-interim")).toBeNull();
 
     // 黙って自動で止まっても、ボタンで止めるまでは続ける
@@ -213,11 +214,11 @@ describe("音声入力", () => {
     it("「変換」で直前の文を次の候補に置き換え、一周したら元に戻る", async () => {
       const { rec, text, notify } = await listen("メモ：");
       rec.sayFinal("機械学習", "器械学習", "機械学習");
-      expect(text()).toBe("メモ：機械学習");
+      expect(text()).toBe("メモ：機械学習、");
       rec.sayFinal("変換");
-      expect(text()).toBe("メモ：器械学習");
+      expect(text()).toBe("メモ：器械学習、");
       rec.sayFinal("変換");
-      expect(text()).toBe("メモ：機械学習");
+      expect(text()).toBe("メモ：機械学習、");
       rec.sayFinal("ほかの話");
       rec.sayFinal("変換");
       expect(notify).toHaveBeenCalledWith("ほかの候補がありません");
@@ -227,9 +228,9 @@ describe("音声入力", () => {
       const { rec, text, view } = await listen("前。");
       rec.sayFinal("ぷりんたー");
       rec.sayFinal("カタカナに変換");
-      expect(text()).toBe("前。プリンター");
+      expect(text()).toBe("前。プリンター、");
       rec.sayFinal("ひらがな");
-      expect(text()).toBe("前。ぷりんたー");
+      expect(text()).toBe("前。ぷりんたー、");
       rec.sayFinal("取り消し");
       expect(text()).toBe("前。");
       expect(view.state.selection.main.head).toBe(2);
@@ -240,8 +241,78 @@ describe("音声入力", () => {
       rec.sayFinal("あいう", "アイウ");
       view.dispatch({ changes: { from: 1, to: 2, insert: "X" } });
       rec.sayFinal("変換");
-      expect(view.state.doc.toString()).toBe("あXう");
+      expect(view.state.doc.toString()).toBe("あXう。");
       expect(notify).toHaveBeenCalledWith("直前に声で入れた文が見つかりません");
+    });
+  });
+
+  describe("自動の句読点・改行・清書", () => {
+    async function listen(doc = "", polisher: Polisher | null = null) {
+      vi.stubGlobal("SpeechRecognition", FakeRec);
+      const view = editor(doc);
+      const onEnd = vi.fn();
+      const stop = startVoice(view, onEnd, vi.fn(), Promise.resolve(polisher));
+      await vi.waitFor(() => expect(FakeRec.last.starts).toBe(1));
+      return { view, rec: FakeRec.last, stop, onEnd, text: () => view.state.doc.toString() };
+    }
+
+    it("区切りごとに句読点を補い、言い終えたら最後の「、」を「。」にする", async () => {
+      const { rec, text, stop } = await listen();
+      rec.sayFinal("明日の会議は");
+      rec.sayFinal("10時からです");
+      rec.sayFinal("場所は会議室ですか");
+      rec.sayFinal("資料の準備");
+      expect(text()).toBe("明日の会議は、10時からです。場所は会議室ですか？資料の準備、");
+      stop();
+      expect(text()).toBe("明日の会議は、10時からです。場所は会議室ですか？資料の準備。");
+    });
+
+    it("しばらく黙ってから話し始めたら改行する", async () => {
+      const now = vi.spyOn(Date, "now");
+      const { rec, text } = await listen();
+      now.mockReturnValue(1_000);
+      rec.sayFinal("一つ目の話です");
+      now.mockReturnValue(1_000 + PARAGRAPH_PAUSE + 100);
+      rec.say(["次", false]);
+      rec.sayFinal("次の話です");
+      now.mockReturnValue(1_000 + PARAGRAPH_PAUSE + 600);
+      rec.sayFinal("続きです");
+      expect(text()).toBe("一つ目の話です。\n次の話です。続きです。");
+      now.mockRestore();
+    });
+
+    it("文を言い終えたら、段落を端末内 AI で清書する（誤変換・句読点）", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      const polish = vi.fn(async (t: string) => t.replace("機会", "機械").replace("、です", "です"));
+      const { rec, text } = await listen("", { polish });
+      rec.sayFinal("機会学習の");
+      rec.sayFinal("話です");
+      expect(text()).toBe("機会学習の、話です。");
+      await vi.advanceTimersByTimeAsync(1500);
+      vi.useRealTimers();
+      await vi.waitFor(() => expect(text()).toBe("機械学習の、話です。"));
+      expect(polish).toHaveBeenCalledWith("機会学習の、話です。");
+    });
+
+    it("清書の間に手で直された段落や、言葉が大きく変わる清書は採らない", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      let release!: (v: string) => void;
+      const { rec, text, view } = await listen("", { polish: () => new Promise((r) => (release = r)) });
+      rec.sayFinal("今日は晴れです");
+      await vi.advanceTimersByTimeAsync(1500);
+      view.dispatch({ changes: { from: 0, to: 2, insert: "明日" } });
+      release("今日は快晴です。");
+      vi.useRealTimers();
+      await new Promise((r) => setTimeout(r, 10));
+      expect(text()).toBe("明日は晴れです。");
+
+      const { rec: rec2, text: text2 } = await listen("", { polish: async () => "全く別の文章になってしまいました。" });
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      rec2.sayFinal("今日は晴れです");
+      await vi.advanceTimersByTimeAsync(1500);
+      vi.useRealTimers();
+      await new Promise((r) => setTimeout(r, 10));
+      expect(text2()).toBe("今日は晴れです。");
     });
   });
 });
