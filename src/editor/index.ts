@@ -10,7 +10,7 @@ import { tags as t } from "@lezer/highlight";
 import { editorEnv, type EditorEnv } from "./env";
 import { livePreview } from "./livePreview";
 import { blocks, loadToggleState } from "./blocks";
-import { slashSource, wikiSource } from "./complete";
+import { slashKeys, slashSource, wikiSource } from "./complete";
 import { pasteHandlers } from "./paste";
 import { copilotMenu } from "./copilotMenu";
 import { isAttachment } from "./widgets";
@@ -79,7 +79,8 @@ export function createEditor(opts: { parent: HTMLElement; doc: string; env: Edit
     }),
     livePreview,
     blocks,
-    autocompletion({ override: [slashSource, wikiSource], icons: false, closeOnBlur: true, defaultKeymap: true }),
+    autocompletion({ override: [slashSource, wikiSource], icons: false, closeOnBlur: true, defaultKeymap: true, optionClass: (c) => (c.type === "slash" ? "cm-slash-item" : "") }),
+    slashKeys,
     pasteHandlers,
     copilotMenu,
     linkClicks,
