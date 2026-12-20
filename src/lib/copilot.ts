@@ -74,8 +74,8 @@ export function fillPrompt(template: string, vars: { selection: string; title: s
 // ---- クリップボードと Copilot の窓（ブラウザのみ） ----
 
 /**
- * 社内サーバーは http:// なので navigator.clipboard が使えない（安全な接続でしか有効にならない）。
- * その時は隠したテキスト欄を選んで copy コマンドで入れる。どちらもクリック等の操作の中で呼ぶこと
+ * https（安全な接続）なら navigator.clipboard で入れる。http のまま使っている時（HTTPS=0、証明書未導入）は
+ * navigator.clipboard が無いので、隠したテキスト欄を選んで copy コマンドで入れる。どちらもクリック等の操作の中で呼ぶこと
  */
 export async function copyText(text: string): Promise<boolean> {
   if (window.isSecureContext && navigator.clipboard) {

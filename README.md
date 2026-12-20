@@ -7,14 +7,42 @@
 ```sh
 git clone https://github.com/ymiyamoto63/simple-note.git
 cd simple-note
+cp .env.example .env     # TLS_HOSTS にサーバー名・IP を書く（下の「HTTPS」）
 docker compose up -d --build
-# → http://<このサーバー>:8080
+# → https://<このサーバー>:8443（http://<このサーバー>:8080 で開いても https へ移ります）
 ```
 
 - 初回はブラウザで名前を聞かれます。編集者として表示されるだけで、ログインはありません（社内 LAN 限定で使う前提）。
 - データは `./data/` に入ります（`notes.db` と添付の `files/`）。
 - 止める: `docker compose down`。更新: `git pull` してから `docker compose up -d --build`。
-- ポートを変える: `.env` に `PORT=80` など。
+- ポートを変える: `.env` に `PORT=80`（http）・`HTTPS_PORT=443`（https）など。
+
+### HTTPS
+
+https で開くと、音声入力（マイク）やクリップボードへの直接コピーなど、安全な接続でしか使えないブラウザの機能が使えます。社内 LAN には公開ドメインが無いので、次のどちらかの証明書を使います。
+
+**A. 自動のローカル CA（既定）** — 初回起動時に「軽量ノート ローカル CA」とサーバー証明書を `./data/tls/` に作ります。
+
+1. `.env` の `TLS_HOSTS` に、利用者がアドレスバーに打つ名前と IP をすべて書く（例: `TLS_HOSTS=notes.example.local,192.168.1.10`）。書き換えたら `docker compose up -d` で再起動すると、サーバー証明書だけ作り直します（CA はそのままなので入れ直し不要）。
+2. 各 PC・スマホに CA を1回入れる。`http://<このサーバー>:8080/ca.crt` からダウンロードできます。
+   - Windows（Chrome・Edge）: ダウンロードした `light-notes-ca.crt` を開く →「証明書のインストール」→「現在のユーザー」→「証明書をすべて次のストアに配置する」→「信頼されたルート証明機関」。台数が多ければ情シスにグループ ポリシー / Intune で配ってもらうのが楽です。
+   - Mac: ダブルクリックでキーチェーンに追加 → 証明書を開いて「信頼」を「常に信頼」に。
+   - Android: 設定 →「セキュリティ」→「暗号化と認証情報」→「証明書のインストール」→「CA 証明書」で選ぶ（機種で名前が少し違います）。
+   - iPhone / iPad: ダウンロード後に 設定 →「プロファイルがダウンロードされました」でインストール → 一般 → 情報 →「証明書信頼設定」でオンにする。
+3. サーバー証明書は 825 日有効で、期限の 30 日前に自動で作り直します（再起動不要）。
+
+CA の秘密鍵（`./data/tls/ca.key`）があると、CA を入れた端末に対してどのサイトの偽証明書も作れてしまいます。`./data` は今までどおりサーバー管理者だけが触れるようにしてください。CA を入れていない端末は https を開くと警告が出ます（その間は http のままでも使えます）。
+
+**B. 会社の証明書** — 社内 CA などが出したサーバー証明書があれば、`./data/tls/` に置いて `.env` で指します。各端末への CA の配布は不要です。
+
+```sh
+TLS_CERT=/data/tls/company.crt   # 中間証明書があれば後ろにつなげる
+TLS_KEY=/data/tls/company.key
+```
+
+ファイルを差し替えると翌日までに読み直します（すぐ反映したい時は再起動）。
+
+**http からの移り方** — http で開くと https へ転送します。前から使っていた端末は、手元に残った送信待ちの変更を http のまま送り終えてから自動で https に移ります（https 側の証明書が信頼されていない端末は移らずに http のまま）。移った先では最初の1回だけ全ページを読み込み直し、名前は引き継ぎます（トグルの開閉・最近見たページ・更新のお知らせは端末内の記録なので引き継がれません）。https をやめる時は `.env` に `HTTPS=0`。
 
 ### バックアップ
 
@@ -63,17 +91,18 @@ SharePoint への自動コピー（下記）を有効にすると、全ページ
 - **ファイルの添付**：PDF・Excel などをページのどこに落としても添付され、本文にリンク（📎）が入ります。貼り付けでも可。100MBまで。
 - **ゴミ箱**：削除の直後に出る「元に戻す」で一手で戻せます。30日間はゴミ箱からも戻せます。
 - **音声入力**：ページ右上の 🎤（または Cmd/Ctrl + Shift + Space）で話すと、カーソル位置に文字が入ります（話し途中は薄く表示、確定した文だけ本文に入る。もう一度押すと止まる。Cmd/Ctrl+Z で1文ずつ戻せる）。認識は Chrome が端末の中だけで行い、**音声は社外にもサーバーにも送りません**。使えるのは PC 版の Chrome 139 以降（Windows / Mac / Linux）で、初回だけ日本語の認識データを端末に入れます。Android など端末内で認識できないブラウザではボタンは出ません（スマホは Gboard などキーボードのマイクを使ってください）。
-  - **https が必要です**。ブラウザは http のページにマイクを使わせません。社内 CA の証明書で https にするか、情シスに Chrome ポリシー [`OverrideSecurityRestrictionsOnInsecureOrigin`](https://chromeenterprise.google/policies/#OverrideSecurityRestrictionsOnInsecureOrigin) へ `http://<このサーバー>:8080` を登録してもらってください（試すだけなら `chrome://flags/#unsafely-treat-insecure-origin-as-secure`）。http のままだと 🎤 を押したときに案内が出ます。
+  - **https が必要です**（ブラウザは http のページにマイクを使わせません）。標準で https になります。端末に証明書（CA）を入れていない時は、上の「HTTPS」の手順で入れてください。http のままだと 🎤 を押したときに案内が出ます。
 
 ## しくみ
 
 ```
 ブラウザ（Preact + CodeMirror 6）
   全ページを手元のメモリと IndexedDB に持つ → 表示・検索・ページ移動は通信なし
-  ↕ HTTP（保存・差分の取得） / WebSocket（「変わった」「編集中」の合図）
+  ↕ HTTPS（保存・差分の取得） / WebSocket wss（「変わった」「編集中」の合図）
 社内サーバー: Docker コンテナ1つ（Node.js 24 + Hono）
   ./data/notes.db  … SQLite。正本
   ./data/files/    … 添付（中身の sha256 がファイル名）
+  ./data/tls/      … 証明書（自動のローカル CA とサーバー証明書）
   ↓ 外向きのみ（任意）
 Microsoft 365: SharePoint へのコピー / Teams 会議の要約の取り込み
 ```
@@ -123,7 +152,7 @@ Microsoft 365: SharePoint へのコピー / Teams 会議の要約の取り込み
 - 窓は1つだけ。2回目からは前に出すだけなので、会話は消えません。上部の「Copilot」ボタンでも開けます。Chrome で Copilot のページを「アプリとしてインストール」しておくと、アドレスバーのない細い窓になります。
 - Copilot の回答をコピーして本文に貼ると、見出し・箇条書き・表・コード・リンクを Markdown に直して入れます（Web ページや Word からの貼り付けも同じ）。Shift を押しながら貼ると文字だけ。
 - メニューの中身は「Copilotプロンプト」というページ（右クリック →「メニューを編集…」で作られます）。`## 見出し` がメニュー名、その下がプロンプト。`{選択}` `{タイトル}` が差し込まれます。チーム全員で共有されます。ページ冒頭の `URL:` を書き換えると、開く先を社内の Copilot エージェント等に変えられます。
-- 社内サーバーは http なので、クリップボードへは昔ながらの方法（`execCommand("copy")`）で書きます。Chrome・Edge で動作します。
+- https ならクリップボード API で書きます。http のまま使っている時は昔ながらの方法（`execCommand("copy")`）に切り替えます。どちらも Chrome・Edge で動作します。
 
 ## 開発
 
@@ -131,6 +160,7 @@ Microsoft 365: SharePoint へのコピー / Teams 会議の要約の取り込み
 npm install
 npm run build && npm run dev:api   # サーバー :8787（./data を使う）
 npm run dev                        # 画面 :5173（/api を :8787 へ転送）
+npm run dev:https                  # 画面を https で :5173。LAN のスマホ等からも開ける（証明書は ./data/tls、CA は https://<PC>:5173/ca.crt）
 npm test                           # 単体テスト
 npm run typecheck
 npm run build:demo                 # サーバーをブラウザ内のモックにした1ファイル版（dist-demo/demo.html）
@@ -138,10 +168,12 @@ npm run build:demo                 # サーバーをブラウザ内のモック�
 
 Node.js 22.18 以上が必要です（TypeScript をそのまま実行するため）。
 
+PC の `localhost` は http でも安全な接続として扱われるので、マイク・クリップボードは `npm run dev` のままで試せます。スマホなど別の端末から試す時だけ `npm run dev:https` を使います（`dev:api` は Vite の裏にいるので http のまま）。証明書に入る名前は PC の名前と IP、足りなければ `TLS_HOSTS=... npm run dev:https`。
+
 ## 構成
 
 ```
-server/      サーバー（main: 起動と WebSocket、app: API、db: SQLite、sharepoint / meetings: Microsoft 365 連携）
+server/      サーバー（main: 起動と WebSocket、app: API、db: SQLite、tls: 証明書、sharepoint / meetings: Microsoft 365 連携）
 shared/      サーバーと画面で共有する型と front matter
 src/lib/     ストア（ローカル優先・同期・マージ）、検索（Web Worker）、remote/server.ts（サーバーとの通信）
 src/editor/  CodeMirror 6 のライブプレビュー、表・トグル・Mermaid、補完、貼り付け

@@ -1,18 +1,23 @@
 import { randomUUID } from "node:crypto";
+import type { IncomingMessage, Server } from "node:http";
+import { createServer as createHttpsServer, type Server as HttpsServer } from "node:https";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
+import type { Duplex } from "node:stream";
 import { serve } from "@hono/node-server";
 import { WebSocketServer, type WebSocket } from "ws";
-import { createApp, who, type Hub } from "./app.ts";
+import { createApp, httpsRedirect, who, type Hub } from "./app.ts";
 import { backupJob } from "./backup.ts";
 import { Db } from "./db.ts";
 import { graphClient } from "./graph.ts";
 import { meetingImporter } from "./meetings.ts";
 import { sharepointCopy } from "./sharepoint.ts";
+import { defaultHosts, ensureLocalCerts, loadCerts, type TlsFiles } from "./tls.ts";
 
 /**
  * 社内サーバー1台で動く本体。docker compose up で起動する。
- *   - 画面（dist/）と API と WebSocket を同じポートで配る
+ *   - 画面（dist/）と API と WebSocket を https（HTTPS_PORT、既定 8443）で配る。
+ *     http（PORT、既定 8080）は画面の表示を https へ転送し、API などは移行中の古い画面のために答え続ける。HTTPS=0 で http だけ
  *   - データは DATA_DIR（既定 /data）の notes.db と files/ だけ。バックアップはこのフォルダを丸ごと
  *   - Microsoft 365 の設定があれば、SharePoint へのコピーと Teams 議事録の取り込みを定期実行
  */
@@ -21,9 +26,22 @@ const PORT = Number(env.PORT ?? 8080);
 const DATA_DIR = env.DATA_DIR ?? "/data";
 const STATIC_DIR = env.STATIC_DIR ?? join(import.meta.dirname, "..", "dist");
 const PRESENCE_TTL_MS = 60_000;
+const HTTPS_ON = env.HTTPS !== "0";
+const HTTPS_PORT = Number(env.HTTPS_PORT ?? 8443);
+// 利用者がつなぐ番号（docker のポート割り当てで中と外が違う時に使う）
+const PUBLIC_HTTPS_PORT = Number(env.PUBLIC_HTTPS_PORT || HTTPS_PORT);
 
 mkdirSync(DATA_DIR, { recursive: true });
 const db = new Db(join(DATA_DIR, "notes.db"));
+
+// ---------- 証明書: TLS_CERT/TLS_KEY があればそれ、無ければローカル CA で自動発行 ----------
+const useOwnCert = !!(env.TLS_CERT && env.TLS_KEY);
+const loadTls = (): TlsFiles => (useOwnCert ? loadCerts(env.TLS_CERT!, env.TLS_KEY!) : ensureLocalCerts(join(DATA_DIR, "tls"), defaultHosts(env.TLS_HOSTS)));
+let tls = HTTPS_ON ? loadTls() : null;
+if (tls) {
+  console.info(`証明書: ${useOwnCert ? env.TLS_CERT : "ローカル CA（/ca.crt で配布）"}、${tls.notAfter.toISOString().slice(0, 10)} まで、名前 ${tls.hosts.join(" ")}`);
+  if (!useOwnCert && !env.TLS_HOSTS) console.warn("TLS_HOSTS が空です。利用者がつなぐサーバー名・IP を .env の TLS_HOSTS に書いてください（証明書に入れる名前）");
+}
 
 // ---------- WebSocket: 「このページが変わった」と「誰が編集中か」を配る ----------
 type Client = { ws: WebSocket; id: string; name: string };
@@ -37,11 +55,36 @@ const hub: Hub = {
   },
 };
 
-const app = createApp(db, hub, DATA_DIR, STATIC_DIR);
-const server = serve({ fetch: app.fetch, port: PORT, hostname: "0.0.0.0" }, (i) => console.info(`軽量ノート: http://0.0.0.0:${i.port}`));
+const app = createApp(db, hub, DATA_DIR, STATIC_DIR, tls ? { httpsPort: PUBLIC_HTTPS_PORT, caCert: tls.ca } : null);
+const httpServer = serve(
+  { fetch: (req, e) => (tls && httpsRedirect(req, PUBLIC_HTTPS_PORT)) || app.fetch(req, e), port: PORT, hostname: "0.0.0.0" },
+  (i) => console.info(`軽量ノート: http://0.0.0.0:${i.port}${tls ? "（画面は https へ転送）" : ""}`),
+) as Server;
+const httpsServer = tls
+  ? (serve(
+      { fetch: app.fetch, port: HTTPS_PORT, hostname: "0.0.0.0", createServer: createHttpsServer, serverOptions: { key: tls.key, cert: tls.cert } },
+      (i) => console.info(`軽量ノート: https://0.0.0.0:${i.port}`),
+    ) as HttpsServer)
+  : null;
+
+// 期限の 30 日前に自動で作り直す（ローカル CA の時）。会社の証明書はファイルを差し替えれば翌日読み直す
+if (httpsServer) {
+  setInterval(() => {
+    try {
+      const next = loadTls();
+      if (next.cert !== tls?.cert) {
+        httpsServer.setSecureContext({ key: next.key, cert: next.cert });
+        tls = next;
+        console.info(`証明書を更新: ${next.notAfter.toISOString().slice(0, 10)} まで`);
+      }
+    } catch (e) {
+      console.warn(`[tls] ${String(e).slice(0, 300)}`);
+    }
+  }, 24 * 3600_000).unref();
+}
 
 const wss = new WebSocketServer({ noServer: true, maxPayload: 4096 });
-server.on("upgrade", (req, socket, head) => {
+function onUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer) {
   const url = new URL(req.url ?? "/", "http://x");
   if (url.pathname !== "/api/ws") return socket.destroy();
   wss.handleUpgrade(req, socket, head, (ws) => {
@@ -50,7 +93,9 @@ server.on("upgrade", (req, socket, head) => {
     ws.on("close", () => clients.delete(c));
     ws.on("message", (raw) => onMessage(c, String(raw)));
   });
-});
+}
+httpServer.on("upgrade", onUpgrade);
+httpsServer?.on("upgrade", onUpgrade);
 
 function onMessage(c: Client, raw: string) {
   if (raw === "ping") return c.ws.send("pong");
@@ -118,7 +163,8 @@ if (m365 && env.MEETING_USERS) {
 }
 
 const stop = () => {
-  server.close();
+  httpServer.close();
+  httpsServer?.close();
   db.sql.close();
   process.exit(0);
 };
