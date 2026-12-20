@@ -129,7 +129,6 @@ export function PageView({ id }: { id: string }) {
         setListening(false);
         if (err) toast(err);
       },
-      toast,
       voicePolisher(mod),
     );
   };

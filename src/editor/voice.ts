@@ -1,6 +1,5 @@
 import { StateEffect, StateField } from "@codemirror/state";
 import { Decoration, EditorView, WidgetType, type DecorationSet } from "@codemirror/view";
-import { parseVoice, toHiragana, toKatakana, type VoiceCommand } from "./voiceCommands";
 import { acceptPolish, autoPunctuate, paragraphBreak, type Polisher } from "./voiceAuto";
 
 /**
@@ -20,7 +19,6 @@ type Rec = {
   continuous: boolean;
   interimResults: boolean;
   processLocally: boolean;
-  maxAlternatives: number;
   start(): void;
   stop(): void;
   abort(): void;
@@ -167,7 +165,7 @@ const interimField = StateField.define<DecorationSet>({
   provide: (f) => EditorView.decorations.from(f),
 });
 
-// 声で入れた文の位置を名前つきで覚える（"last": 直前の文＝「変換」「取り消し」の対象、"para": 清書を待つ段落、"polish:N": 清書中）。
+// 声で入れた文の位置を名前つきで覚える（"last": 直前の文（言い終えたときの「、」→「。」用）、"para": 清書を待つ段落、"polish:N": 清書中）。
 // 他の人の変更や手での入力に合わせてずらし、その範囲が手で直されたら忘れる
 type Range = { from: number; to: number };
 const setRange = StateEffect.define<{ id: string; range: Range | null }>();
@@ -206,7 +204,6 @@ export const voiceInput = [interimField, rangesField];
 export function startVoice(
   view: EditorView,
   onEnd: (error?: string) => void,
-  notify: (message: string) => void = () => {},
   polisher: Promise<Polisher | null> = Promise.resolve(null),
 ): (discard?: boolean) => void {
   const R = recognition();
@@ -219,12 +216,9 @@ export function startVoice(
   rec.continuous = true;
   rec.interimResults = true;
   rec.processLocally = true;
-  rec.maxAlternatives = 5; // 「変換」で選べる候補
   let stopped = false;
   let error: string | undefined;
   let ended = false;
-  let alts: string[] = []; // 直前の文の候補（[0] が入れたもの）
-  let altIndex = 0;
   let lastFinalAt = 0; // 前の区切りが確定した時刻
   let phraseStartAt = 0; // 今の区切りを話し始めた時刻
   let polishTimer: ReturnType<typeof setTimeout> | undefined;
@@ -257,30 +251,6 @@ export function startVoice(
     });
   };
 
-  /** 直前に声で入れた文を置き換える（「変換」「カタカナ」「取り消し」） */
-  const runCommand = (command: VoiceCommand) => {
-    const last = rangeOf(view, "last");
-    if (!last) return notify("直前に声で入れた文が見つかりません");
-    const cur = view.state.sliceDoc(last.from, last.to);
-    let next: string;
-    if (command === "undo") next = "";
-    else if (command === "katakana") next = toKatakana(cur);
-    else if (command === "hiragana") next = toHiragana(cur);
-    else {
-      if (alts.length < 2) return notify("ほかの候補がありません");
-      altIndex = (altIndex + 1) % alts.length;
-      next = alts[altIndex];
-    }
-    if (next === cur && command !== "undo") return notify(command === "next" ? "ほかの候補がありません" : "変えられる文字がありません");
-    view.dispatch({
-      changes: { from: last.from, to: last.to, insert: next },
-      selection: { anchor: last.from + next.length },
-      effects: setRange.of({ id: "last", range: command === "undo" ? null : { from: last.from, to: last.from + next.length } }),
-      userEvent: "input.voice",
-      scrollIntoView: true,
-    });
-  };
-
   rec.onresult = (e) => {
     if (ended) return;
     const now = Date.now();
@@ -301,28 +271,10 @@ export function startVoice(
     phraseStartAt = 0;
     const sel = state.selection.main;
     const before = state.sliceDoc(Math.max(0, sel.from - 1), sel.from);
-    // 言葉のコマンドで入れた記号はそのまま、そうでなければ区切りの終わりに句読点を補う
-    const shape = (t: string) => {
-      const p = parseVoice(tidyTranscript(t, before));
-      return p.kind === "text" ? { kind: "text" as const, text: autoPunctuate(p.text) } : p;
-    };
-    const parsed = shape(finals.map((r) => r[0].transcript).join(""));
-    if (parsed.kind === "command") {
-      view.dispatch({ effects: interimAt(state.selection.main.head) });
-      return runCommand(parsed.command);
-    }
-    let text = parsed.text;
+    // 区切りの終わりに句読点を補う（声で「句点」などと言う必要はない）
+    let text = autoPunctuate(tidyTranscript(finals.map((r) => r[0].transcript).join(""), before));
     if (!text) return view.dispatch({ effects: interimAt(sel.head) });
     const lead = paragraphBreak(before, pause) ? "\n" : "";
-    // 候補は1文で届いたときだけ（言い直しの「変換」用）
-    alts = [text];
-    altIndex = 0;
-    if (finals.length === 1) {
-      for (let i = 1; i < finals[0].length; i++) {
-        const t = shape(finals[0][i].transcript);
-        if (t.kind === "text" && t.text && !alts.includes(t.text)) alts.push(t.text);
-      }
-    }
     // 黙っていて改行したら、それまでの段落はすぐ清書に回す
     if (lead) polishPara();
     const from = sel.from + lead.length;
