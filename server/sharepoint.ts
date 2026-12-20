@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileNameFor, serialize } from "../shared/frontmatter.ts";
+import { dirFor, fileNameFor, serialize } from "../shared/frontmatter.ts";
 import type { Db } from "./db.ts";
 import { GraphError, type Graph } from "./graph.ts";
 
@@ -48,8 +48,8 @@ export function sharepointCopy(db: Db, graph: Graph, cfg: CopyConfig, dataDir: s
       const { driveId } = await locate();
       const since = db.get<number>("sp:seq") ?? 0;
       const target = db.seq;
-      const rows = db.sql.prepare("SELECT id, title, body, folder, tags, pinned, created_at, deleted_at FROM pages WHERE seq > ? ORDER BY seq").all(since) as {
-        id: string; title: string; body: string; folder: string | null; tags: string; pinned: number; created_at: number; deleted_at: number | null;
+      const rows = db.sql.prepare("SELECT id, title, body, folder, pinned, created_at, deleted_at FROM pages WHERE seq > ? ORDER BY seq").all(since) as {
+        id: string; title: string; body: string; folder: string | null; pinned: number; created_at: number; deleted_at: number | null;
       }[];
       const prevPath = (id: string) => (db.sql.prepare("SELECT path FROM exports WHERE page_id = ?").get(id) as { path: string } | undefined)?.path;
       const taken = new Set((db.sql.prepare("SELECT path FROM exports").all() as { path: string }[]).map((r) => r.path.toLowerCase()));
@@ -66,15 +66,15 @@ export function sharepointCopy(db: Db, graph: Graph, cfg: CopyConfig, dataDir: s
           }
           continue;
         }
-        const dir = r.folder ? fileNameFor(r.folder).replace(/\.md$/, "") + "/" : "";
+        const dir = dirFor(r.folder); // ワークスペースの入れ子はそのままフォルダの入れ子にする
         let path = dir + fileNameFor(r.title);
         // 同じ名前のページが別にあれば (2) を付ける
         if (path !== old) {
           for (let n = 2; taken.has(path.toLowerCase()); n++) path = `${dir}${fileNameFor(r.title).replace(/\.md$/, "")} (${n}).md`;
         }
-        const text = serialize({ id: r.id, title: r.title, body: r.body, folder: r.folder, tags: JSON.parse(r.tags), pinned: !!r.pinned, createdAt: r.created_at });
+        const text = serialize({ id: r.id, title: r.title, body: r.body, folder: r.folder, pinned: !!r.pinned, createdAt: r.created_at });
         // 本文中の /f/… は SharePoint 上の attachments/… を指すように書き換える
-        const rel = dir ? "../attachments/" : "attachments/";
+        const rel = "../".repeat(dir.split("/").length - 1) + "attachments/";
         await put(driveId, path, text.replace(/\]\(\/f\/([0-9a-f]{32}(?:\.[a-z0-9]{1,8})?)\)/g, `](${rel}$1)`), "text/markdown; charset=utf-8");
         if (old && old !== path) {
           await remove(driveId, old);

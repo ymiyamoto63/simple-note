@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { allWorkspaces } from "../lib/workspace";
 import type { EditorView } from "@codemirror/view";
 // エディタ（CodeMirror）は別チャンク。起動と同時に読み始め、アプリの枠と一覧は待たずに描く
 const editorP = import("../editor");
@@ -183,7 +184,7 @@ export function PageView({ id }: { id: string }) {
   useEffect(() => markNoticesRead(id), [id, tick]);
   const tpls = page && !page.body.trim() && page.folder !== TEMPLATE_FOLDER ? templates() : [];
 
-  const folders = useMemo(() => [...new Set([...state.pages.values()].map((p) => p.folder).filter(Boolean))] as string[], [state.pages.size]);
+  const folders = useMemo(() => allWorkspaces(state.pages.values()), [state.pages.size]);
 
   if (!page) {
     return (
@@ -212,15 +213,15 @@ export function PageView({ id }: { id: string }) {
           class="folder-input"
           list="folders"
           value={page.folder ?? ""}
-          placeholder="フォルダ"
-          onChange={(e) => editPage(id, { folder: (e.target as HTMLInputElement).value.trim() || null })}
+          placeholder="ワークスペース"
+          title="ワークスペース（「開発/設計」のように / で入れ子にできます）"
+          onChange={(e) => editPage(id, { folder: (e.target as HTMLInputElement).value })}
         />
         <datalist id="folders">
           {folders.map((f) => (
             <option value={f} />
           ))}
         </datalist>
-        <Tags tags={page.tags} onChange={(tags) => editPage(id, { tags })} />
         <span class="spacer" />
         {editors.length > 0 && (
           <span class="presence" title="同時に編集すると、保存時に自動で統合します">
@@ -246,7 +247,7 @@ export function PageView({ id }: { id: string }) {
               <button onClick={() => (void copyLink(), setMenu(false))}>リンクをコピー</button>
               <button
                 onClick={() => {
-                  const copy = createPage({ title: `${page.title} のコピー`, body: page.body, folder: page.folder, tags: page.tags });
+                  const copy = createPage({ title: `${page.title} のコピー`, body: page.body, folder: page.folder });
                   navigate(`/p/${copy.id}`);
                 }}
               >
@@ -311,7 +312,7 @@ export function PageView({ id }: { id: string }) {
               onClick={() => {
                 const title = page.title.trim() || fillTemplate(t.title, "");
                 const body = fillTemplate(t.body, title);
-                editPage(id, { title, body, tags: page.tags.length ? page.tags : t.tags.filter((x) => x !== "テンプレート") });
+                editPage(id, { title, body });
                 if (viewRef.current && mod) mod.applyRemoteDoc(viewRef.current, body);
                 viewRef.current?.focus();
               }}
@@ -381,40 +382,6 @@ export function PageView({ id }: { id: string }) {
         />
       )}
     </article>
-  );
-}
-
-function Tags({ tags, onChange }: { tags: string[]; onChange: (t: string[]) => void }) {
-  const [draft, setDraft] = useState("");
-  const add = () => {
-    const t = draft.replace(/^#/, "").trim();
-    if (t && !tags.includes(t)) onChange([...tags, t]);
-    setDraft("");
-  };
-  return (
-    <span class="tags">
-      {tags.map((t) => (
-        <span class="tag">
-          #{t}
-          <button class="tag-x" onClick={() => onChange(tags.filter((x) => x !== t))} aria-label={`${t} を外す`}>
-            ×
-          </button>
-        </span>
-      ))}
-      <input
-        class="tag-input"
-        value={draft}
-        placeholder="+タグ"
-        onInput={(e) => setDraft((e.target as HTMLInputElement).value)}
-        onKeyDown={(e) => {
-          if ((e.key === "Enter" || e.key === ",") && !e.isComposing) {
-            e.preventDefault();
-            add();
-          } else if (e.key === "Backspace" && !draft && tags.length) onChange(tags.slice(0, -1));
-        }}
-        onBlur={add}
-      />
-    </span>
   );
 }
 

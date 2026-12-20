@@ -3,8 +3,8 @@ export type Page = {
   id: string; // ULID。ファイル先頭の front matter に書く
   title: string;
   body: string;
+  /** ワークスペース。「開発/設計」のように / で入れ子にできる。null = 未分類 */
   folder: string | null;
-  tags: string[];
   pinned: boolean;
   etag: string | null; // 最後に読み書きしたファイルの eTag。null = まだ保存していない
   itemId: string | null; // driveItem の ID

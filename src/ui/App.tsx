@@ -6,6 +6,7 @@ import { Palette } from "./Palette";
 import { PageView } from "./PageView";
 import { Home } from "./Home";
 import { Trash } from "./Trash";
+import { Sidebar } from "./Sidebar";
 import { isTypingTarget, modKey, nameOf, timeAgo } from "./util";
 import { lazy, Suspense } from "preact/compat";
 import { openCopilot } from "../lib/copilot";
@@ -24,6 +25,16 @@ export function App() {
   useStore();
   const path = usePath();
   const [palette, setPalette] = useState(false);
+  // 左メニュー: 広い画面では常に出す（隠したらこの端末に覚える）、狭い画面では ☰ で引き出す
+  const [sideHidden, setSideHidden] = useState(() => localStorage.getItem("side-hidden") === "1");
+  const [drawer, setDrawer] = useState(false);
+  const toggleSide = () => {
+    if (matchMedia("(max-width: 899px)").matches) setDrawer(!drawer);
+    else {
+      localStorage.setItem("side-hidden", sideHidden ? "0" : "1");
+      setSideHidden(!sideHidden);
+    }
+  };
   const [toast, setToast] = useState<{ text: string; action?: ToastAction } | null>(null);
 
   useEffect(() => {
@@ -77,8 +88,11 @@ export function App() {
   const pageId = path.startsWith("/p/") ? path.slice(3) : null;
 
   return (
-    <div class="app">
+    <div class={"app" + (sideHidden ? "" : " has-side") + (drawer ? " is-drawer" : "")}>
       <header class="topbar">
+        <button class="icon side-toggle" title="ワークスペース" aria-label="ワークスペースを開く・閉じる" onClick={toggleSide}>
+          ☰
+        </button>
         <a
           class="brand"
           href="/"
@@ -106,15 +120,31 @@ export function App() {
         </Suspense>
       )}
       {state.error && <div class="banner">{state.error}</div>}
-      <main class="main">
-        {!state.ready ? null : state.needLogin ? (
-          <Login />
-        ) : !state.firstSyncDone ? (
-          <div class="notfound">
-            <p class="muted">ページを読み込んでいます…</p>
-          </div>
-        ) : pageId ? <PageView key={pageId} id={pageId} /> : path === "/trash" ? <Trash /> : <Home onOpenPalette={() => setPalette(true)} />}
-      </main>
+      <div class="body">
+        {state.ready && !state.needLogin && (
+          <>
+            <Sidebar currentId={pageId} onNavigate={() => setDrawer(false)} />
+            {drawer && <div class="side-backdrop" onClick={() => setDrawer(false)} />}
+          </>
+        )}
+        <div class="main-wrap">
+          <main class="main">
+            {!state.ready ? null : state.needLogin ? (
+              <Login />
+            ) : !state.firstSyncDone ? (
+              <div class="notfound">
+                <p class="muted">ページを読み込んでいます…</p>
+              </div>
+            ) : pageId ? (
+              <PageView key={pageId} id={pageId} />
+            ) : path === "/trash" ? (
+              <Trash />
+            ) : (
+              <Home onOpenPalette={() => setPalette(true)} />
+            )}
+          </main>
+        </div>
+      </div>
       {palette && <Palette onClose={() => setPalette(false)} />}
       {toast && (
         <div class="toast">
