@@ -1,22 +1,21 @@
 import type { Page } from "./types.ts";
 
 /**
- * ファイルの中身: 先頭に front matter（title / id / folder / tags / pinned / created）、その下は本文の Markdown。
+ * ファイルの中身: 先頭に front matter（title / id / folder / pinned / created）。folder はワークスペース、その下は本文の Markdown。
  * VS Code や GitHub でもそのまま読める形にする。
  */
-export function serialize(p: Pick<Page, "id" | "title" | "body" | "folder" | "tags" | "pinned" | "createdAt">): string {
+export function serialize(p: Pick<Page, "id" | "title" | "body" | "folder" | "pinned" | "createdAt">): string {
   const lines = ["---", `title: ${JSON.stringify(p.title)}`, `id: ${p.id}`];
   if (p.folder) lines.push(`folder: ${JSON.stringify(p.folder)}`);
-  if (p.tags.length) lines.push(`tags: [${p.tags.map((t) => JSON.stringify(t)).join(", ")}]`);
   if (p.pinned) lines.push("pinned: true");
   lines.push(`created: ${new Date(p.createdAt).toISOString()}`, "---", "");
   return lines.join("\n") + p.body;
 }
 
-export type Parsed = { id?: string; title?: string; folder: string | null; tags: string[]; pinned: boolean; created?: number; body: string };
+export type Parsed = { id?: string; title?: string; folder: string | null; pinned: boolean; created?: number; body: string };
 
 export function parse(text: string): Parsed {
-  const out: Parsed = { folder: null, tags: [], pinned: false, body: text };
+  const out: Parsed = { folder: null, pinned: false, body: text };
   const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(text);
   if (!m) return out;
   out.body = text.slice(m[0].length);
@@ -27,8 +26,7 @@ export function parse(text: string): Parsed {
     const v = value(raw);
     if (k === "title" && typeof v === "string") out.title = v;
     else if (k === "id" && typeof v === "string") out.id = v;
-    else if (k === "folder" && typeof v === "string") out.folder = v || null;
-    else if (k === "tags" && Array.isArray(v)) out.tags = v.map(String).filter(Boolean);
+    else if (k === "folder" && typeof v === "string") out.folder = normalizeWorkspace(v);
     else if (k === "pinned") out.pinned = v === true || v === "true";
     else if (k === "created" && typeof v === "string") out.created = Date.parse(v) || undefined;
   }
@@ -57,4 +55,23 @@ function value(raw: string): unknown {
 export function fileNameFor(title: string) {
   const base = (title || "無題").replace(/[\\/:*?"<>|#%\u0000-\u001f]/g, "_").replace(/^[\s.~]+|[\s.]+$/g, "").slice(0, 120) || "無題";
   return `${base}.md`;
+}
+
+/** ワークスペース名を整える: 「 開発 / / 設計 」→「開発/設計」。空なら null（未分類） */
+export function normalizeWorkspace(s: string | null | undefined): string | null {
+  if (!s) return null;
+  const parts = s
+    .split("/")
+    .map((x) => x.trim())
+    .filter(Boolean);
+  return parts.length ? parts.join("/").slice(0, 100) : null;
+}
+
+/** ワークスペースをファイルの置き場所にする: 「開発/設計」→「開発/設計/」。各段はファイル名に使える文字だけにする */
+export function dirFor(workspace: string | null): string {
+  if (!workspace) return "";
+  return workspace
+    .split("/")
+    .map((x) => fileNameFor(x).replace(/\.md$/, ""))
+    .join("/") + "/";
 }

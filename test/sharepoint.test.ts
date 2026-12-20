@@ -32,17 +32,24 @@ describe("SharePoint への自動コピー", () => {
     const sp = sharepointCopy(db, graph, { site: "x", library: "軽量ノート" }, dir, { info() {} } as unknown as Console);
     const A = "01JAAAAAAAAAAAAAAAAAAAAAAA";
     const B = "01JBBBBBBBBBBBBBBBBBBBBBBB";
-    db.save({ id: A, title: "議事録/1", body: `![](/f/${"a".repeat(32)}.png)`, folder: "会議", tags: [], pinned: false, createdAt: 0 }, null, "x");
-    db.save({ id: B, title: "議事録/1", body: "", folder: "会議", tags: [], pinned: false, createdAt: 0 }, null, "x");
+    db.save({ id: A, title: "議事録/1", body: `![](/f/${"a".repeat(32)}.png)`, folder: "会議", pinned: false, createdAt: 0 }, null, "x");
+    db.save({ id: B, title: "議事録/1", body: "", folder: "会議", pinned: false, createdAt: 0 }, null, "x");
     expect(await sp.run()).toEqual({ pages: 2, files: 1, removed: 0 });
     expect(log).toEqual(["PUT 会議/議事録_1.md", "PUT 会議/議事録_1 (2).md", `PUT attachments/${"a".repeat(32)}.png`]);
     expect(bodies.get("会議/議事録_1.md")).toContain(`![](../attachments/${"a".repeat(32)}.png)`);
     expect(await sp.run()).toEqual({ pages: 0, files: 0, removed: 0 });
 
     log.length = 0;
-    db.save({ id: A, title: "新しい名前", body: "", folder: null, tags: [], pinned: false, createdAt: 0 }, "1", "x");
+    db.save({ id: A, title: "新しい名前", body: "", folder: null, pinned: false, createdAt: 0 }, "1", "x");
     db.trash(B, "x");
     await sp.run();
     expect(log).toEqual(["PUT 新しい名前.md", "DELETE 会議/議事録_1.md", "DELETE 会議/議事録_1 (2).md"]);
+
+    // 入れ子のワークスペースはフォルダの入れ子になり、添付への相対パスも深さに合わせる
+    log.length = 0;
+    db.save({ id: A, title: "新しい名前", body: `![](/f/${"a".repeat(32)}.png)`, folder: "会議/定例", pinned: false, createdAt: 0 }, "2", "x");
+    await sp.run();
+    expect(log).toEqual(["PUT 会議/定例/新しい名前.md", "DELETE 新しい名前.md"]);
+    expect(bodies.get("会議/定例/新しい名前.md")).toContain(`![](../../attachments/${"a".repeat(32)}.png)`);
   });
 });

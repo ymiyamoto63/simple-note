@@ -21,7 +21,7 @@ const ID = "01JTESTPAGE000000000000000";
 describe("社内サーバー API", () => {
   it("新規 → 更新 → 古い版からの保存は 409 で今の中身を返す", async () => {
     const { app, put, sent } = setup();
-    const r1 = await put(ID, { title: "a", body: "x", tags: ["t"], baseEtag: null });
+    const r1 = await put(ID, { title: "a", body: "x", baseEtag: null });
     expect(r1.status).toBe(200);
     const e1 = (await r1.json()).etag;
     const r2 = await put(ID, { title: "a", body: "y", baseEtag: e1 }, "鈴木");

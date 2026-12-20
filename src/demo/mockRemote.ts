@@ -20,7 +20,7 @@ function seed(): Db {
   SAMPLE_PAGES.forEach((p, i) => {
     const itemId = `item-${i + 1}`;
     files[itemId] = {
-      page: { id: p.id, title: p.title, body: p.body, folder: p.folder, tags: p.tags, pinned: !!p.pinned, etag: `"e${i}-1"`, itemId, updatedBy: p.by, createdAt: now - (i + 2) * 86400_000, updatedAt: now - i * 3600_000 * 5 },
+      page: { id: p.id, title: p.title, body: p.body, folder: p.folder, pinned: !!p.pinned, etag: `"e${i}-1"`, itemId, updatedBy: p.by, createdAt: now - (i + 2) * 86400_000, updatedAt: now - i * 3600_000 * 5 },
       trashed: null,
       versions: [],
     };

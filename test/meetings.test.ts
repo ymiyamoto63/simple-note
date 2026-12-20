@@ -54,7 +54,7 @@ describe("Teams 会議 → 議事録ページ", () => {
     expect(await imp.run(now)).toBe(0);
     const { pages } = db.changes(0);
     expect(pages).toHaveLength(1);
-    expect(pages[0]).toMatchObject({ title: "定例 2026-12-18", folder: "議事録", tags: ["会議"], updatedBy: "Teams 会議" });
+    expect(pages[0]).toMatchObject({ title: "定例 2026-12-18", folder: "議事録", updatedBy: "Teams 会議" });
     expect(written).toEqual([pages[0].id]);
     expect(calls.some((c) => c.includes("j/2"))).toBe(false);
   });

@@ -10,12 +10,11 @@ const ID = {
 };
 export const WELCOME_ID = ID.welcome;
 
-export const SAMPLE_PAGES: { id: string; title: string; body: string; folder: string | null; tags: string[]; pinned?: boolean; by: string }[] = [
+export const SAMPLE_PAGES: { id: string; title: string; body: string; folder: string | null; pinned?: boolean; by: string }[] = [
   {
     id: ID.welcome,
     title: "はじめに：このデモの触り方",
     folder: null,
-    tags: ["使い方"],
     pinned: true,
     by: "you@example.com",
     body: `これは軽量ノートのデモです。サーバーの代わりにブラウザの中で動いていて、書いた内容はこの端末にだけ残ります。
@@ -25,6 +24,7 @@ export const SAMPLE_PAGES: { id: string; title: string; body: string; folder: st
 - [ ] 上の検索欄（PCなら Ctrl+K / ⌘K）で「議事」と打ってみる。タイトルと本文の両方から即座に出ます
 - [ ] 存在しない名前を打って Enter すると、その名前で新規作成されます
 - [ ] このチェックボックスをタップする
+- [ ] 左のワークスペース（スマホは左上の ☰）で「開発」を開く。ページを別のワークスペースへドラッグすると移せます。名前をダブルクリックで改名
 - [ ] 下のトグルを ▶ で開く
 - [ ] 行頭で \`/\` を打って挿入メニューを出す（\`/ひょう\` のように日本語でも引けます）
 - [ ] \`[[\` を打って、他のページへのリンクを入れる
@@ -76,7 +76,6 @@ export const SAMPLE_PAGES: { id: string; title: string; body: string; folder: st
     id: ID.minutes,
     title: "定例ミーティング 12/18",
     folder: "議事録",
-    tags: ["定例", "開発"],
     by: "sato@example.com",
     body: `参加：佐藤、鈴木、田中、山本
 
@@ -114,8 +113,7 @@ export const SAMPLE_PAGES: { id: string; title: string; body: string; folder: st
   {
     id: ID.release,
     title: "v2.4 リリース手順",
-    folder: "開発",
-    tags: ["リリース", "手順書"],
+    folder: "開発/リリース",
     by: "suzuki@example.com",
     body: `## 流れ
 
@@ -154,8 +152,7 @@ npm run deploy
   {
     id: ID.onboard,
     title: "新メンバー向けオンボーディング",
-    folder: "総務",
-    tags: ["入社", "手順書"],
+    folder: "総務/入社",
     pinned: true,
     by: "yamamoto@example.com",
     body: `ようこそ！最初の1週間でやることをまとめました。
@@ -185,7 +182,6 @@ npm run deploy
     id: ID.faq,
     title: "よくある質問",
     folder: "総務",
-    tags: ["FAQ"],
     by: "yamamoto@example.com",
     body: `<details>
 <summary>経費精算の締め日は？</summary>
@@ -213,7 +209,6 @@ npm run deploy
     id: ID.tplMeeting,
     title: "定例 {{日付}}",
     folder: "テンプレート",
-    tags: ["議事録"],
     by: "you@example.com",
     body: `日時：{{日付}} {{時刻}}〜
 参加：{{名前}}、
@@ -234,7 +229,6 @@ npm run deploy
     id: ID.tplDaily,
     title: "日報 {{日付}} {{名前}}",
     folder: "テンプレート",
-    tags: ["日報"],
     by: "you@example.com",
     body: `## 今日やったこと
 

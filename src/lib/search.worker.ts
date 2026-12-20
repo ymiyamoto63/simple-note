@@ -3,15 +3,15 @@
 // 起動時の索引構築も索引分のメモリも要らない。1打鍵あたり数ms。
 import { fold } from "./normalize";
 
-type Doc = { id: string; title: string; display: string; folded: string; tags: string[]; folder: string | null };
+type Doc = { id: string; title: string; display: string; folded: string; folder: string | null };
 const docs = new Map<string, Doc>();
 
-export type SearchDoc = { id: string; title: string; body: string; tags: string[]; folder: string | null };
+export type SearchDoc = { id: string; title: string; body: string; folder: string | null };
 export type SearchHit = { id: string; title: string; snippet: string; matchStart: number; matchEnd: number };
 export type WorkerIn =
   | { type: "upsert"; docs: SearchDoc[] }
   | { type: "remove"; ids: string[] }
-  | { type: "query"; reqId: number; terms: string[]; tags: string[]; folder: string | null; limit: number };
+  | { type: "query"; reqId: number; terms: string[]; folder: string | null; limit: number };
 
 function index(d: SearchDoc) {
   // HTML タグ（トグルの <details> 等）は同じ長さの空白に置き換え、検索にもスニペットにも出さない
@@ -21,7 +21,7 @@ function index(d: SearchDoc) {
     .normalize("NFKC")
     .replace(/<\/?[a-zA-Z][^>\n]*>/g, blank)
     .replace(/\]\([^)\n]*\)/g, (m) => "]" + blank(m.slice(1)));
-  docs.set(d.id, { id: d.id, title: d.title, display, folded: fold(display), tags: d.tags.map(fold), folder: d.folder ? fold(d.folder) : null });
+  docs.set(d.id, { id: d.id, title: d.title, display, folded: fold(display), folder: d.folder ? fold(d.folder) : null });
 }
 
 self.onmessage = (e: MessageEvent<WorkerIn>) => {
@@ -31,12 +31,10 @@ self.onmessage = (e: MessageEvent<WorkerIn>) => {
   else if (m.type === "query") {
     const t0 = performance.now();
     const terms = m.terms.map(fold).filter(Boolean);
-    const tags = m.tags.map(fold);
     const folder = m.folder ? fold(m.folder) : null;
     const hits: (SearchHit & { score: number })[] = [];
     for (const d of docs.values()) {
-      if (folder && d.folder !== folder) continue;
-      if (tags.length && !tags.every((t) => d.tags.some((x) => x.startsWith(t)))) continue;
+      if (folder && d.folder !== folder && !d.folder?.startsWith(folder + "/")) continue;
       let first = -1;
       let firstLen = 0;
       let score = 0;

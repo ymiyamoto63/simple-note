@@ -16,7 +16,7 @@ describe("毎晩のバックアップ", () => {
     mkdirSync(join(data, "files"), { recursive: true });
     writeFileSync(join(data, "files", "a.png"), "x");
     const db = new Db(join(data, "notes.db"));
-    db.save({ id: "01JBACKUP00000000000000000", title: "t", body: "中身", folder: null, tags: [], pinned: false, createdAt: 0 }, null, "x");
+    db.save({ id: "01JBACKUP00000000000000000", title: "t", body: "中身", folder: null, pinned: false, createdAt: 0 }, null, "x");
     mkdirSync(out, { recursive: true });
     writeFileSync(join(out, "notes-2026-11-01.db"), "old");
     const job = backupJob(db, { dir: out, dataDir: data, keepDays: 14, hour: 3 }, { info() {} } as unknown as Console);

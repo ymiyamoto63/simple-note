@@ -89,7 +89,7 @@ export function meetingImporter(db: Db, graph: Graph, cfg: MeetingConfig, onWrit
     const insight = await graph.json<Insight>(`${GRAPH}/beta${path}`).catch(() => graph.json<Insight>(path));
     const { title, body, date } = renderMeeting(meeting, insight);
     const id = ulid();
-    const res = db.save({ id, title, body, folder: cfg.folder, tags: ["会議"], pinned: false, createdAt: date.getTime() }, null, "Teams 会議");
+    const res = db.save({ id, title, body, folder: cfg.folder, pinned: false, createdAt: date.getTime() }, null, "Teams 会議");
     if (!res.ok) return;
     mark(insightId, id);
     mark(occurrence, id);
