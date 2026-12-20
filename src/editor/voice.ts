@@ -45,12 +45,30 @@ export async function voiceStatus(): Promise<VoiceStatus> {
     // http ではマイクを使えず、API 自体が見えないこともある。PC なら https にすれば使えるので、押したときに理由を出す
     return R || !/Android|iPhone|iPad/.test(globalThis.navigator?.userAgent ?? "") ? "insecure" : "unavailable";
   }
-  if (!R) return "unavailable";
+  if (!R || globalThis.navigator?.webdriver) return "unavailable"; // 自動操作のブラウザ（ヘッドレス Chromium）は available() でタブごと落ちる
+  // 端末内認識の無い Chromium では available() を呼んだだけでタブが落ちる。
+  // 呼ぶ前に印を残し、次に開いたとき印が残っていれば（＝前回落ちた）同じブラウザでは二度と呼ばない。ブラウザを更新したらもう一度試す
+  const ua = globalThis.navigator?.userAgent ?? "";
+  const store = probeStore();
+  if (store && store.getItem(PROBE_KEY) === ua) return "unavailable";
+  store?.setItem(PROBE_KEY, ua);
   try {
     const s = await R.available!(OPTS);
     return s === "available" ? "available" : s === "unavailable" ? "unavailable" : "downloadable";
   } catch {
     return "unavailable";
+  } finally {
+    store?.removeItem(PROBE_KEY);
+  }
+}
+
+const PROBE_KEY = "light-notes-voice-probe";
+
+function probeStore(): Storage | null {
+  try {
+    return globalThis.localStorage ?? null;
+  } catch {
+    return null;
   }
 }
 
