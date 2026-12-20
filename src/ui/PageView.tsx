@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { Icon } from "./icons";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { allWorkspaces } from "../lib/workspace";
 import type { EditorView } from "@codemirror/view";
 import type { SavedToggles } from "../editor/env";
@@ -51,7 +52,8 @@ export function PageView({ id }: { id: string }) {
   useStore();
   const page = state.pages.get(id);
   const host = useRef<HTMLDivElement>(null);
-  const titleRef = useRef<HTMLInputElement>(null);
+  const titleRef = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => fitTitle(titleRef.current), [page?.title]);
   const viewRef = useRef<EditorView | null>(null);
   const [showHistory, setShowHistory] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -289,20 +291,20 @@ export function PageView({ id }: { id: string }) {
             aria-pressed={listening}
             onClick={toggleVoice}
           >
-            🎤
+            <Icon name="mic" />
           </button>
         )}
         {headings.length >= 2 && (
           <button class={"icon toc-toggle" + (tocOpen ? " is-on" : "")} title="目次" onClick={() => setTocOpen(!tocOpen)}>
-            ☰
+            <Icon name="toc" />
           </button>
         )}
         <button class={"icon" + (page.pinned ? " is-on" : "")} title="ピン留め" onClick={() => editPage(id, { pinned: !page.pinned })}>
-          {page.pinned ? "★" : "☆"}
+          <Icon name="star" filled={page.pinned} />
         </button>
         <div class="menu-wrap">
           <button class="icon" title="メニュー" onClick={() => setMenu(!menu)}>
-            ⋯
+            <Icon name="more" />
           </button>
           {menu && (
             <div class="menu" onMouseLeave={() => setMenu(false)}>
@@ -346,14 +348,24 @@ export function PageView({ id }: { id: string }) {
           )}
         </div>
       </div>
-      <input
+      {/* 長い題名もスマホで切れずに折り返すよう textarea にする（改行は入れさせない） */}
+      <textarea
         ref={titleRef}
         class="title-input"
+        rows={1}
         value={page.title}
         placeholder="無題"
-        onInput={(e) => editPage(id, { title: (e.target as HTMLInputElement).value })}
+        onInput={(e) => {
+          const el = e.target as HTMLTextAreaElement;
+          if (el.value.includes("\n")) el.value = el.value.replace(/\r?\n/g, " ");
+          editPage(id, { title: el.value });
+          fitTitle(el);
+        }}
         onKeyDown={(e) => {
-          if ((e.key === "Enter" || e.key === "ArrowDown") && !e.isComposing) {
+          const el = e.currentTarget;
+          // ↓ は1行に収まっている時か末尾にいる時だけエディタへ（折り返した題名の中では普通に下の行へ）
+          const down = e.key === "ArrowDown" && (el.selectionEnd === el.value.length || el.scrollHeight < 70);
+          if ((e.key === "Enter" || down) && !e.isComposing) {
             e.preventDefault();
             // keydown 中にフォーカスを移すと、この Enter がエディタに改行として入るので次のタスクで移す
             setTimeout(() => {
@@ -472,4 +484,12 @@ function ConflictPanel({ id, mine, theirs, who }: { id: string; mine: string; th
       </div>
     </div>
   );
+}
+
+/** 題名の高さを中身に合わせる。field-sizing: content が効くブラウザ（Chrome 系）では CSS だけで済むので何もしない */
+const autoField = typeof CSS !== "undefined" && CSS.supports?.("field-sizing", "content");
+function fitTitle(el: HTMLTextAreaElement | null) {
+  if (!el || autoField) return;
+  el.style.height = "auto";
+  el.style.height = el.scrollHeight + "px";
 }

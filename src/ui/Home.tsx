@@ -3,7 +3,8 @@ import { exportZip } from "../lib/export";
 import { navigate } from "../lib/router";
 import { state } from "../lib/store";
 import { newPage } from "./App";
-import { modKey, timeAgo } from "./util";
+import { modKey, nameOf, timeAgo } from "./util";
+import { Icon } from "./icons";
 
 const go = (e: MouseEvent, path: string) => {
   e.preventDefault();
@@ -13,10 +14,32 @@ const go = (e: MouseEvent, path: string) => {
 function Row({ p }: { p: Page }) {
   return (
     <a class="row" href={`/p/${p.id}`} onClick={(e) => go(e, `/p/${p.id}`)}>
+      <span class="row-icon">{p.pinned ? <Icon name="star" size={15} filled /> : <Icon name="page" size={15} />}</span>
       <span class="row-title">{p.title || "無題"}</span>
-      {p.folder && <span class="row-meta">{p.folder}</span>}
+      {p.folder && <span class="row-folder">{p.folder}</span>}
       <span class="row-meta">{timeAgo(p.updatedAt)}</span>
     </a>
+  );
+}
+
+const WEEK = "日月火水木金土";
+
+/** 時間帯のあいさつと今日の日付。名前はブラウザで入れた編集者名 */
+function Greeting() {
+  const d = new Date();
+  const h = d.getHours();
+  const hello = h >= 5 && h < 11 ? "おはようございます" : h >= 11 && h < 18 ? "こんにちは" : "こんばんは";
+  const name = state.me ? nameOf(state.me) : "";
+  return (
+    <header class="greeting">
+      <p class="greeting-date">
+        {d.getMonth() + 1}月{d.getDate()}日（{WEEK[d.getDay()]}）
+      </p>
+      <h1>
+        {hello}
+        {name && `、${name}さん`}
+      </h1>
+    </header>
   );
 }
 
@@ -36,6 +59,7 @@ export function Home({ onOpenPalette }: { onOpenPalette: () => void }) {
 
   return (
     <div class="home">
+      {pages.length > 0 && <Greeting />}
       {!pages.length && (
         <div class="empty-hero">
           <h1>ようこそ</h1>

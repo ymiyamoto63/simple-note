@@ -13,6 +13,7 @@ import { openCopilot } from "../lib/copilot";
 import { copilotUrl } from "./copilot";
 import type { ToastAction } from "./toast";
 import { newNoteBody } from "../lib/newNote";
+import { Icon } from "./icons";
 
 const DemoBar = import.meta.env.VITE_DEMO === "1" ? lazy(() => import("../demo/DemoBar").then((m) => ({ default: m.DemoBar }))) : null;
 
@@ -92,7 +93,7 @@ export function App() {
     <div class={"app" + (sideHidden ? "" : " has-side") + (drawer ? " is-drawer" : "")}>
       <header class="topbar">
         <button class="icon side-toggle" title="ワークスペース" aria-label="ワークスペースを開く・閉じる" onClick={toggleSide}>
-          ☰
+          <Icon name="menu" />
         </button>
         <a
           class="brand"
@@ -103,14 +104,16 @@ export function App() {
           }}
         >
           <span class="brand-mark" />
-          ノート
+          <span class="brand-name">ノート</span>
         </a>
         <button class="search-trigger" onClick={() => setPalette(true)}>
-          <span>ページを開く・作る</span>
+          <Icon name="search" size={16} />
+          <span class="search-label">ページを開く・作る</span>
           <kbd>{modKey}K</kbd>
         </button>
         <button class="copilot-trigger" title="Copilot を画面の右に開く。本文を右クリックすると、選んだ部分を Copilot に頼めます" onClick={() => openCopilot(copilotUrl())}>
-          Copilot
+          <Icon name="sparkle" size={16} />
+          <span class="copilot-label">Copilot</span>
         </button>
         <Notices />
         <SaveDot />
@@ -202,7 +205,8 @@ function Notices() {
   return (
     <div class="notice-wrap">
       <button class="notice-btn" title="自分が書いたページの更新" aria-label={`お知らせ ${n}件`} onClick={() => setOpen(!open)}>
-        🔔{n > 0 && <span class="badge">{n > 9 ? "9+" : n}</span>}
+        <Icon name="bell" />
+        {n > 0 && <span class="badge">{n > 9 ? "9+" : n}</span>}
       </button>
       {open && (
         <div class="notice-pop" onMouseLeave={() => setOpen(false)}>
