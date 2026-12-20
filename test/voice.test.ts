@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { startVoice, tidyTranscript, voiceInput, voiceStatus } from "../src/editor/voice";
@@ -38,8 +38,15 @@ function editor(doc: string, cursor = doc.length) {
   return new EditorView({ parent, state: EditorState.create({ doc, selection: { anchor: cursor }, extensions: [voiceInput] }) });
 }
 
+// happy-dom は navigator.webdriver が true なので、普通のブラウザとして扱う
+beforeEach(() => {
+  vi.spyOn(navigator, "webdriver", "get").mockReturnValue(false);
+});
+
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  localStorage.clear();
   document.body.innerHTML = "";
 });
 
@@ -65,6 +72,25 @@ describe("音声入力", () => {
     FakeRec.status = "available";
     expect(await voiceStatus()).toBe("available");
     expect(FakeRec.available).toHaveBeenCalledWith({ langs: ["ja-JP"], processLocally: true });
+  });
+
+  it("前回 available() でタブが落ちたブラウザ・自動操作のブラウザでは呼ばない", async () => {
+    vi.stubGlobal("isSecureContext", true);
+    vi.stubGlobal("SpeechRecognition", FakeRec);
+    FakeRec.status = "available";
+    FakeRec.available.mockClear();
+    // 確認中に落ちると印が残る
+    localStorage.setItem("light-notes-voice-probe", navigator.userAgent);
+    expect(await voiceStatus()).toBe("unavailable");
+    expect(FakeRec.available).not.toHaveBeenCalled();
+    // ブラウザが更新されたらもう一度試し、終われば印を消す
+    localStorage.setItem("light-notes-voice-probe", "古いブラウザ");
+    expect(await voiceStatus()).toBe("available");
+    expect(localStorage.getItem("light-notes-voice-probe")).toBeNull();
+    vi.spyOn(navigator, "webdriver", "get").mockReturnValue(true);
+    FakeRec.available.mockClear();
+    expect(await voiceStatus()).toBe("unavailable");
+    expect(FakeRec.available).not.toHaveBeenCalled();
   });
 
   it("http では使えないことを伝える", async () => {
