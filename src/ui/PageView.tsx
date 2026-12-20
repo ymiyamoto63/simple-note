@@ -62,6 +62,36 @@ export function PageView({ id }: { id: string }) {
     if (!mod) void editorP.then(setMod);
   }, []);
 
+  // 音声入力（端末内で認識できるときだけボタンを出す）
+  const [voice, setVoice] = useState<import("../editor").VoiceStatus>("unavailable");
+  const [listening, setListening] = useState(false);
+  const stopVoice = useRef<((discard?: boolean) => void) | null>(null);
+  useEffect(() => {
+    if (mod) void mod.voiceStatus().then(setVoice);
+  }, [mod]);
+  const toggleVoice = () => {
+    const v = viewRef.current;
+    if (!mod || !v) return;
+    if (stopVoice.current) return stopVoice.current();
+    if (voice === "insecure") return toast("音声入力は https で開いたときだけ使えます（管理者向けの説明は README にあります）");
+    if (voice === "downloadable") {
+      toast("日本語の音声認識データを端末に入れています（初回だけ）…");
+      void mod.installVoice().then(async (ok) => {
+        const next = ok ? await mod.voiceStatus() : "downloadable";
+        setVoice(next);
+        toast(next === "available" ? "準備ができました。もう一度 🎤 を押すと話せます" : "認識データを入れられませんでした。しばらくしてからもう一度お試しください");
+      });
+      return;
+    }
+    v.focus();
+    setListening(true);
+    stopVoice.current = mod.startVoice(v, (err) => {
+      stopVoice.current = null;
+      setListening(false);
+      if (err) toast(err);
+    });
+  };
+
   useEffect(() => {
     if (!exists || !host.current || !mod) return;
     const { createEditor, applyRemoteDoc, loadToggleState } = mod;
@@ -109,6 +139,9 @@ export function PageView({ id }: { id: string }) {
     });
     const unwatch = watchPresence(id, () => Date.now() - lastTyped < 30_000);
     return () => {
+      stopVoice.current?.(true);
+      stopVoice.current = null;
+      setListening(false);
       unsub();
       unwatch();
       view.destroy();
@@ -227,6 +260,16 @@ export function PageView({ id }: { id: string }) {
             <span class="presence-dot" />
             {editors.map((e) => nameOf(e.email)).join("、")}さんが編集中
           </span>
+        )}
+        {voice !== "unavailable" && (
+          <button
+            class={"icon" + (listening ? " is-rec" : "")}
+            title={listening ? "音声入力を止める" : "音声入力（音声は端末の外に出しません）"}
+            aria-pressed={listening}
+            onClick={toggleVoice}
+          >
+            🎤
+          </button>
         )}
         {headings.length >= 2 && (
           <button class={"icon toc-toggle" + (tocOpen ? " is-on" : "")} title="目次" onClick={() => setTocOpen(!tocOpen)}>

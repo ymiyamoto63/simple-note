@@ -348,3 +348,9 @@ kbd { font-family: var(--font); font-size: 11px; padding: 1px 6px; border: 1px s
   .toc-toggle { display: none; }
 }
 .drop-hint { position: fixed; inset: auto 0 24px 0; margin: 0 auto; width: fit-content; z-index: 60; padding: 12px 18px; border-radius: 12px; border: 2px dashed var(--accent); background: var(--accent-soft); color: var(--fg); font-size: 14px; pointer-events: none; }
+
+/* 音声入力 */
+.icon.is-rec { color: #e5484d; background: color-mix(in srgb, #e5484d 12%, transparent); animation: rec-pulse 1.4s ease-in-out infinite; }
+@keyframes rec-pulse { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, #e5484d 18%, transparent); } }
+.cm-voice-interim { color: var(--muted); text-decoration: underline dotted; text-underline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { .icon.is-rec { animation: none; } }
