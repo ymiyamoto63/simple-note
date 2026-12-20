@@ -1,3 +1,4 @@
+import { Icon } from "./icons";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { Page } from "../../shared/types";
 import { fold, fuzzyScore } from "../lib/normalize";
@@ -160,7 +161,7 @@ export function Palette({ onClose }: { onClose: () => void }) {
                 >
                   {item.kind === "create" ? (
                     <>
-                      <span class="pi-icon">＋</span>
+                      <span class="pi-icon"><Icon name="plus" size={16} /></span>
                       <span class="pi-title">
                         新規作成：<b>{item.title}</b>
                         {item.folder && <span class="pi-folder">{item.folder}</span>}
@@ -169,7 +170,7 @@ export function Palette({ onClose }: { onClose: () => void }) {
                     </>
                   ) : (
                     <>
-                      <span class="pi-icon">{item.page.pinned ? "★" : "□"}</span>
+                      <span class="pi-icon">{item.page.pinned ? <Icon name="star" size={16} filled /> : <Icon name="page" size={16} />}</span>
                       <span class="pi-main">
                         <span class="pi-title">
                           {item.page.title || "無題"}

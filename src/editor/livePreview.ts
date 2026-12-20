@@ -126,8 +126,10 @@ function build(view: EditorView): DecorationSet {
             const marker = n.getChild("TaskMarker");
             if (!marker) return;
             const checked = /x/i.test(doc.sliceString(marker.from, marker.to));
-            out.push(Decoration.replace({ widget: new CheckboxWidget(checked, marker.from) }).range(marker.from, marker.to));
-            if (checked) out.push(mark("cm-task-done").range(marker.to, node.to));
+            // 後ろの空白も一緒に置き換え、間隔はチェックボックスの余白で取る（ぶら下げインデントの幅を一定にするため）
+            const after = doc.sliceString(marker.to, marker.to + 1) === " " ? marker.to + 1 : marker.to;
+            out.push(Decoration.replace({ widget: new CheckboxWidget(checked, marker.from) }).range(marker.from, after));
+            if (checked) out.push(mark("cm-task-done").range(after, node.to));
             return;
           }
           case "ListMark": {
@@ -135,10 +137,15 @@ function build(view: EditorView): DecorationSet {
             const isTask = !!item?.getChild("Task");
             const inBullet = item?.parent?.name === "BulletList";
             if (isActive(node.from)) return;
+            const line = doc.lineAt(node.from);
+            const end = Math.min(node.to + 1, line.to);
+            // 折り返した2行目以降を、記号の後ろの文字の位置にそろえる（ぶら下げインデント）。字下げした入れ子の行は記号の前の空白ぶんは揃えない
             if (isTask) {
-              out.push(hide.range(node.from, Math.min(node.to + 1, doc.lineAt(node.from).to)));
+              out.push(lineDeco("cm-li cm-li-task").range(line.from));
+              out.push(hide.range(node.from, end));
             } else if (inBullet) {
-              out.push(Decoration.replace({ widget: new BulletWidget() }).range(node.from, node.to));
+              out.push(lineDeco("cm-li cm-li-bullet").range(line.from));
+              out.push(Decoration.replace({ widget: new BulletWidget() }).range(node.from, end));
             }
             return;
           }

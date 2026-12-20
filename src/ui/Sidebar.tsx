@@ -1,3 +1,4 @@
+import { Icon } from "./icons";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { Page } from "../../shared/types";
 import { normalizeWorkspace } from "../../shared/frontmatter";
@@ -147,7 +148,7 @@ export function Sidebar({ currentId, onNavigate }: { currentId: string | null; o
           <NameInput initial={n.path} onDone={(v) => (v === null ? setRenaming(null) : rename(n.path, v))} />
         ) : (
           <div class="ws-row" onClick={() => toggle(n.path)} onDblClick={() => setRenaming(n.path)} title="ダブルクリックで名前を変える（/ で入れ子）">
-            <span class={"ws-caret" + (isOpen ? " is-open" : "")}>▸</span>
+            <span class={"ws-caret" + (isOpen ? " is-open" : "")}><Icon name="chevron" size={12} /></span>
             <span class="ws-name">{n.name}</span>
             <span class="ws-count">{n.total}</span>
             <button
@@ -158,7 +159,7 @@ export function Sidebar({ currentId, onNavigate }: { currentId: string | null; o
                 setRenaming(n.path);
               }}
             >
-              ✎
+              <Icon name="pencil" size={14} />
             </button>
             <button
               class="ws-act"
@@ -168,7 +169,7 @@ export function Sidebar({ currentId, onNavigate }: { currentId: string | null; o
                 create(n.path);
               }}
             >
-              ＋
+              <Icon name="plus" size={15} />
             </button>
           </div>
         )}
@@ -187,7 +188,7 @@ export function Sidebar({ currentId, onNavigate }: { currentId: string | null; o
       <div class="side-head">
         <span>ワークスペース</span>
         <button class="ws-act is-visible" title="新しいワークスペース" onClick={() => setAdding(true)}>
-          ＋
+          <Icon name="plus" size={15} />
         </button>
       </div>
       {adding && <NameInput initial="" placeholder="名前（/ で入れ子: 開発/設計）" onDone={(v) => (v === null ? setAdding(false) : addWorkspace(v))} />}
@@ -195,7 +196,7 @@ export function Sidebar({ currentId, onNavigate }: { currentId: string | null; o
       {tree.loose.length > 0 && (
         <div class={"ws-node" + (dropAt === LOOSE ? " is-drop" : "")} {...dropProps(LOOSE, null)}>
           <div class="ws-row is-loose" onClick={() => toggle(LOOSE)}>
-            <span class={"ws-caret" + (open.has(LOOSE) ? " is-open" : "")}>▸</span>
+            <span class={"ws-caret" + (open.has(LOOSE) ? " is-open" : "")}><Icon name="chevron" size={12} /></span>
             <span class="ws-name">未分類</span>
             <span class="ws-count">{tree.loose.length}</span>
           </div>
