@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { EditorView } from "@codemirror/view";
+import type { SavedToggles } from "../editor/env";
 // エディタ（CodeMirror）は別チャンク。起動と同時に読み始め、アプリの枠と一覧は待たずに描く
 const editorP = import("../editor");
 type EditorMod = Awaited<typeof editorP>;
@@ -67,7 +68,7 @@ export function PageView({ id }: { id: string }) {
     if (!exists || !host.current || !mod) return;
     const { createEditor, applyRemoteDoc, loadToggleState } = mod;
     touchRecent(id);
-    let toggles: (boolean | null)[] = [];
+    let toggles: SavedToggles = {};
     let lastTyped = 0;
     let lastPing = 0;
     const view = createEditor({
