@@ -64,3 +64,13 @@ export function movedFolder(folder: string | null, from: string, to: string): st
   if (!isUnder(folder, from)) return undefined;
   return normalizeWorkspace(to + folder!.slice(from.length));
 }
+
+/**
+ * ワークスペース ws を into の中（null は一番上の段）へドラッグした時の新しい名前。
+ * 自分自身や自分の配下へは移せないので null。動かない時は ws のまま
+ */
+export function droppedInto(ws: string, into: string | null): string | null {
+  if (into && isUnder(into, ws)) return into === ws ? ws : null;
+  const name = ws.slice(ws.lastIndexOf("/") + 1);
+  return into ? `${into}/${name}` : name;
+}

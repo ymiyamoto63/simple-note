@@ -4,7 +4,7 @@ import type { Page } from "../../shared/types";
 import { normalizeWorkspace } from "../../shared/frontmatter";
 import { navigate } from "../lib/router";
 import { editPage, getTick, renameWorkspace, state } from "../lib/store";
-import { ancestors, buildTree, movedFolder, type WsNode } from "../lib/workspace";
+import { ancestors, buildTree, droppedInto, movedFolder, type WsNode } from "../lib/workspace";
 import { newPage } from "./App";
 import { toast } from "./toast";
 
@@ -13,6 +13,11 @@ const LOOSE = "\u0000";
 /** 1つのワークスペースで最初に並べるページ数。多いワークスペースでも描画を軽く保つ */
 const SHOW = 50;
 const DRAG_TYPE = "application/x-note-page";
+const DRAG_WS = "application/x-note-workspace";
+/** 左メニューの見出し（一番上の段）を落とし先にする時のキー */
+const TOP = "\u0001";
+const parentOf = (path: string) => (path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : null);
+const join = (parent: string | null, name: string) => (parent ? `${parent}/${name}` : name);
 
 // 開いているワークスペースは見え方の話なので、この端末にだけ覚える
 const loadOpen = () => {
@@ -35,6 +40,8 @@ export function Sidebar({ currentId, onNavigate }: { currentId: string | null; o
   const [more, setMore] = useState(new Set<string>());
   const [renaming, setRenaming] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  /** 子ワークスペースの名前を入れている親 */
+  const [addingIn, setAddingIn] = useState<string | null>(null);
   const [dropAt, setDropAt] = useState<string | null>(null);
 
   const current = currentId ? state.pages.get(currentId) : undefined;
@@ -66,9 +73,8 @@ export function Sidebar({ currentId, onNavigate }: { currentId: string | null; o
     onNavigate();
   };
 
-  const rename = (from: string, raw: string) => {
-    setRenaming(null);
-    const to = normalizeWorkspace(raw);
+  /** ワークスペースを名前ごと移す（改名・入れ子への移動の両方） */
+  const move = (from: string, to: string | null) => {
     if (!to || to === from) return;
     if (to.startsWith(from + "/")) {
       toast("自分の中には移せません");
@@ -83,6 +89,20 @@ export function Sidebar({ currentId, onNavigate }: { currentId: string | null; o
     if (n) toast(`「${from}」を「${to}」にしました（${n}ページ）`);
   };
 
+  /** 名前だけを変える（置き場所はそのまま）。名前に / を入れると、その場で入れ子になる */
+  const rename = (from: string, raw: string) => {
+    setRenaming(null);
+    const name = normalizeWorkspace(raw);
+    if (name) move(from, join(parentOf(from), name));
+  };
+
+  /** 子ワークスペースを作る。ページが無いと残らないので最初のページも作る */
+  const addChild = (parent: string, raw: string) => {
+    setAddingIn(null);
+    const name = normalizeWorkspace(raw);
+    if (name) create(join(parent, name));
+  };
+
   const addWorkspace = (raw: string) => {
     setAdding(false);
     const ws = normalizeWorkspace(raw);
@@ -93,18 +113,28 @@ export function Sidebar({ currentId, onNavigate }: { currentId: string | null; o
 
   const dropTo = (e: DragEvent, folder: string | null) => {
     e.preventDefault();
+    e.stopPropagation(); // 入れ子の外側のワークスペースにまで落とさない
     setDropAt(null);
+    const ws = e.dataTransfer?.getData(DRAG_WS);
+    if (ws) {
+      // ワークスペースを別のワークスペースの中（または一番上の段）へ
+      const to = droppedInto(ws, folder);
+      if (to === null) toast("自分の中には移せません");
+      else move(ws, to);
+      return;
+    }
     const id = e.dataTransfer?.getData(DRAG_TYPE);
     const p = id ? state.pages.get(id) : undefined;
     if (!p || p.folder === folder) return;
     editPage(p.id, { folder });
     toast(`「${p.title || "無題"}」を${folder ? `「${folder}」` : "未分類"}に移しました`);
   };
-  const dropProps = (key: string, folder: string | null) => ({
+  const dropProps = (key: string, folder: string | null, accept: string[] = [DRAG_TYPE, DRAG_WS]) => ({
     onDragOver: (e: DragEvent) => {
-      if (!e.dataTransfer?.types.includes(DRAG_TYPE)) return;
+      if (!accept.some((t) => e.dataTransfer?.types.includes(t))) return;
       e.preventDefault();
-      e.dataTransfer.dropEffect = "move";
+      e.stopPropagation();
+      e.dataTransfer!.dropEffect = "move";
       if (dropAt !== key) setDropAt(key);
     },
     onDragLeave: (e: DragEvent) => {
@@ -145,9 +175,20 @@ export function Sidebar({ currentId, onNavigate }: { currentId: string | null; o
     return (
       <div class={"ws-node" + (dropAt === n.path ? " is-drop" : "")} key={n.path} {...dropProps(n.path, n.path)}>
         {renaming === n.path ? (
-          <NameInput initial={n.path} onDone={(v) => (v === null ? setRenaming(null) : rename(n.path, v))} />
+          <NameInput initial={n.name} onDone={(v) => (v === null ? setRenaming(null) : rename(n.path, v))} />
         ) : (
-          <div class="ws-row" onClick={() => toggle(n.path)} onDblClick={() => setRenaming(n.path)} title="ダブルクリックで名前を変える（/ で入れ子）">
+          <div
+            class="ws-row"
+            draggable
+            onDragStart={(e) => {
+              e.stopPropagation();
+              e.dataTransfer!.setData(DRAG_WS, n.path);
+              e.dataTransfer!.effectAllowed = "move";
+            }}
+            onClick={() => toggle(n.path)}
+            onDblClick={() => setRenaming(n.path)}
+            title="ダブルクリックで名前を変える。別のワークスペースへドラッグすると、その中に入れ子で移ります"
+          >
             <span class={"ws-caret" + (isOpen ? " is-open" : "")}><Icon name="chevron" size={12} /></span>
             <span class="ws-name">{n.name}</span>
             <span class="ws-count">{n.total}</span>
@@ -163,6 +204,17 @@ export function Sidebar({ currentId, onNavigate }: { currentId: string | null; o
             </button>
             <button
               class="ws-act"
+              title="この中にワークスペースを作る"
+              onClick={(e) => {
+                e.stopPropagation();
+                setAddingIn(n.path);
+                if (!isOpen) toggle(n.path);
+              }}
+            >
+              <Icon name="folderPlus" size={15} />
+            </button>
+            <button
+              class="ws-act"
               title="このワークスペースにページを作る"
               onClick={(e) => {
                 e.stopPropagation();
@@ -173,8 +225,9 @@ export function Sidebar({ currentId, onNavigate }: { currentId: string | null; o
             </button>
           </div>
         )}
-        {isOpen && (
+        {(isOpen || addingIn === n.path) && (
           <div class="ws-children">
+            {addingIn === n.path && <NameInput initial="" placeholder="中に作るワークスペースの名前" onDone={(v) => (v === null ? setAddingIn(null) : addChild(n.path, v))} />}
             {n.children.map(node)}
             {pageLinks(n.path, n.pages)}
           </div>
@@ -185,16 +238,16 @@ export function Sidebar({ currentId, onNavigate }: { currentId: string | null; o
 
   return (
     <nav class="sidebar" aria-label="ワークスペース">
-      <div class="side-head">
+      <div class={"side-head" + (dropAt === TOP ? " is-drop" : "")} title="ワークスペースをここへドラッグすると一番上の段に戻ります" {...dropProps(TOP, null, [DRAG_WS])}>
         <span>ワークスペース</span>
         <button class="ws-act is-visible" title="新しいワークスペース" onClick={() => setAdding(true)}>
           <Icon name="plus" size={15} />
         </button>
       </div>
-      {adding && <NameInput initial="" placeholder="名前（/ で入れ子: 開発/設計）" onDone={(v) => (v === null ? setAdding(false) : addWorkspace(v))} />}
+      {adding && <NameInput initial="" placeholder="新しいワークスペースの名前" onDone={(v) => (v === null ? setAdding(false) : addWorkspace(v))} />}
       {tree.roots.map(node)}
       {tree.loose.length > 0 && (
-        <div class={"ws-node" + (dropAt === LOOSE ? " is-drop" : "")} {...dropProps(LOOSE, null)}>
+        <div class={"ws-node" + (dropAt === LOOSE ? " is-drop" : "")} {...dropProps(LOOSE, null, [DRAG_TYPE])}>
           <div class="ws-row is-loose" onClick={() => toggle(LOOSE)}>
             <span class={"ws-caret" + (open.has(LOOSE) ? " is-open" : "")}><Icon name="chevron" size={12} /></span>
             <span class="ws-name">未分類</span>
@@ -203,7 +256,7 @@ export function Sidebar({ currentId, onNavigate }: { currentId: string | null; o
           {open.has(LOOSE) && <div class="ws-children">{pageLinks(LOOSE, tree.loose)}</div>}
         </div>
       )}
-      {!tree.roots.length && !adding && <p class="side-empty">ページの置き場所を作れます。上の ＋ から。</p>}
+      {!tree.roots.length && !adding && <p class="side-empty">ページの置き場所を作れます。上の ＋ から。中に入れ子のワークスペースも作れます。</p>}
     </nav>
   );
 }
