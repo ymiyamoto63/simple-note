@@ -35,6 +35,7 @@ import {
   restorePage,
 } from "../lib/store";
 import { toast } from "./toast";
+import { isBlankNote, newNoteBody } from "../lib/newNote";
 import { uploadFile } from "../lib/upload";
 import { useStore } from "../lib/useStore";
 import { History } from "./History";
@@ -76,7 +77,7 @@ export function PageView({ id }: { id: string }) {
         pageId: id,
         pages: () => state.pages.values(),
         navigate,
-        createPage: (title) => createPage({ title }),
+        createPage: (title) => createPage({ title, body: newNoteBody() }),
         upload: (file) => uploadFile(file),
         fileUrl,
         title: () => state.pages.get(id)?.title ?? "",
@@ -102,8 +103,12 @@ export function PageView({ id }: { id: string }) {
     const p = state.pages.get(id)!;
     const anchor = currentAnchor();
     if (anchor) requestAnimationFrame(() => goHeading(anchor, false));
-    else if (!p.title && !p.body) titleRef.current?.focus();
-    else view.focus();
+    else if (!p.title && isBlankNote(p.body)) titleRef.current?.focus();
+    else {
+      // 作成日時だけの新規ノートは日時の下から書き始める
+      if (p.body && isBlankNote(p.body)) view.dispatch({ selection: { anchor: view.state.doc.length } });
+      view.focus();
+    }
     const unsub = subscribePage(id, (np, remote) => {
       if (remote && state.pages.has(id)) applyRemoteDoc(view, np.body);
     });
@@ -181,7 +186,7 @@ export function PageView({ id }: { id: string }) {
   const mentions = useMemo(() => (page ? mentionsOf(page, new Set(backlinks.map((b) => b.page.id))) : []), [id, tick]);
   // 開いているページのお知らせは既読にする
   useEffect(() => markNoticesRead(id), [id, tick]);
-  const tpls = page && !page.body.trim() && page.folder !== TEMPLATE_FOLDER ? templates() : [];
+  const tpls = page && isBlankNote(page.body) && page.folder !== TEMPLATE_FOLDER ? templates() : [];
 
   const folders = useMemo(() => [...new Set([...state.pages.values()].map((p) => p.folder).filter(Boolean))] as string[], [state.pages.size]);
 
@@ -296,7 +301,8 @@ export function PageView({ id }: { id: string }) {
               const v = viewRef.current;
               if (v) {
                 v.focus();
-                v.dispatch({ selection: { anchor: 0 } });
+                // 作成日時だけの新規ノートは日時の下から書き始める
+                v.dispatch({ selection: { anchor: isBlankNote(v.state.doc.toString()) ? v.state.doc.length : 0 } });
               }
             });
           }
