@@ -1,0 +1,535 @@
+import { renameLinks } from "./links";
+import { ulid } from "ulid";
+import type { Page } from "../../shared/types";
+import * as idb from "./idb";
+import { indexDocs, removeDocs } from "./search";
+import { merge3 } from "./merge";
+import { remoteP } from "./remote";
+import type { Remote } from "./remote/types";
+
+/**
+ * ローカル優先のストア。保存先は社内サーバー（Remote で差し替え可能）。
+ * - 全ページをメモリに持ち、画面はここから同期的に描く（遷移・検索で待たない）
+ * - 変更は即メモリと IndexedDB に入れ、outbox に積んで少し止まったらサーバーへ送る
+ * - 他の人の変更は、中継からの「変わった」の合図か定期確認で、サーバーの差分を取りに行く
+ */
+
+export type OutboxItem = {
+  id: string;
+  baseEtag: string | null;
+  baseTitle: string;
+  baseBody: string;
+  savedTitle: string | null; // 前回保存したタイトル
+  rev: number;
+  conflict?: Page;
+};
+
+export type SaveState = "saved" | "pending" | "error" | "offline";
+
+// 打鍵が0.8秒止まったらサーバーへ送る（手元への保存は即時）。社内 LAN なら往復は数ミリ秒
+const SAVE_DELAY = 800;
+const POLL_MS = 60_000; // 合図は WebSocket で即時に届く。これは取りこぼし対策
+
+export type Notice = { pageId: string; by: string; at: number; read: boolean };
+
+export const state = {
+  ready: false,
+  me: "",
+  needLogin: false,
+  syncing: false,
+  firstSyncDone: false,
+  pages: new Map<string, Page>(),
+  outbox: new Map<string, OutboxItem>(),
+  recent: [] as { id: string; at: number }[],
+  /** 自分が書いたことのあるページ（更新のお知らせの対象）。この端末だけに覚える */
+  mine: new Set<string>(),
+  notices: [] as Notice[],
+  saveState: "saved" as SaveState,
+  presence: new Map<string, { email: string; at: number }[]>(),
+  error: "",
+};
+
+let remote: Remote;
+
+// ---- 購読 ----
+let tick = 0;
+const listeners = new Set<() => void>();
+let notifyQueued = false;
+export function subscribe(fn: () => void) {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+export const getTick = () => tick;
+function notify() {
+  tick++;
+  if (notifyQueued) return;
+  notifyQueued = true;
+  queueMicrotask(() => {
+    notifyQueued = false;
+    listeners.forEach((l) => l());
+  });
+}
+
+const pageListeners = new Map<string, Set<(p: Page, remote: boolean) => void>>();
+export function subscribePage(id: string, fn: (p: Page, remote: boolean) => void) {
+  let set = pageListeners.get(id);
+  if (!set) pageListeners.set(id, (set = new Set()));
+  set.add(fn);
+  return () => set!.delete(fn);
+}
+const emitPage = (p: Page, isRemote: boolean) => pageListeners.get(p.id)?.forEach((f) => f(p, isRemote));
+
+const toSearchDoc = (p: Page) => ({ id: p.id, title: p.title, body: p.body, tags: p.tags, folder: p.folder });
+
+function putPage(p: Page) {
+  state.pages.set(p.id, p);
+  idb.put("pages", p.id, p);
+}
+function putOutbox(o: OutboxItem) {
+  state.outbox.set(o.id, o);
+  idb.put("outbox", o.id, o);
+}
+function dropOutbox(id: string) {
+  state.outbox.delete(id);
+  idb.del("outbox", id);
+}
+
+// ---- 起動 ----
+export async function boot() {
+  const [pages, outbox, me, recent, mine, notices] = await Promise.all([
+    idb.getAll<Page>("pages"),
+    idb.getAll<OutboxItem>("outbox"),
+    idb.kvGet<string>("me"),
+    idb.kvGet<{ id: string; at: number }[]>("recent"),
+    idb.kvGet<string[]>("mine"),
+    idb.kvGet<Notice[]>("notices"),
+  ]);
+  state.mine = new Set(mine ?? []);
+  state.notices = notices ?? [];
+  for (const p of pages) state.pages.set(p.id, p);
+  for (const o of outbox) state.outbox.set(o.id, o);
+  state.me = me ?? "";
+  state.recent = recent ?? [];
+  state.firstSyncDone = pages.length > 0;
+  // 手元のデータで先に描く。サーバーとの確認は裏で進める
+  state.ready = true;
+  if (state.outbox.size) state.saveState = "pending";
+  notify();
+  indexDocs(pages.map(toSearchDoc));
+
+  remote = await remoteP;
+  let email: string | null = null;
+  try {
+    email = await remote.init();
+  } catch (e) {
+    state.error = String((e as Error)?.message ?? e);
+    notify();
+  }
+  if (!email) {
+    state.needLogin = true;
+    notify();
+    return;
+  }
+  if (email !== state.me) {
+    state.me = email;
+    idb.kvSet("me", email);
+  }
+  notify();
+  await pull();
+  remote.relay?.connect({
+    onChanged: () => void pull(),
+    onPresence: (pageId, editors) => {
+      state.presence.set(pageId, editors);
+      notify();
+    },
+    onPresencePing: (pageId, email, at) => {
+      if (email === state.me) return;
+      const list = (state.presence.get(pageId) ?? []).filter((x) => x.email !== email);
+      list.push({ email, at });
+      state.presence.set(pageId, list);
+      notify();
+    },
+  });
+  if (state.outbox.size) scheduleFlush(0);
+  addEventListener("focus", () => void pull());
+  addEventListener("online", () => {
+    void pull();
+    scheduleFlush(0);
+  });
+  setInterval(() => document.visibilityState === "visible" && void pull(), POLL_MS);
+}
+
+export async function login(name?: string) {
+  remote = remote ?? (await remoteP);
+  await remote.login(name);
+}
+
+// ---- 取り込み ----
+let pulling: Promise<void> | null = null;
+export function pull(): Promise<void> {
+  if (!remote || state.needLogin) return Promise.resolve();
+  if (pulling) return pulling;
+  pulling = (async () => {
+    state.syncing = true;
+    notify();
+    try {
+      const { changed, removed } = await remote.pull();
+      applyRemote(changed, removed);
+      state.firstSyncDone = true;
+      state.error = "";
+    } catch (e) {
+      if (navigator.onLine) state.error = "サーバーと同期できません: " + String((e as Error)?.message ?? e).slice(0, 120);
+    } finally {
+      state.syncing = false;
+      pulling = null;
+      notify();
+    }
+  })();
+  return pulling;
+}
+
+function applyRemote(changed: Page[], removed: string[]) {
+  const indexed: Page[] = [];
+  for (const p of changed) {
+    const local = state.pages.get(p.id);
+    if (local && local.etag === p.etag) continue;
+    if (state.outbox.has(p.id)) continue; // 自分の未送信の編集を優先。送信時に統合する
+    if (local && state.mine.has(p.id) && p.updatedBy && p.updatedBy !== state.me && local.body !== p.body) addNotice(p);
+    putPage(p);
+    indexed.push(p);
+    emitPage(p, true);
+  }
+  for (const id of removed) {
+    const local = state.pages.get(id);
+    if (!local || state.outbox.has(id)) continue;
+    state.pages.delete(id);
+    idb.del("pages", id);
+    emitPage(local, true);
+  }
+  indexDocs(indexed.map(toSearchDoc));
+  removeDocs(removed);
+  notify();
+}
+
+// ---- 更新のお知らせ: 自分が書いたページを誰かが変えたら ----
+const MAX_NOTICES = 50;
+function addNotice(p: Page) {
+  // 同じページの未読があれば1件にまとめる
+  state.notices = [{ pageId: p.id, by: p.updatedBy, at: p.updatedAt, read: false }, ...state.notices.filter((n) => !(n.pageId === p.id && !n.read))].slice(0, MAX_NOTICES);
+  idb.kvSet("notices", state.notices);
+}
+export function markNoticesRead(pageId?: string) {
+  if (!state.notices.some((n) => !n.read && (!pageId || n.pageId === pageId))) return;
+  state.notices = state.notices.map((n) => (!pageId || n.pageId === pageId ? { ...n, read: true } : n));
+  idb.kvSet("notices", state.notices);
+  notify();
+}
+export const unreadCount = () => state.notices.filter((n) => !n.read && state.pages.has(n.pageId)).length;
+export function rememberMine(id: string) {
+  markMine(id);
+}
+function markMine(id: string) {
+  if (state.mine.has(id)) return;
+  state.mine.add(id);
+  idb.kvSet("mine", [...state.mine]);
+}
+
+// ---- リンク ----
+/** このページへのリンクを含むページと、その行。リンクは [タイトル](/p/ID) の形 */
+export function backlinksOf(id: string) {
+  const needle = `/p/${id}`;
+  const out: { page: Page; line: string }[] = [];
+  for (const p of state.pages.values()) {
+    if (p.id === id) continue;
+    const at = p.body.indexOf(needle);
+    if (at < 0) continue;
+    const start = p.body.lastIndexOf("\n", at) + 1;
+    const end = p.body.indexOf("\n", at);
+    out.push({ page: p, line: p.body.slice(start, end < 0 ? undefined : end) });
+  }
+  return out.sort((a, b) => b.page.updatedAt - a.page.updatedAt);
+}
+/** リンクはしていないが、タイトルが本文に出てくるページ（2文字以下のタイトルは誤検出が多いので見ない） */
+export function mentionsOf(page: Page, linked: Set<string>) {
+  const t = page.title.trim();
+  if (t.length < 3) return [];
+  const out: Page[] = [];
+  for (const p of state.pages.values()) if (p.id !== page.id && !linked.has(p.id) && p.body.includes(t)) out.push(p);
+  return out.slice(0, 20);
+}
+
+// ---- 名前を変えたら、他のページのリンクの表示名も追従させる ----
+// リンクの中身は [表示名](/p/ID) で ID を指すので切れることはない。表示名が古いままになるのを直す。
+// 打っている途中で何度も書き換えないよう、名前の入力が1.5秒止まってから1回だけ行う。
+const renames = new Map<string, { from: string; timer: ReturnType<typeof setTimeout> }>();
+function scheduleRenameFollow(id: string, before: string) {
+  const r = renames.get(id);
+  if (r) clearTimeout(r.timer);
+  const from = r?.from ?? before;
+  renames.set(id, { from, timer: setTimeout(() => followRename(id, from), 1500) });
+}
+function followRename(id: string, from: string) {
+  renames.delete(id);
+  const p = state.pages.get(id);
+  if (!p || p.title === from) return;
+  let n = 0;
+  for (const other of [...state.pages.values()]) {
+    if (other.id === id || !other.body.includes(`/p/${id}`)) continue;
+    const body = renameLinks(other.body, id, from, p.title);
+    if (body !== other.body) {
+      editPage(other.id, { body }, { auto: true });
+      emitPage(state.pages.get(other.id)!, true); // 開いている画面にも反映
+      n++;
+    }
+  }
+  if (n) window.dispatchEvent(new CustomEvent("app-toast", { detail: { text: `${n}ページのリンクを新しい名前に書き換えました`, ms: 3000 } }));
+}
+
+// ---- テンプレート: 「テンプレート」フォルダのページ ----
+export const TEMPLATE_FOLDER = "テンプレート";
+export const templates = () => [...state.pages.values()].filter((p) => p.folder === TEMPLATE_FOLDER).sort((a, b) => a.title.localeCompare(b.title, "ja"));
+/** {{日付}} {{時刻}} {{名前}} {{タイトル}} を埋める */
+export function fillTemplate(body: string, title: string, now = new Date()) {
+  const p = (n: number) => String(n).padStart(2, "0");
+  const date = `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}`;
+  const time = `${p(now.getHours())}:${p(now.getMinutes())}`;
+  return body.replace(/\{\{\s*(日付|時刻|名前|タイトル)\s*\}\}/g, (_m, k: string) => (k === "日付" ? date : k === "時刻" ? time : k === "名前" ? state.me : title));
+}
+
+// ---- 編集中の合図 ----
+let lastPresence: { id: string; editing: () => boolean } | null = null;
+export function watchPresence(pageId: string, editing: () => boolean) {
+  lastPresence = { id: pageId, editing };
+  remote?.relay?.presence(pageId, editing());
+  const t = setInterval(() => remote?.relay?.presence(pageId, editing()), 20_000);
+  return () => {
+    clearInterval(t);
+    if (lastPresence?.id === pageId) lastPresence = null;
+  };
+}
+export function pingEditing(pageId: string) {
+  remote?.relay?.presence(pageId, true);
+}
+export function editorsOf(pageId: string) {
+  const now = Date.now();
+  return (state.presence.get(pageId) ?? []).filter((p) => now - p.at < 60_000 && p.email !== state.me);
+}
+
+// ---- 編集 ----
+export function createPage(init: Partial<Pick<Page, "title" | "body" | "folder" | "tags">> = {}): Page {
+  const now = Date.now();
+  const p: Page = {
+    id: ulid(),
+    title: init.title ?? "",
+    body: init.body ?? "",
+    folder: init.folder ?? null,
+    tags: init.tags ?? [],
+    pinned: false,
+    etag: null,
+    itemId: null,
+    updatedBy: state.me,
+    createdAt: now,
+    updatedAt: now,
+  };
+  putPage(p);
+  markMine(p.id);
+  putOutbox({ id: p.id, baseEtag: null, baseTitle: "", baseBody: "", savedTitle: null, rev: 1 });
+  state.saveState = "pending";
+  indexDocs([toSearchDoc(p)]);
+  notify();
+  scheduleFlush();
+  return p;
+}
+
+export function editPage(id: string, patch: Partial<Pick<Page, "title" | "body" | "folder" | "tags" | "pinned">>, opts: { auto?: boolean } = {}) {
+  const cur = state.pages.get(id);
+  if (!cur) return;
+  if (patch.title !== undefined && patch.title !== cur.title) scheduleRenameFollow(id, cur.title);
+  const next: Page = { ...cur, ...patch, updatedAt: Date.now(), updatedBy: state.me };
+  putPage(next);
+  if (!opts.auto && (patch.body !== undefined || patch.title !== undefined)) markMine(id);
+  const o = state.outbox.get(id);
+  putOutbox(o ? { ...o, rev: o.rev + 1 } : { id, baseEtag: cur.etag, baseTitle: cur.title, baseBody: cur.body, savedTitle: cur.title, rev: 1 });
+  state.saveState = "pending";
+  indexSoon(next);
+  notify();
+  scheduleFlush();
+}
+
+const indexQueue = new Map<string, Page>();
+let indexTimer: ReturnType<typeof setTimeout> | null = null;
+function indexSoon(p: Page) {
+  indexQueue.set(p.id, p);
+  if (indexTimer) return;
+  indexTimer = setTimeout(() => {
+    indexTimer = null;
+    indexDocs([...indexQueue.values()].map(toSearchDoc));
+    indexQueue.clear();
+  }, 400);
+}
+
+// ---- 送信 ----
+let flushTimer: ReturnType<typeof setTimeout> | null = null;
+let flushing = false;
+let failingSince = 0;
+
+export function scheduleFlush(delay = SAVE_DELAY) {
+  if (flushTimer) clearTimeout(flushTimer);
+  flushTimer = setTimeout(() => void flushOutbox(), delay);
+}
+
+async function flushOutbox() {
+  flushTimer = null;
+  if (!remote || state.needLogin) return;
+  if (flushing) return scheduleFlush();
+  flushing = true;
+  let retry = false;
+  try {
+    for (const item of [...state.outbox.values()]) {
+      if (item.conflict) continue;
+      const page = state.pages.get(item.id);
+      if (!page) {
+        dropOutbox(item.id);
+        continue;
+      }
+      // 画像のアップロード中（blob: URL が残っている）は送らない
+      if (page.body.includes("](blob:")) {
+        retry = true;
+        continue;
+      }
+      await sendOne(item, page);
+    }
+    failingSince = 0;
+  } catch {
+    retry = true;
+    if (!failingSince) failingSince = Date.now();
+  } finally {
+    flushing = false;
+  }
+  const items = [...state.outbox.values()];
+  if (!items.length) state.saveState = "saved";
+  else if (items.every((o) => o.conflict)) state.saveState = "error";
+  else if (failingSince && Date.now() - failingSince > 30_000) state.saveState = navigator.onLine ? "error" : "offline";
+  notify();
+  if (retry || items.some((o) => !o.conflict)) scheduleFlush(failingSince ? 5000 : SAVE_DELAY);
+}
+
+async function sendOne(item: OutboxItem, page: Page) {
+  const sentRev = item.rev;
+  const res = await remote.save(page, item.baseEtag, item.savedTitle);
+  if (res.ok) {
+    const latest = state.pages.get(item.id);
+    if (latest) putPage({ ...latest, etag: res.etag, itemId: res.itemId });
+    const now = state.outbox.get(item.id);
+    if (now && now.rev === sentRev) dropOutbox(item.id);
+    else if (now) putOutbox({ ...now, baseEtag: res.etag, baseTitle: page.title, baseBody: page.body, savedTitle: page.title });
+    remote.relay?.changed(item.id);
+    return;
+  }
+  if (!res.current) {
+    // サーバーから消えていた。新しいファイルとして作り直す
+    const latest = state.pages.get(item.id);
+    if (latest) putPage({ ...latest, etag: null, itemId: null });
+    putOutbox({ ...item, baseEtag: null, baseTitle: "", baseBody: "", savedTitle: null });
+    return;
+  }
+  resolveConflict(item, page, res.current);
+}
+
+/** eTag 不一致: まず行単位の 3-way merge。重ならなければ黙って統合して再送する */
+function resolveConflict(item: OutboxItem, page: Page, theirs: Page) {
+  const body = merge3(item.baseBody, page.body, theirs.body);
+  const title = page.title === item.baseTitle ? theirs.title : page.title;
+  if (body !== null) {
+    const merged: Page = { ...page, title, body, etag: theirs.etag, itemId: theirs.itemId };
+    putPage(merged);
+    putOutbox({ ...item, baseEtag: theirs.etag, baseTitle: theirs.title, baseBody: theirs.body, savedTitle: theirs.title, rev: item.rev + 1 });
+    emitPage(merged, true);
+    indexSoon(merged);
+  } else {
+    putOutbox({ ...item, conflict: theirs });
+  }
+  notify();
+}
+
+/**
+ * 同じ行がぶつかった時の選択。どちらを選んでも負けた側も履歴に残る。
+ * 「相手の版」を選んだ時は、自分の版を一度保存してから相手の版で上書きし、両方を履歴に残す。
+ */
+export async function chooseVersion(id: string, which: "mine" | "theirs") {
+  const item = state.outbox.get(id);
+  const page = state.pages.get(id);
+  if (!item?.conflict || !page) return;
+  const theirs = item.conflict;
+  if (which === "mine") {
+    putOutbox({ id, baseEtag: theirs.etag, baseTitle: theirs.title, baseBody: theirs.body, savedTitle: theirs.title, rev: item.rev + 1 });
+    putPage({ ...page, etag: theirs.etag, itemId: theirs.itemId });
+    scheduleFlush(0);
+  } else {
+    const r = await remote.save({ ...page, itemId: theirs.itemId }, theirs.etag, theirs.title).catch(() => null);
+    const back: Page = { ...theirs, etag: r && r.ok ? r.etag : theirs.etag };
+    putPage(back);
+    if (r && r.ok) putOutbox({ id, baseEtag: r.etag, baseTitle: page.title, baseBody: page.body, savedTitle: page.title, rev: 1 });
+    else dropOutbox(id);
+    emitPage(back, true);
+    indexSoon(back);
+    scheduleFlush(0);
+  }
+  notify();
+}
+
+export async function deletePage(id: string) {
+  const page = state.pages.get(id);
+  if (!page) return;
+  state.pages.delete(id);
+  idb.del("pages", id);
+  removeDocs([id]);
+  notify();
+  if (!page.itemId) {
+    dropOutbox(id);
+    return;
+  }
+  if (state.outbox.has(id)) await flushOutbox();
+  dropOutbox(id);
+  const latest = { ...page, itemId: page.itemId };
+  await remote.trash(latest).catch(() => {});
+  remote.relay?.changed(id);
+}
+
+export async function restorePage(itemId: string): Promise<string | null> {
+  const p = await remote.restore(itemId);
+  if (!p) return null;
+  applyRemote([p], []);
+  remote.relay?.changed(p.id);
+  return p.id;
+}
+
+export const listTrash = () => remoteP.then((r) => r.listTrash());
+export const listVersions = (p: Page) => remoteP.then((r) => r.versions(p));
+export const versionContent = (p: Page, vid: string) => remoteP.then((r) => r.versionContent(p, vid));
+export const uploadFile = (file: Blob, name: string) => remoteP.then((r) => r.upload(file, name));
+export const fileUrl = (rel: string) => remoteP.then((r) => r.fileUrl(rel));
+
+/** 履歴から戻す。今の版は履歴に残る */
+export function restoreFromHistory(id: string, title: string, body: string) {
+  editPage(id, { title, body });
+  scheduleFlush(0);
+}
+
+// ---- 最近開いた・トグル状態（人ごと・この端末だけ） ----
+export function touchRecent(id: string) {
+  state.recent = [{ id, at: Date.now() }, ...state.recent.filter((r) => r.id !== id)].slice(0, 50);
+  idb.kvSet("recent", state.recent);
+}
+
+const toggleCache = new Map<string, (boolean | null)[]>();
+export async function loadToggles(pageId: string): Promise<(boolean | null)[]> {
+  if (toggleCache.has(pageId)) return toggleCache.get(pageId)!;
+  const v = (await idb.kvGet<(boolean | null)[]>(`toggle:${pageId}`)) ?? [];
+  toggleCache.set(pageId, v);
+  return v;
+}
+export function saveToggles(pageId: string, open: (boolean | null)[]) {
+  toggleCache.set(pageId, open);
+  idb.kvSet(`toggle:${pageId}`, open);
+}

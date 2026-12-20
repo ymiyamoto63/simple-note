@@ -1,0 +1,34 @@
+import type { Page, TrashItem, VersionMeta } from "../../../shared/types";
+
+export type SaveResult = { ok: true; etag: string; itemId: string; updatedAt: number } | { ok: false; current: Page | null };
+
+export type RelayHandlers = {
+  onChanged: () => void;
+  onPresence: (pageId: string, editors: { email: string; at: number }[]) => void;
+  onPresencePing: (pageId: string, email: string, at: number) => void;
+};
+
+/** 保存先の差し替え口。本番は社内サーバー、デモはブラウザ内のモック */
+export interface Remote {
+  /** 自分の名前。まだ入れていなければ null */
+  init(): Promise<string | null>;
+  login(name?: string): Promise<void>;
+  /** 前回からの変更（delta）。初回は全件 */
+  pull(): Promise<{ changed: Page[]; removed: string[] }>;
+  save(p: Page, baseEtag: string | null, savedTitle: string | null): Promise<SaveResult>;
+  trash(p: Page): Promise<void>;
+  restore(itemId: string): Promise<Page | null>;
+  listTrash(): Promise<TrashItem[]>;
+  versions(p: Page): Promise<VersionMeta[]>;
+  versionContent(p: Page, versionId: string): Promise<{ title: string; body: string }>;
+  /** 添付を保存し、本文に書く URL を返す */
+  upload(file: Blob, name: string): Promise<{ url: string }>;
+  /** 相対 URL の添付を表示用の blob: URL にする */
+  fileUrl(rel: string): Promise<string>;
+  /** 変更の即時通知（本文は通さない）。無ければ定期確認だけで動く */
+  relay?: {
+    connect(h: RelayHandlers): void;
+    changed(pageId: string): void;
+    presence(pageId: string, editing: boolean): void;
+  };
+}

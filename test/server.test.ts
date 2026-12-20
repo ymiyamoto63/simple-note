@@ -1,0 +1,65 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, describe, expect, it } from "vitest";
+import { createApp } from "../server/app.ts";
+import { Db } from "../server/db.ts";
+
+const dir = mkdtempSync(join(tmpdir(), "notes-"));
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+function setup() {
+  const db = new Db(":memory:");
+  const sent: unknown[] = [];
+  const app = createApp(db, { broadcast: (m) => sent.push(m) }, dir, null);
+  const put = (id: string, body: object, user = "佐藤") =>
+    app.request(`/api/pages/${id}`, { method: "PUT", headers: { "content-type": "application/json", "x-user": encodeURIComponent(user) }, body: JSON.stringify(body) });
+  return { db, app, sent, put };
+}
+const ID = "01JTESTPAGE000000000000000";
+
+describe("社内サーバー API", () => {
+  it("新規 → 更新 → 古い版からの保存は 409 で今の中身を返す", async () => {
+    const { app, put, sent } = setup();
+    const r1 = await put(ID, { title: "a", body: "x", tags: ["t"], baseEtag: null });
+    expect(r1.status).toBe(200);
+    const e1 = (await r1.json()).etag;
+    const r2 = await put(ID, { title: "a", body: "y", baseEtag: e1 }, "鈴木");
+    expect(r2.status).toBe(200);
+    const r3 = await put(ID, { title: "a", body: "z", baseEtag: e1 });
+    expect(r3.status).toBe(409);
+    expect((await r3.json()).current).toMatchObject({ body: "y", updatedBy: "鈴木" });
+    expect(sent).toHaveLength(2);
+    const all = await (await app.request("/api/pages?since=0")).json();
+    expect(all.pages).toHaveLength(1);
+    const none = await (await app.request(`/api/pages?since=${all.seq}`)).json();
+    expect(none.pages).toHaveLength(0);
+  });
+
+  it("履歴は編集者が替わった時に控える。ゴミ箱から戻せる", async () => {
+    const { app, put, db } = setup();
+    const e1 = (await (await put(ID, { title: "a", body: "1", baseEtag: null })).json()).etag;
+    const e2 = (await (await put(ID, { title: "a", body: "2", baseEtag: e1 })).json()).etag; // 同じ人・10分以内 → 控えない
+    await put(ID, { title: "a", body: "3", baseEtag: e2 }, "鈴木");
+    const vs = await (await app.request(`/api/pages/${ID}/versions`)).json();
+    expect(vs).toHaveLength(1);
+    expect(await (await app.request(`/api/pages/${ID}/versions/${vs[0].id}`)).json()).toMatchObject({ body: "2" });
+
+    const seq = db.seq;
+    await app.request(`/api/pages/${ID}`, { method: "DELETE", headers: { "x-user": "x" } });
+    expect((await (await app.request(`/api/pages?since=${seq}`)).json()).removed).toEqual([ID]);
+    expect(await (await app.request("/api/trash")).json()).toHaveLength(1);
+    expect((await app.request(`/api/trash/${ID}/restore`, { method: "POST" })).status).toBe(200);
+    expect(db.page(ID)?.body).toBe("3");
+  });
+
+  it("添付は sha256 名で保存し、画像以外はダウンロード扱い", async () => {
+    const { app } = setup();
+    const up = await app.request("/api/files", { method: "POST", headers: { "x-filename": "a.html" }, body: "<script>alert(1)</script>" });
+    const { url } = await up.json();
+    expect(url).toMatch(/^\/f\/[0-9a-f]{32}\.html$/);
+    const got = await app.request(url);
+    expect(got.headers.get("content-disposition")).toBe("attachment");
+    expect((await app.request("/f/../../etc/passwd")).status).toBe(404);
+  });
+});

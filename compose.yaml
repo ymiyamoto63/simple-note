@@ -1,0 +1,18 @@
+# 起動: docker compose up -d   →  http://<このサーバー>:8080
+# データは ./data（notes.db と添付の files/）。毎晩3時以降に ./backups へ自動バックアップ（14日分）
+# ./backups は NAS など別のディスクを指すと安心（例: - /mnt/nas/notes-backups:/backups）
+services:
+  notes:
+    build: .
+    image: light-notes
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8080}:8080"
+    volumes:
+      - ./data:/data
+      - ./backups:/backups
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      TZ: Asia/Tokyo

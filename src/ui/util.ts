@@ -1,0 +1,19 @@
+export function timeAgo(t: number) {
+  const s = (Date.now() - t) / 1000;
+  if (s < 60) return "たった今";
+  if (s < 3600) return `${Math.floor(s / 60)}分前`;
+  if (s < 86400) return `${Math.floor(s / 3600)}時間前`;
+  if (s < 86400 * 7) return `${Math.floor(s / 86400)}日前`;
+  const d = new Date(t);
+  return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`;
+}
+
+export const nameOf = (email: string) => email.split("@")[0];
+
+export const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
+export const modKey = isMac ? "⌘" : "Ctrl";
+
+export function isTypingTarget(el: EventTarget | null) {
+  const e = el as HTMLElement | null;
+  return !!e && (e.isContentEditable || e.tagName === "INPUT" || e.tagName === "TEXTAREA" || !!e.closest?.(".cm-editor"));
+}
