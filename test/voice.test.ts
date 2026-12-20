@@ -27,6 +27,11 @@ class FakeRec {
     this.onend?.();
   }
   abort() {}
+  /** 確定した1文を、候補つきで届ける */
+  sayFinal(...alts: string[]) {
+    const r = Object.assign(alts.map((transcript) => ({ transcript })), { isFinal: true });
+    this.onresult?.({ resultIndex: 0, results: [r] });
+  }
   say(...parts: [string, boolean][]) {
     this.onresult?.({ resultIndex: 0, results: parts.map(([t, isFinal]) => ({ isFinal, 0: { transcript: t } })) });
   }
@@ -185,5 +190,58 @@ describe("音声入力", () => {
     allow({ getTracks: () => [] });
     await vi.waitFor(() => expect(onEnd).toHaveBeenCalledWith(undefined));
     expect(FakeRec.last.starts).toBe(0);
+  });
+
+  describe("声のコマンド", () => {
+    async function listen(doc = "", cursor = doc.length) {
+      vi.stubGlobal("SpeechRecognition", FakeRec);
+      const view = editor(doc, cursor);
+      const notify = vi.fn();
+      startVoice(view, vi.fn(), notify);
+      await vi.waitFor(() => expect(FakeRec.last.starts).toBe(1));
+      return { view, rec: FakeRec.last, notify, text: () => view.state.doc.toString() };
+    }
+
+    it("句読点・改行を声で入れる", async () => {
+      const { rec, text } = await listen();
+      rec.sayFinal("今日は晴れ 読点 明日は雨 句点 改行");
+      rec.sayFinal("まる");
+      expect(text()).toBe("今日は晴れ、明日は雨。\n。");
+      expect(rec.maxAlternatives).toBeGreaterThan(1);
+    });
+
+    it("「変換」で直前の文を次の候補に置き換え、一周したら元に戻る", async () => {
+      const { rec, text, notify } = await listen("メモ：");
+      rec.sayFinal("機械学習", "器械学習", "機械学習");
+      expect(text()).toBe("メモ：機械学習");
+      rec.sayFinal("変換");
+      expect(text()).toBe("メモ：器械学習");
+      rec.sayFinal("変換");
+      expect(text()).toBe("メモ：機械学習");
+      rec.sayFinal("ほかの話");
+      rec.sayFinal("変換");
+      expect(notify).toHaveBeenCalledWith("ほかの候補がありません");
+    });
+
+    it("「カタカナ」「ひらがな」「取り消し」は直前の文だけに効く", async () => {
+      const { rec, text, view } = await listen("前。");
+      rec.sayFinal("ぷりんたー");
+      rec.sayFinal("カタカナに変換");
+      expect(text()).toBe("前。プリンター");
+      rec.sayFinal("ひらがな");
+      expect(text()).toBe("前。ぷりんたー");
+      rec.sayFinal("取り消し");
+      expect(text()).toBe("前。");
+      expect(view.state.selection.main.head).toBe(2);
+    });
+
+    it("手で直した文には「変換」が効かない", async () => {
+      const { rec, view, notify } = await listen();
+      rec.sayFinal("あいう", "アイウ");
+      view.dispatch({ changes: { from: 1, to: 2, insert: "X" } });
+      rec.sayFinal("変換");
+      expect(view.state.doc.toString()).toBe("あXう");
+      expect(notify).toHaveBeenCalledWith("直前に声で入れた文が見つかりません");
+    });
   });
 });
