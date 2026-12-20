@@ -522,14 +522,16 @@ export function touchRecent(id: string) {
   idb.kvSet("recent", state.recent);
 }
 
-const toggleCache = new Map<string, (boolean | null)[]>();
-export async function loadToggles(pageId: string): Promise<(boolean | null)[]> {
+/** キーは summary の文字＋何個目か。配列は以前の形式（通し番号）で、エディタが読み替える */
+type SavedToggles = Record<string, boolean> | (boolean | null)[];
+const toggleCache = new Map<string, SavedToggles>();
+export async function loadToggles(pageId: string): Promise<SavedToggles> {
   if (toggleCache.has(pageId)) return toggleCache.get(pageId)!;
-  const v = (await idb.kvGet<(boolean | null)[]>(`toggle:${pageId}`)) ?? [];
+  const v = (await idb.kvGet<SavedToggles>(`toggle:${pageId}`)) ?? {};
   toggleCache.set(pageId, v);
   return v;
 }
-export function saveToggles(pageId: string, open: (boolean | null)[]) {
+export function saveToggles(pageId: string, open: Record<string, boolean>) {
   toggleCache.set(pageId, open);
   idb.kvSet(`toggle:${pageId}`, open);
 }

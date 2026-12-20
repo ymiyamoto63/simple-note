@@ -212,6 +212,11 @@ kbd { font-family: var(--font); font-size: 11px; padding: 1px 6px; border: 1px s
 .cm-toggle-body { padding-left: 28px !important; }
 .cm-toggle-body.depth-2 { padding-left: 48px !important; }
 .cm-toggle-end { height: 4px; }
+@media (pointer: coarse) {
+  /* 指で押しやすく。閉じたトグルは summary の文字のタップでも開く */
+  .cm-toggle-arrow { width: 32px; height: 32px; margin: -5px -5px -5px -5px; }
+  .cm-toggle-summary { cursor: pointer; }
+}
 
 .cm-table-wrap { overflow-x: auto; margin: 6px 0; cursor: text; }
 .cm-table { border-collapse: collapse; font-size: 14.5px; line-height: 1.55; }
