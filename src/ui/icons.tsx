@@ -1,0 +1,30 @@
+/**
+ * 線画アイコン。絵文字は端末ごとに見た目も大きさも違うので、画面の枠に使う分だけ SVG にそろえる。
+ * 画像ファイルを読まない（インラインの path だけ）ので表示は速いまま。色は文字色（currentColor）に従う。
+ */
+const PATHS = {
+  menu: "M4 6h16M4 12h16M4 18h16",
+  search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4",
+  bell: "M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 21h4",
+  star: "M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z",
+  more: "M5 12h.01M12 12h.01M19 12h.01",
+  toc: "M4 6h11M4 12h16M4 18h9",
+  mic: "M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zM6 11a6 6 0 0 0 12 0M12 17v4",
+  plus: "M12 5v14M5 12h14",
+  page: "M7 3h7l4 4v14H7zM14 3v4h4",
+  sparkle: "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.7 2.3L22 19l-2.3.7L19 22l-.7-2.3L16 19l2.3-.7z",
+  pencil: "M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4",
+  chevron: "M9 6l6 6-6 6",
+} as const;
+
+export type IconName = keyof typeof PATHS;
+
+export function Icon({ name, size = 18, filled = false }: { name: IconName; size?: number; filled?: boolean }) {
+  // more は点なので太い丸キャップで描く
+  const w = name === "more" ? 3 : 1.8;
+  return (
+    <svg class="ic" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" fill={filled ? "currentColor" : "none"} stroke="currentColor" stroke-width={w} stroke-linecap="round" stroke-linejoin="round">
+      <path d={PATHS[name]} />
+    </svg>
+  );
+}
