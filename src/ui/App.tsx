@@ -11,11 +11,12 @@ import { lazy, Suspense } from "preact/compat";
 import { openCopilot } from "../lib/copilot";
 import { copilotUrl } from "./copilot";
 import type { ToastAction } from "./toast";
+import { newNoteBody } from "../lib/newNote";
 
 const DemoBar = import.meta.env.VITE_DEMO === "1" ? lazy(() => import("../demo/DemoBar").then((m) => ({ default: m.DemoBar }))) : null;
 
 export function newPage(title = "", folder: string | null = null) {
-  const p = createPage({ title, folder });
+  const p = createPage({ title, folder, body: newNoteBody() });
   navigate(`/p/${p.id}`);
   return p;
 }
