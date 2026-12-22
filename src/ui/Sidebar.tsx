@@ -306,7 +306,11 @@ function NameInput({ initial, placeholder, onDone }: { initial: string; placehol
       }}
       onKeyDown={(e) => {
         if (e.isComposing) return;
-        if (e.key === "Enter") finish((e.target as HTMLInputElement).value);
+        if (e.key === "Enter") {
+          // 確定で新しいページの題名欄にフォーカスが移るので、この Enter が改行（→空白）として題名に入らないようにする
+          e.preventDefault();
+          finish((e.target as HTMLInputElement).value);
+        }
         else if (e.key === "Escape") finish(null);
       }}
       onBlur={(e) => finish((e.target as HTMLInputElement).value)}
