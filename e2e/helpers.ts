@@ -1,0 +1,28 @@
+import { expect, type Page } from "@playwright/test";
+
+/** 名前を入れて使い始める（ブラウザごとに一度だけ聞かれる） */
+export async function login(page: Page, name = "テスト") {
+  await page.goto("/");
+  await page.getByPlaceholder("例：宮本").fill(name);
+  await page.getByRole("button", { name: "はじめる" }).click();
+  await expect(page.getByPlaceholder("例：宮本")).toBeHidden();
+}
+
+/** 他のテストとサーバーのデータを共有するので、ページ名は毎回変える */
+export const uniqueTitle = (label: string) => `${label}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+
+/** 検索パレット（Ctrl+K）から名前でページを作る */
+export async function createFromPalette(page: Page, title: string) {
+  await page.getByRole("button", { name: /ページを開く・作る/ }).click();
+  const input = page.getByRole("dialog", { name: "ページを開く" }).locator(".palette-input");
+  await input.fill(title);
+  await input.press("Enter");
+  await expect(page).toHaveURL(/\/p\//);
+  await expect(page.locator(".title-input")).toHaveValue(title);
+}
+
+export const editor = (page: Page) => page.locator(".editor-host .cm-content");
+
+export async function waitSaved(page: Page) {
+  await expect(page.locator(".save-dot")).toHaveClass(/is-saved/);
+}

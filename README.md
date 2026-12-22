@@ -222,11 +222,16 @@ npm run build && npm run dev:api   # サーバー :8787（./data を使う）
 npm run dev                        # 画面 :5173（/api を :8787 へ転送）
 npm run dev:https                  # 画面を https で :5173。LAN のスマホ等からも開ける（証明書は ./data/tls、CA は https://<PC>:5173/ca.crt）
 npm test                           # 単体テスト
+npm run test:e2e                   # E2E テスト（Playwright。ビルドして空の一時データでサーバーを起動し、Chromium で操作）
 npm run typecheck
 npm run build:demo                 # サーバーをブラウザ内のモックにした1ファイル版（dist-demo/demo.html）
 ```
 
 Node.js 22.18 以上が必要です（TypeScript をそのまま実行するため）。
+
+E2E テストは `e2e/*.e2e.ts`。初回だけ `npx playwright install chromium` でブラウザを入れます。`E2E_SCREENSHOT=on|off|only-on-failure` で画面ショットの撮影を指定できます（既定は `only-on-failure`）。例: `E2E_SCREENSHOT=on npm run test:e2e`。撮影した画像は `test-results/` に保存されます。失敗した時のトレースは `npx playwright show-trace test-results/<テスト>/trace.zip` で見られます。
+
+画面ショットで日本語が四角になる場合は、Chromium を実行する Linux 側（WSL やリモート環境を含む）に日本語フォントを入れて撮り直してください。Ubuntu では `sudo apt install fonts-ipafont-gothic` で追加できます。新規セットアップなら `npx playwright install --with-deps chromium` でフォントも入ります。
 
 PC の `localhost` は http でも安全な接続として扱われるので、マイク・クリップボードは `npm run dev` のままで試せます。スマホなど別の端末から試す時だけ `npm run dev:https` を使います（`dev:api` は Vite の裏にいるので http のまま）。証明書に入る名前は PC の名前と IP、足りなければ `TLS_HOSTS=... npm run dev:https`。
 

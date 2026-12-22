@@ -22,6 +22,7 @@
   - `ui/` 画面、`demo/` サーバーをブラウザ内モックにしたデモ版
 - `public/sw.js` Service Worker
 - `test/` vitest の単体テスト
+- `e2e/` Playwright の E2E テスト（`*.e2e.ts`。`e2e/server.ts` が一時データで server/main.ts を http 起動）
 
 ## コマンド
 
@@ -29,6 +30,7 @@
 npm ci
 npm test            # 単体テスト（vitest）
 npm run typecheck   # tsc -b
+npm run test:e2e    # E2E（build → Playwright。初回は npx playwright install chromium）
 npm run build       # 画面を dist/ へ
 npm run dev:api     # サーバー :8787（要 build 済み）
 npm run dev         # 画面 :5173（/api を :8787 へ転送）
@@ -42,7 +44,7 @@ Node.js 22.18 以上（TS 直接実行のため）。Docker イメージは Node
 ## 注意
 
 - `data/`・`backups/`・`.env` はコミットしない（.gitignore 済み）。
-- 変更したら `npm test` と `npm run typecheck` を通す。
+- 変更したら `npm test` と `npm run typecheck` を通す。画面の動きを変えたら `npm run test:e2e` も。
 - 依存: サーバーが実行時に使うものだけ `dependencies`、画面側は Vite でまとめるので `devDependencies`。
 - ワークスペースの実体は `pages.folder`（`/` 区切りで入れ子）だけで、専用の表は無い（`src/lib/workspace.ts`）。タグは廃止済み（DB の `tags` 列は過去の値を残すためだけにある）。
 - M365 連携は実環境で未検証。Graph API の仕様はテストのモックが前提。
