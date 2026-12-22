@@ -30,8 +30,17 @@ export function App() {
   const [palette, setPalette] = useState(false);
   // 左メニュー: 広い画面では常に出す（隠したらこの端末に覚える）、狭い画面では ☰ で引き出す
   const [sideHidden, setSideHidden] = useState(() => localStorage.getItem("side-hidden") === "1");
+  const [sideWidth, setSideWidth] = useState(() => {
+    const saved = Number(localStorage.getItem("side-width"));
+    return Number.isFinite(saved) && saved >= 180 && saved <= 480 ? saved : 260;
+  });
   const [drawer, setDrawer] = useState(false);
   const closeDrawer = useCallback(() => setDrawer(false), []);
+  const resizeSide = useCallback((width: number) => {
+    const next = Math.round(Math.min(480, Math.max(180, width)));
+    setSideWidth(next);
+    localStorage.setItem("side-width", String(next));
+  }, []);
   const toggleSide = () => {
     if (matchMedia("(max-width: 899px)").matches) setDrawer(!drawer);
     else {
@@ -105,7 +114,7 @@ export function App() {
   const pageId = path.startsWith("/p/") ? path.slice(3) : null;
 
   return (
-    <div class={"app" + (sideHidden ? "" : " has-side") + (drawer ? " is-drawer" : "")}>
+    <div class={"app" + (sideHidden ? "" : " has-side") + (drawer ? " is-drawer" : "")} style={`--side-width: ${sideWidth}px`}>
       <header class="topbar">
         <button class="icon side-toggle" title="ワークスペース" aria-label="ワークスペースを開く・閉じる" onClick={toggleSide}>
           <Icon name="menu" />
@@ -142,7 +151,7 @@ export function App() {
       <div class="body">
         {state.ready && !state.needLogin && (
           <>
-            <MemoSidebar currentId={pageId} onNavigate={closeDrawer} />
+            <MemoSidebar currentId={pageId} onNavigate={closeDrawer} onResize={resizeSide} />
             {drawer && <div class="side-backdrop" onClick={() => setDrawer(false)} />}
           </>
         )}

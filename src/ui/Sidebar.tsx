@@ -37,7 +37,7 @@ const saveOpen = (s: Set<string>) => localStorage.setItem("ws-open", JSON.string
  * 左メニューのワークスペース。ディレクトリのように入れ子で並べ、ページをドラッグで移せる。
  * 実体は各ページの folder だけ（lib/workspace.ts）。
  */
-export function Sidebar({ currentId, onNavigate }: { currentId: string | null; onNavigate: () => void }) {
+export function Sidebar({ currentId, onNavigate, onResize }: { currentId: string | null; onNavigate: () => void; onResize: (width: number) => void }) {
   useStore(getWorkspaceTick);
   const tick = getWorkspaceTick();
   const tree = useMemo(() => buildTree(state.pages.values()), [tick]);
@@ -244,6 +244,25 @@ export function Sidebar({ currentId, onNavigate }: { currentId: string | null; o
     }
   };
 
+  const navRef = useRef<HTMLElement | null>(null);
+  const startResize = (e: PointerEvent) => {
+    if (matchMedia("(max-width: 899px)").matches) return;
+    e.preventDefault();
+    const startX = e.clientX;
+    const startWidth = navRef.current?.getBoundingClientRect().width ?? 260;
+    document.body.classList.add("side-resizing");
+    const move = (ev: PointerEvent) => onResize(startWidth + ev.clientX - startX);
+    const stop = () => {
+      document.body.classList.remove("side-resizing");
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", stop);
+      window.removeEventListener("pointercancel", stop);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", stop);
+    window.addEventListener("pointercancel", stop);
+  };
+
   const pageLinks = (key: string, pages: Page[]) => {
     const shown = more.has(key) ? pages : pages.slice(0, SHOW);
     return (
@@ -391,7 +410,7 @@ export function Sidebar({ currentId, onNavigate }: { currentId: string | null; o
   };
 
   return (
-    <nav class="sidebar" aria-label="ワークスペース" onKeyDown={handleSidebarKeyDown}>
+    <nav ref={navRef} class="sidebar" aria-label="ワークスペース" onKeyDown={handleSidebarKeyDown}>
       <div class={"side-head" + (dropAt === TOP ? " is-drop" : "")} title="ワークスペースをここへドラッグすると一番上の段に戻ります" {...dropProps(TOP, null, [DRAG_WS])}>
         <span>ワークスペース</span>
         <div class="side-head-actions">
@@ -439,6 +458,24 @@ export function Sidebar({ currentId, onNavigate }: { currentId: string | null; o
         </div>
       )}
       {!tree.roots.length && !adding && <p class="side-empty">ページの置き場所を作れます。上の ＋ から。中に入れ子のワークスペースも作れます。</p>}
+      <button
+        type="button"
+        class="side-resizer"
+        role="separator"
+        aria-label="サイドメニューの幅"
+        aria-orientation="vertical"
+        aria-valuemin={180}
+        aria-valuemax={480}
+        aria-valuenow={Math.round(navRef.current?.getBoundingClientRect().width ?? 260)}
+        title="ドラッグまたは左右矢印キーで幅を変更"
+        onPointerDown={startResize}
+        onKeyDown={(e) => {
+          if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+          e.preventDefault();
+          const width = navRef.current?.getBoundingClientRect().width ?? 260;
+          onResize(width + (e.key === "ArrowRight" ? 10 : -10));
+        }}
+      />
     </nav>
   );
 }
