@@ -3,10 +3,12 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { Page } from "../../shared/types";
 import { normalizeWorkspace } from "../../shared/frontmatter";
 import { navigate } from "../lib/router";
-import { deleteWorkspace, editPage, getTick, renameWorkspace, state } from "../lib/store";
+import { deletePage, deleteWorkspace, editPage, getWorkspaceTick, renameWorkspace, restorePage, state } from "../lib/store";
 import { ancestors, buildTree, droppedInto, movedFolder, type WsNode } from "../lib/workspace";
+import { useStore } from "../lib/useStore";
 import { newPage } from "./App";
 import { toast } from "./toast";
+import { isMac } from "./util";
 
 /** 未分類（ワークスペースなし）の開閉に使うキー。ワークスペース名には使えない文字 */
 const LOOSE = "\u0000";
@@ -18,6 +20,8 @@ const DRAG_WS = "application/x-note-workspace";
 const TOP = "\u0001";
 const parentOf = (path: string) => (path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : null);
 const join = (parent: string | null, name: string) => (parent ? `${parent}/${name}` : name);
+const isDeleteKey = (e: KeyboardEvent) =>
+  !e.isComposing && !e.repeat && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && (e.key === "Delete" || (isMac && e.key === "Backspace"));
 
 // 開いているワークスペースは見え方の話なので、この端末にだけ覚える
 const loadOpen = () => {
@@ -34,7 +38,8 @@ const saveOpen = (s: Set<string>) => localStorage.setItem("ws-open", JSON.string
  * 実体は各ページの folder だけ（lib/workspace.ts）。
  */
 export function Sidebar({ currentId, onNavigate }: { currentId: string | null; onNavigate: () => void }) {
-  const tick = getTick();
+  useStore(getWorkspaceTick);
+  const tick = getWorkspaceTick();
   const tree = useMemo(() => buildTree(state.pages.values()), [tick]);
   const [open, setOpen] = useState(loadOpen);
   const [more, setMore] = useState(new Set<string>());
@@ -97,7 +102,7 @@ export function Sidebar({ currentId, onNavigate }: { currentId: string | null; o
   };
 
   const removeWorkspace = (ws: string) => {
-    if (!window.confirm(`「${ws}」を削除しますか？\n中のページは残り、一段上のワークスペースへ移ります。`)) return;
+    if (!window.confirm(`「${ws}」を削除しますか？\n中のページと子ワークスペースは残り、一段上へ移ります。`)) return;
     const n = deleteWorkspace(ws);
     const next = new Set<string>();
     for (const p of open) {
@@ -107,6 +112,33 @@ export function Sidebar({ currentId, onNavigate }: { currentId: string | null; o
     setOpen(next);
     saveOpen(next);
     toast(n ? `「${ws}」を削除し、${n}ページを移しました` : `「${ws}」を削除しました`);
+  };
+
+  const removePage = (id: string) => {
+    const page = state.pages.get(id);
+    if (!page) return;
+    const title = page.title || "無題";
+    const itemId = page.itemId;
+    const message = itemId ? "ゴミ箱へ移動します。" : "まだ保存されていないため、元に戻せません。";
+    if (!window.confirm(`「${title}」を削除しますか？\n${message}`)) return;
+    const done = deletePage(page.id);
+    if (page.id === currentId) {
+      navigate("/", true);
+      onNavigate();
+    }
+    toast(
+      itemId ? `「${title}」をゴミ箱に移しました` : `「${title}」を削除しました`,
+      itemId
+        ? {
+            label: "元に戻す",
+            run: () =>
+              void done.then(async () => {
+                const back = await restorePage(itemId);
+                if (back) navigate(`/p/${back}`);
+              }),
+          }
+        : undefined,
+    );
   };
 
   /** 子ワークスペースを作る。ページが無いと残らないので最初のページも作る */
@@ -161,18 +193,30 @@ export function Sidebar({ currentId, onNavigate }: { currentId: string | null; o
     return (
       <>
         {shown.map((p) => (
-          <a
-            class={"ws-page" + (p.id === currentId ? " is-current" : "")}
-            href={`/p/${p.id}`}
-            draggable
-            onDragStart={(e) => {
-              e.dataTransfer!.setData(DRAG_TYPE, p.id);
-              e.dataTransfer!.effectAllowed = "move";
-            }}
-            onClick={(e) => go(e, p.id)}
-          >
-            {p.title || "無題"}
-          </a>
+          <div class={"ws-page-row" + (p.id === currentId ? " is-current" : "")} key={p.id}>
+            <a
+              class="ws-page"
+              href={`/p/${p.id}`}
+              draggable
+              onDragStart={(e) => {
+                e.stopPropagation();
+                e.dataTransfer!.setData(DRAG_TYPE, p.id);
+                e.dataTransfer!.effectAllowed = "move";
+              }}
+              onClick={(e) => go(e, p.id)}
+              onKeyDown={(e) => {
+                if (!isDeleteKey(e)) return;
+                e.preventDefault();
+                removePage(p.id);
+              }}
+              title="Delete キーで削除"
+            >
+              {p.title || "無題"}
+            </a>
+            <button class="ws-act" title="ページを削除" aria-label={`「${p.title || "無題"}」を削除`} onClick={() => removePage(p.id)}>
+              <Icon name="trash" size={14} />
+            </button>
+          </div>
         ))}
         {pages.length > shown.length && (
           <button class="ws-more" onClick={() => setMore(new Set([...more, key]))}>
@@ -198,13 +242,24 @@ export function Sidebar({ currentId, onNavigate }: { currentId: string | null; o
               e.dataTransfer!.setData(DRAG_WS, n.path);
               e.dataTransfer!.effectAllowed = "move";
             }}
-            onClick={() => toggle(n.path)}
-            onDblClick={() => setRenaming(n.path)}
-            title="ダブルクリックで名前を変える。別のワークスペースへドラッグすると、その中に入れ子で移ります"
           >
-            <span class={"ws-caret" + (isOpen ? " is-open" : "")}><Icon name="chevron" size={12} /></span>
-            <span class="ws-name">{n.name}</span>
-            <span class="ws-count">{n.total}</span>
+            <button
+              class="ws-select"
+              aria-label={`ワークスペース「${n.path}」`}
+              aria-expanded={isOpen}
+              title="ダブルクリックで名前を変更、Delete キーで削除。ドラッグで移動"
+              onClick={() => toggle(n.path)}
+              onDblClick={() => setRenaming(n.path)}
+              onKeyDown={(e) => {
+                if (!isDeleteKey(e)) return;
+                e.preventDefault();
+                removeWorkspace(n.path);
+              }}
+            >
+              <span class={"ws-caret" + (isOpen ? " is-open" : "")}><Icon name="chevron" size={12} /></span>
+              <span class="ws-name">{n.name}</span>
+              <span class="ws-count">{n.total}</span>
+            </button>
             <button
               class="ws-act"
               title="名前を変える"
@@ -239,6 +294,7 @@ export function Sidebar({ currentId, onNavigate }: { currentId: string | null; o
             <button
               class="ws-act"
               title="ワークスペースを削除"
+              aria-label={`ワークスペース「${n.path}」を削除`}
               onClick={(e) => {
                 e.stopPropagation();
                 removeWorkspace(n.path);

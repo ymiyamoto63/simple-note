@@ -1,4 +1,4 @@
-import { useEffect, useState } from "preact/hooks";
+import { useCallback, useEffect, useState } from "preact/hooks";
 import { navigate, usePath } from "../lib/router";
 import { createPage, login, markNoticesRead, state, unreadCount } from "../lib/store";
 import { useStore } from "../lib/useStore";
@@ -8,7 +8,7 @@ import { Home } from "./Home";
 import { Trash } from "./Trash";
 import { Sidebar } from "./Sidebar";
 import { isTypingTarget, modKey, nameOf, timeAgo } from "./util";
-import { lazy, Suspense } from "preact/compat";
+import { lazy, memo, Suspense } from "preact/compat";
 import { openCopilot } from "../lib/copilot";
 import { copilotUrl } from "./copilot";
 import type { ToastAction } from "./toast";
@@ -16,6 +16,7 @@ import { newNoteBody } from "../lib/newNote";
 import { Icon } from "./icons";
 
 const DemoBar = import.meta.env.VITE_DEMO === "1" ? lazy(() => import("../demo/DemoBar").then((m) => ({ default: m.DemoBar }))) : null;
+const MemoSidebar = memo(Sidebar);
 
 export function newPage(title = "", folder: string | null = null) {
   const p = createPage({ title, folder, body: newNoteBody() });
@@ -30,6 +31,7 @@ export function App() {
   // 左メニュー: 広い画面では常に出す（隠したらこの端末に覚える）、狭い画面では ☰ で引き出す
   const [sideHidden, setSideHidden] = useState(() => localStorage.getItem("side-hidden") === "1");
   const [drawer, setDrawer] = useState(false);
+  const closeDrawer = useCallback(() => setDrawer(false), []);
   const toggleSide = () => {
     if (matchMedia("(max-width: 899px)").matches) setDrawer(!drawer);
     else {
@@ -127,7 +129,7 @@ export function App() {
       <div class="body">
         {state.ready && !state.needLogin && (
           <>
-            <Sidebar currentId={pageId} onNavigate={() => setDrawer(false)} />
+            <MemoSidebar currentId={pageId} onNavigate={closeDrawer} />
             {drawer && <div class="side-backdrop" onClick={() => setDrawer(false)} />}
           </>
         )}

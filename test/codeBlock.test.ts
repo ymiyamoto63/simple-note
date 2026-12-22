@@ -54,3 +54,23 @@ describe("コードブロックの ``` を隠す", () => {
     expect(view.state.doc.toString()).toBe("段落\n\n```python\nx = 1\n```");
   });
 });
+
+describe("新規ノートの作成日時表示", () => {
+  const make = (doc: string) => {
+    const state = EditorState.create({ doc, extensions: [markdown({ base: markdownLanguage }), livePreview] });
+    ensureSyntaxTree(state, state.doc.length);
+    return new EditorView({ state, parent: document.body });
+  };
+
+  it("先頭行が作成日時形式なら控えめな表示クラスを付け、本文は変更しない", () => {
+    const doc = "2026-01-05 09:03\n\nメモ";
+    const view = make(doc);
+    expect(view.contentDOM.querySelector(".cm-note-stamp")?.textContent).toBe("2026-01-05 09:03");
+    expect(view.state.doc.toString()).toBe(doc);
+  });
+
+  it("日時形式でない先頭行には表示クラスを付けない", () => {
+    const view = make("2026-01-05\n\nメモ");
+    expect(view.contentDOM.querySelector(".cm-note-stamp")).toBeNull();
+  });
+});

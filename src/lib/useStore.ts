@@ -2,7 +2,12 @@ import { useEffect, useState } from "preact/hooks";
 import { getTick, subscribe } from "./store";
 
 /** ストアが変わったら再描画する */
-export function useStore() {
-  const [, set] = useState(getTick());
-  useEffect(() => subscribe(() => set(getTick())), []);
+export function useStore(getSnapshot = getTick) {
+  const [, set] = useState(getSnapshot);
+  useEffect(() => {
+    const update = () => set(getSnapshot());
+    const unsubscribe = subscribe(update);
+    update();
+    return unsubscribe;
+  }, [getSnapshot]);
 }

@@ -7,21 +7,25 @@
 ```sh
 git clone https://github.com/ymiyamoto63/simple-note.git
 cd simple-note
-cp .env.example .env     # TLS_HOSTS にサーバー名・IP を書く（下の「HTTPS」）
+cp .env.example .env
+# .env に HTTPS=0 を設定（証明書なしで HTTP のみ）
 docker compose up -d --build
-# → https://<このサーバー>:8443（http://<このサーバー>:8080 で開いても https へ移ります）
+# → http://<このサーバー>:8080
 ```
 
 - 初回はブラウザで名前を聞かれます。編集者として表示されるだけで、ログインはありません（社内 LAN 限定で使う前提）。
+- 同じ Windows PC では `http://localhost:8080`、LAN 内の別端末では `http://<サーバーの IP アドレス>:8080` を開きます。HTTP の通信は暗号化されず、別端末からはマイクも使えないため、信頼できる LAN 内に限ってください。
 - データは `./data/` に入ります（`notes.db` と添付の `files/`）。
 - 止める: `docker compose down`。更新: `git pull` してから `docker compose up -d --build`。
 - ポートを変える: `.env` に `PORT=80`（http）・`HTTPS_PORT=443`（https）など。
 
 ### HTTPS
 
+証明書を使う場合は `.env` の `HTTPS=0` を削除またはコメントアウトして再起動します。`TLS_HOSTS` にサーバー名・IP を設定し、以下の手順で証明書を用意してください。
+
 https で開くと、音声入力（マイク）やクリップボードへの直接コピーなど、安全な接続でしか使えないブラウザの機能が使えます。社内 LAN には公開ドメインが無いので、次のどちらかの証明書を使います。
 
-**A. 自動のローカル CA（既定）** — 初回起動時に「軽量ノート ローカル CA」とサーバー証明書を `./data/tls/` に作ります。
+**A. 自動のローカル CA（HTTPS を有効にしたときの既定）** — 初回起動時に「軽量ノート ローカル CA」とサーバー証明書を `./data/tls/` に作ります。
 
 1. `.env` の `TLS_HOSTS` に、利用者がアドレスバーに打つ名前と IP をすべて書く（例: `TLS_HOSTS=notes.example.local,192.168.1.10`）。書き換えたら `docker compose up -d` で再起動すると、サーバー証明書だけ作り直します（CA はそのままなので入れ直し不要）。
 2. 各 PC・スマホに CA を1回入れる。`http://<このサーバー>:8080/ca.crt` からダウンロードできます（サーバー上なら `./data/tls/ca.crt` をそのまま使っても同じ）。Chrome が「安全にダウンロードできません」と出したら「保存」を選びます。HTTPS 化の前に一度開いていたブラウザで画面が出るだけの時は、もう一度開き直すとダウンロードされます。
@@ -42,7 +46,7 @@ TLS_KEY=/data/tls/company.key
 
 ファイルを差し替えると翌日までに読み直します（すぐ反映したい時は再起動）。
 
-**http からの移り方** — http で開くと https へ転送します。前から使っていた端末は、手元に残った送信待ちの変更を http のまま送り終えてから自動で https に移ります（https 側の証明書が信頼されていない端末は移らずに http のまま）。移った先では最初の1回だけ全ページを読み込み直し、名前は引き継ぎます（トグルの開閉・最近見たページ・更新のお知らせは端末内の記録なので引き継がれません）。https をやめる時は `.env` に `HTTPS=0`。
+**http からの移行** — HTTPS が有効な場合、http で開くと https へ転送します。前から使っていた端末は、手元に残った送信待ちの変更を http のまま送り終えてから自動で https に移ります（https 側の証明書が信頼されていない端末は移らずに http のまま）。移った先では最初の1回だけ全ページを読み直し、名前は引き継ぎます（トグルの開閉・最近見たページ・更新のお知らせは端末内の記録なので引き継がれません）。HTTPS を使わない場合は `.env` に `HTTPS=0` を設定して `docker compose up -d` で再起動します。
 
 ### バックアップ
 
@@ -116,10 +120,38 @@ robocopy "$env:USERPROFILE\light-notes-export" "$env:USERPROFILE\Box\share\light
 - **名前を変えてもリンクはそのまま**：リンクはページの ID を指すので切れません。さらに、他のページに貼ったリンクの表示名が旧名のままなら、自動で新しい名前に書き換えます。
 - **ファイルの添付**：PDF・Excel などをページのどこに落としても添付され、本文にリンク（📎）が入ります。貼り付けでも可。100MBまで。
 - **ゴミ箱**：削除の直後に出る「元に戻す」で一手で戻せます。30日間はゴミ箱からも戻せます。
+- **左メニューから削除**：ページやワークスペースのゴミ箱ボタン、または左メニューで対象にフォーカスして Delete キー（Mac は delete キー）を押すと確認画面が出ます。ページはゴミ箱へ移り、まだ保存されていないページは元に戻せません。ワークスペースの削除ではページと子ワークスペースを消さず、一段上へ移します。
 - **音声入力**：ページ右上の 🎤（または Cmd/Ctrl + Shift + Space）で話すと、カーソル位置に文字が入ります（話し途中は薄く表示、確定した文だけ本文に入る。もう一度押すと止まる。Cmd/Ctrl+Z で1文ずつ戻せる）。認識は Chrome が端末の中だけで行い、**音声は社外にもサーバーにも送りません**。使えるのは PC 版の Chrome 139 以降（Windows / Mac / Linux）で、初回だけ日本語の認識データを端末に入れます。Android など端末内で認識できないブラウザではボタンは出ません（スマホは Gboard などキーボードのマイクを使ってください）。
   - **自動で整える**：句読点や改行は言わなくても入ります。話の区切りごとに、文末らしければ「。」（問いかけなら「？」）、途中なら「、」を補い、5秒ほど黙ってから話し始めると改行します。さらに Chrome の端末内 AI（Gemini Nano）が使える PC では、1文言い終えるたびにその段落を AI が清書します（同音異義語の誤変換・聞き間違い・句読点・改行）。AI も PC の中で動くので文字も音声も外に出ません。初回に案内が出たら「有効にする」を押すと、モデル（数GB）が PC に入ります（Chrome 148 以降、空きディスク 22GB と GPU 4GB か メモリ 16GB が目安）。清書が気に入らなければ Cmd/Ctrl+Z で清書前に戻せます。言葉が大きく変わる清書は採りません。
   - **https が必要です**（ブラウザは http のページにマイクを使わせません）。標準で https になります。端末に証明書（CA）を入れていない時は、上の「HTTPS」の手順で入れてください。http のままだと 🎤 を押したときに案内が出ます。
   - **「マイクを使えません」と出て、アドレス欄左のアイコンにマイクの項目も無いとき**：証明書の警告を「詳細設定 → 進む」で越えて開いています。この状態だと Chrome は確認を出さずにマイクを断ります。CA を「信頼されたルート証明機関」に入れて Chrome をすべて閉じて開き直し、アドレス欄に「保護されていない通信」が出ないことを確かめてください。
+
+## 速度の確認
+
+同じ端末・ブラウザ・ページ数で、変更前後を比較します。打鍵の確認は、ノートを開いて開発者ツールのコンソールで次を実行し、本文を30回以上入力してから `stopNoteLatency()` を実行します。入力した文字は記録しません。計測中はページを手前に出したままにします。
+
+```js
+(() => {
+  const samples = [];
+  const onInput = (event) => {
+    if (document.visibilityState !== "visible" || !event.target.closest?.(".cm-content")) return;
+    const start = performance.now();
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (document.visibilityState === "visible") samples.push(performance.now() - start);
+    }));
+  };
+  document.addEventListener("beforeinput", onInput, true);
+  window.stopNoteLatency = () => {
+    document.removeEventListener("beforeinput", onInput, true);
+    delete window.stopNoteLatency;
+    samples.sort((a, b) => a - b);
+    const percentile = (p) => samples[Math.ceil(samples.length * p) - 1];
+    console.table({ 件数: samples.length, 中央値ms: percentile(0.5), 95パーセンタイルms: percentile(0.95) });
+  };
+})();
+```
+
+値は入力直前から2回目の描画フレームまでの目安で、ブラウザの描画間隔や負荷にも左右されます。通常の長さと長文・大きな表の両方を測り、ページ切り替えや検索、初回起動は別に確認します。目標は95%の打鍵が50ms以内、キャッシュ済みページ切り替えが100ms以内、検索結果が150ms以内です。
 
 ## しくみ
 

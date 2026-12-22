@@ -30,6 +30,10 @@ function build(view: EditorView): DecorationSet {
   const out: Range<Decoration>[] = [];
   const tree = syntaxTree(state);
 
+  if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(doc.line(1).text)) {
+    out.push(lineDeco("cm-note-stamp").range(doc.line(1).from));
+  }
+
   for (const { from, to } of view.visibleRanges) {
     tree.iterate({
       from,

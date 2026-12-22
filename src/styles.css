@@ -156,6 +156,7 @@ input:focus-visible, .cm-content:focus-visible { outline: none; }
 .cm-editor.cm-focused { outline: none; }
 .cm-content { font-family: var(--font); padding: 6px 0 0; caret-color: var(--accent); }
 .cm-editor .cm-content .cm-line { padding: 0 2px 0 6px; }
+.cm-note-stamp { color: color-mix(in srgb, var(--muted) 70%, transparent); font-size: 12px; }
 /* 箇条書き・チェックリストのぶら下げインデント（記号の幅ぶん） */
 .cm-editor .cm-content .cm-li-task { padding-left: calc(6px + 25px); text-indent: -25px; }
 .cm-editor .cm-content .cm-li-bullet { padding-left: calc(6px + 1.1em); text-indent: -1.1em; }
@@ -380,18 +381,21 @@ input:focus-visible, .cm-content:focus-visible { outline: none; }
 .ws-row { display: flex; align-items: center; gap: 3px; padding: 5px 3px 5px 2px; border-radius: 7px; cursor: pointer; user-select: none; color: var(--fg); font-weight: 600; transition: background .12s; }
 .ws-row:hover { background: var(--soft); }
 .ws-row.is-loose .ws-name { color: var(--muted); }
+.ws-select { display: flex; align-items: center; gap: 3px; flex: 1; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+.ws-select:focus-visible, .ws-page:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 4px; }
 .ws-caret { display: inline-flex; justify-content: center; width: 16px; color: var(--muted); transition: transform .12s var(--ease); }
 .ws-caret.is-open { transform: rotate(90deg); }
 .ws-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ws-count { color: var(--muted); font-size: 12px; font-weight: 400; }
 .ws-act { display: inline-flex; align-items: center; justify-content: center; flex: none; border: 0; background: none; width: 20px; height: 22px; padding: 0; border-radius: 5px; color: var(--muted); font-size: 13px; opacity: 0; transition: background .12s, color .12s, opacity .12s; }
-.ws-act.is-visible, .ws-row:hover .ws-act { opacity: 1; }
+.ws-act.is-visible, .ws-row:hover .ws-act, .ws-page-row:hover .ws-act, .ws-act:focus-visible { opacity: 1; }
 .ws-act:hover { background: var(--line); color: var(--fg); }
 @media (hover: none) { .ws-act { opacity: .7; } }
 .ws-children { margin: 2px 0 4px 10px; padding-left: 6px; border-left: 1px solid var(--line); }
-.ws-page { display: block; padding: 5px 8px; border-radius: 6px; color: var(--fg); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: background .12s, color .12s; }
-.ws-page:hover { background: var(--soft); }
-.ws-page.is-current { background: var(--accent-soft); font-weight: 600; box-shadow: inset 2px 0 0 var(--accent); }
+.ws-page-row { display: flex; align-items: center; padding-right: 3px; border-radius: 6px; }
+.ws-page-row:hover { background: var(--soft); }
+.ws-page-row.is-current { background: var(--accent-soft); font-weight: 600; box-shadow: inset 2px 0 0 var(--accent); }
+.ws-page { display: block; flex: 1; min-width: 0; padding: 5px 8px; color: var(--fg); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ws-more { border: 0; background: none; padding: 3px 8px; color: var(--muted); font-size: 12.5px; }
 .ws-node.is-drop > .ws-row { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
 .ws-input { display: block; width: 100%; box-sizing: border-box; margin: 2px 0; padding: 4px 8px; border: 1px solid var(--accent); border-radius: 6px; background: var(--panel); color: var(--fg); font: inherit; outline: none; }

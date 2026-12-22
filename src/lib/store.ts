@@ -62,6 +62,23 @@ export function subscribe(fn: () => void) {
   return () => listeners.delete(fn);
 }
 export const getTick = () => tick;
+let workspaceTick = 0;
+let referenceTick = 0;
+const ownReferenceChanges = new Map<string, number>();
+export const getWorkspaceTick = () => workspaceTick;
+// 自ページの編集は、自ページ以外からの被リンク・言及に影響しない。
+export const getReferenceTick = (id: string) => referenceTick - (ownReferenceChanges.get(id) ?? 0);
+
+function pageChanged(before: Page | undefined, after: Page | undefined) {
+  const id = (after ?? before)!.id;
+  if (!before || !after || before.title !== after.title || before.folder !== after.folder) workspaceTick++;
+  if (!before || !after || before.body !== after.body || before.title !== after.title || before.folder !== after.folder || before.updatedAt !== after.updatedAt) {
+    referenceTick++;
+    ownReferenceChanges.set(id, (ownReferenceChanges.get(id) ?? 0) + 1);
+  }
+  if (!after) ownReferenceChanges.delete(id);
+}
+
 function notify() {
   tick++;
   if (notifyQueued) return;
@@ -84,6 +101,7 @@ const emitPage = (p: Page, isRemote: boolean) => pageListeners.get(p.id)?.forEac
 const toSearchDoc = (p: Page) => ({ id: p.id, title: p.title, body: p.body, folder: p.folder });
 
 function putPage(p: Page) {
+  pageChanged(state.pages.get(p.id), p);
   state.pages.set(p.id, p);
   idb.put("pages", p.id, p);
 }
@@ -108,7 +126,10 @@ export async function boot() {
   ]);
   state.mine = new Set(mine ?? []);
   state.notices = notices ?? [];
-  for (const p of pages) state.pages.set(p.id, p);
+  for (const p of pages) {
+    pageChanged(state.pages.get(p.id), p);
+    state.pages.set(p.id, p);
+  }
   for (const o of outbox) state.outbox.set(o.id, o);
   state.me = me ?? "";
   state.recent = recent ?? [];
@@ -204,6 +225,7 @@ function applyRemote(changed: Page[], removed: string[]) {
   for (const id of removed) {
     const local = state.pages.get(id);
     if (!local || state.outbox.has(id)) continue;
+    pageChanged(local, undefined);
     state.pages.delete(id);
     idb.del("pages", id);
     emitPage(local, true);
@@ -508,6 +530,7 @@ export async function chooseVersion(id: string, which: "mine" | "theirs") {
 export async function deletePage(id: string) {
   const page = state.pages.get(id);
   if (!page) return;
+  pageChanged(page, undefined);
   state.pages.delete(id);
   idb.del("pages", id);
   removeDocs([id]);

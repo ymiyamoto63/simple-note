@@ -35,6 +35,8 @@ import {
   fillTemplate,
   TEMPLATE_FOLDER,
   getTick,
+  getWorkspaceTick,
+  getReferenceTick,
   restorePage,
 } from "../lib/store";
 import { toast } from "./toast";
@@ -265,15 +267,15 @@ export function PageView({ id }: { id: string }) {
     };
   }, [mod]);
 
-  // 他のページの変更でも数が変わるので、ストアの更新ごとに数え直す（数千ページでも数ミリ秒）
   const tick = getTick();
-  const backlinks = useMemo(() => backlinksOf(id), [id, tick]);
-  const mentions = useMemo(() => (page ? mentionsOf(page, new Set(backlinks.map((b) => b.page.id))) : []), [id, tick]);
+  const references = getReferenceTick(id);
+  const backlinks = useMemo(() => backlinksOf(id), [id, references]);
+  const mentions = useMemo(() => (page ? mentionsOf(page, new Set(backlinks.map((b) => b.page.id))) : []), [id, references, page?.title]);
   // 開いているページのお知らせは既読にする
   useEffect(() => markNoticesRead(id), [id, tick]);
   const tpls = page && isBlankNote(page.body) && page.folder !== TEMPLATE_FOLDER ? templates() : [];
 
-  const folders = useMemo(() => allWorkspaces(state.pages.values()), [state.pages.size]);
+  const folders = useMemo(() => allWorkspaces(state.pages.values()), [getWorkspaceTick()]);
 
   if (!page) {
     return (
