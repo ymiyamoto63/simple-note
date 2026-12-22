@@ -131,15 +131,21 @@ class ToggleWidget extends WidgetType {
     const arrow = document.createElement("span");
     arrow.className = "cm-toggle-arrow";
     arrow.setAttribute("role", "button");
+    arrow.tabIndex = 0;
     arrow.setAttribute("aria-expanded", String(this.open));
-    arrow.onmousedown = (e) => {
+    arrow.onclick = (e) => {
+      e.preventDefault();
+      flipToggle(view, this.t);
+    };
+    arrow.onkeydown = (e) => {
+      if (e.key !== "Enter" && e.key !== " ") return;
       e.preventDefault();
       flipToggle(view, this.t);
     };
     const label = document.createElement("span");
     label.className = "cm-toggle-summary";
     label.textContent = stripTags(this.t.summary) || "詳細";
-    label.onmousedown = (e) => {
+    label.onclick = (e) => {
       e.preventDefault();
       // 指で触る画面では、閉じたトグルの文字のタップは開閉（▶ は小さくて押しにくい）。開いていれば編集
       if (!this.open && coarsePointer()) {
