@@ -26,7 +26,7 @@ export const ITEMS: Item[] = [
   { label: "箇条書き", keys: "list bullet かじょう 箇条書き リスト", code: "Digit5", keyLabel: "5", kind: "prefix", insert: "- " },
   { label: "番号リスト", keys: "number ordered ばんごう 番号 番号付きリスト", code: "Digit6", keyLabel: "6", kind: "prefix", insert: "1. " },
   { label: "トグル", keys: "toggle details fold とぐる トグル 折りたたみ", code: "Digit7", keyLabel: "7", kind: "block", insert: "toggle" },
-  { label: "コード", keys: "code codeblock こーど コード", code: "Digit8", keyLabel: "8", kind: "block", insert: "```\n|\n```" },
+  { label: "コード", keys: "code codeblock こーど コード", code: "Digit8", keyLabel: "8", kind: "block", insert: "```|\n\n```" },
   { label: "ページリンク", keys: "link page りんく リンク ページ ページへのリンク", code: "Digit9", keyLabel: "9", kind: "inline", insert: "[[|" },
   { label: "表", keys: "table hyou ひょう 表 テーブル", code: "KeyT", keyLabel: "T", kind: "block", insert: "| 項目 | 内容 |\n| --- | --- |\n| | |" },
   { label: "Mermaid 図", keys: "mermaid diagram chart graph ず 図 フローチャート", code: "KeyG", keyLabel: "G", kind: "block", insert: "```mermaid\nflowchart LR\n  A[開始] --> B[|終了]\n```" },
@@ -62,6 +62,7 @@ function applyItem(item: Item, view: EditorView, from: number, to: number, wrap 
   }
   if (item.label === "コード" && wrap) {
     view.dispatch({ changes: changes("```\n" + selected + "\n```"), selection: { anchor: lead("```") } });
+    askCodeLang(view);
     return;
   }
   if (item.insert === "upload") {
@@ -81,7 +82,11 @@ function applyItem(item: Item, view: EditorView, from: number, to: number, wrap 
     return;
   }
   applySnippet(view, from, to, item.insert);
+  if (item.label === "コード") askCodeLang(view);
 }
+
+/** ``` の直後で言語の候補を開く（/ メニューの確定処理が終わってから） */
+const askCodeLang = (view: EditorView) => setTimeout(() => view.hasFocus && startCompletion(view));
 
 const MARKER = /^(\s*)(#{1,6} |[-*+] \[[ xX]\] |[-*+] |\d+[.)] |> )?/;
 const sameMarker = (have: string, want: string) =>

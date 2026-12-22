@@ -12,6 +12,10 @@ export function serialize(p: Pick<Page, "id" | "title" | "body" | "folder" | "pi
   return lines.join("\n") + p.body;
 }
 
+export function relativeAttachmentLinks(markdown: string, prefix: string): string {
+  return markdown.replace(/\]\(\/f\/([0-9a-f]{32}(?:\.[a-z0-9]{1,8})?)\)/g, (_, name: string) => `](${prefix}${name})`);
+}
+
 export type Parsed = { id?: string; title?: string; folder: string | null; pinned: boolean; created?: number; body: string };
 
 export function parse(text: string): Parsed {
