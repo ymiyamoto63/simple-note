@@ -28,6 +28,34 @@ export type OutboxItem = {
 
 export type SaveState = "saved" | "pending" | "error" | "offline";
 
+type UndoAction = {
+  undo: () => void | Promise<void>;
+  redo: () => void | Promise<void>;
+};
+const undoStack: UndoAction[] = [];
+const redoStack: UndoAction[] = [];
+
+export function recordUndo(action: UndoAction) {
+  undoStack.push(action);
+  redoStack.length = 0;
+}
+
+export async function undo() {
+  const action = undoStack.pop();
+  if (!action) return false;
+  await action.undo();
+  redoStack.push(action);
+  return true;
+}
+
+export async function redo() {
+  const action = redoStack.pop();
+  if (!action) return false;
+  await action.redo();
+  undoStack.push(action);
+  return true;
+}
+
 // 打鍵が0.8秒止まったらサーバーへ送る（手元への保存は即時）。社内 LAN なら往復は数ミリ秒
 const SAVE_DELAY = 800;
 const POLL_MS = 60_000; // 合図は WebSocket で即時に届く。これは取りこぼし対策
@@ -335,12 +363,29 @@ export function renameWorkspace(from: string, to: string) {
 
 /** ワークスペースを削除し、配下のページを一段上へ移す。削除したページ数ではなく移したページ数を返す */
 export function deleteWorkspace(ws: string) {
+  const before = new Map<string, string | null>();
   let n = 0;
   for (const p of [...state.pages.values()]) {
     const next = folderAfterWorkspaceDeletion(p.folder, ws);
     if (next === undefined || next === p.folder) continue;
+    before.set(p.id, p.folder);
     editPage(p.id, { folder: next }, { auto: true });
     n++;
+  }
+  if (n) {
+    recordUndo({
+      undo: () => {
+        for (const [id, folder] of before) editPage(id, { folder }, { auto: true });
+      },
+      redo: () => {
+        for (const [id] of before) {
+          const p = state.pages.get(id);
+          if (!p) continue;
+          const next = folderAfterWorkspaceDeletion(p.folder, ws);
+          if (next !== undefined && next !== p.folder) editPage(id, { folder: next }, { auto: true });
+        }
+      },
+    });
   }
   return n;
 }
@@ -387,6 +432,34 @@ export function createPage(init: Partial<Pick<Page, "title" | "body" | "folder">
   notify();
   scheduleFlush();
   return p;
+}
+
+/** 複数ページを複製して、指定ディレクトリへペーストする。元ページは変更しない */
+export function copyPages(ids: Iterable<string>, folder: string | null): Page[] {
+  const copies: Page[] = [];
+  for (const id of ids) {
+    const page = state.pages.get(id);
+    if (!page) continue;
+    copies.push(createPage({
+      title: `${page.title} のコピー`,
+      body: page.body,
+      folder,
+    }));
+  }
+  if (copies.length) {
+    const snapshots = copies.map((p) => ({ title: p.title, body: p.body, folder: p.folder }));
+    let copiedIds = copies.map((p) => p.id);
+    recordUndo({
+      undo: async () => {
+        await Promise.all(copiedIds.map((id) => deletePage(id)));
+        copiedIds = [];
+      },
+      redo: () => {
+        copiedIds = snapshots.map((p) => createPage(p).id);
+      },
+    });
+  }
+  return copies;
 }
 
 export function editPage(id: string, patch: Partial<Pick<Page, "title" | "body" | "folder" | "pinned">>, opts: { auto?: boolean } = {}) {

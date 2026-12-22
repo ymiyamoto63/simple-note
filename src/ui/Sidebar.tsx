@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { Page } from "../../shared/types";
 import { normalizeWorkspace } from "../../shared/frontmatter";
 import { navigate } from "../lib/router";
-import { deletePage, deleteWorkspace, editPage, getWorkspaceTick, renameWorkspace, restorePage, state } from "../lib/store";
+import { copyPages, deletePage, deleteWorkspace, editPage, getWorkspaceTick, recordUndo, renameWorkspace, restorePage, state } from "../lib/store";
 import { ancestors, buildTree, droppedInto, movedFolder, type WsNode } from "../lib/workspace";
 import { useStore } from "../lib/useStore";
 import { newPage } from "./App";
@@ -48,6 +48,9 @@ export function Sidebar({ currentId, onNavigate }: { currentId: string | null; o
   /** 子ワークスペースの名前を入れている親 */
   const [addingIn, setAddingIn] = useState<string | null>(null);
   const [dropAt, setDropAt] = useState<string | null>(null);
+  const [selected, setSelected] = useState(new Set<string>());
+  const [clipboard, setClipboard] = useState(new Set<string>());
+  const [pasteDestination, setPasteDestination] = useState<string | null>(null);
 
   const current = currentId ? state.pages.get(currentId) : undefined;
   // 開いたページのワークスペースは自動で開く
@@ -122,6 +125,18 @@ export function Sidebar({ currentId, onNavigate }: { currentId: string | null; o
     const message = itemId ? "ゴミ箱へ移動します。" : "まだ保存されていないため、元に戻せません。";
     if (!window.confirm(`「${title}」を削除しますか？\n${message}`)) return;
     const done = deletePage(page.id);
+    if (itemId) {
+      let restoredId: string | null = null;
+      recordUndo({
+        undo: async () => {
+          await done;
+          restoredId = await restorePage(itemId);
+        },
+        redo: async () => {
+          if (restoredId) await deletePage(restoredId);
+        },
+      });
+    }
     if (page.id === currentId) {
       navigate("/", true);
       onNavigate();
@@ -139,6 +154,35 @@ export function Sidebar({ currentId, onNavigate }: { currentId: string | null; o
           }
         : undefined,
     );
+  };
+
+  const togglePageSelection = (id: string) => {
+    setSelected((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const copySelected = () => {
+    if (!selected.size) return;
+    setClipboard(new Set(selected));
+    toast(`${selected.size}ページをコピーしました`);
+  };
+
+  const pasteCopied = () => {
+    if (!clipboard.size) return;
+    const copies = copyPages([...clipboard], pasteDestination);
+    const destination = pasteDestination ? `「${pasteDestination}」` : "未分類";
+    if (copies.length) {
+      const next = new Set(open);
+      if (pasteDestination) for (const a of ancestors(pasteDestination)) next.add(a);
+      else next.add(LOOSE);
+      setOpen(next);
+      saveOpen(next);
+      toast(`${copies.length}ページを${destination}へペーストしました`);
+    }
   };
 
   /** 子ワークスペースを作る。ページが無いと残らないので最初のページも作る */
@@ -193,7 +237,15 @@ export function Sidebar({ currentId, onNavigate }: { currentId: string | null; o
     return (
       <>
         {shown.map((p) => (
-          <div class={"ws-page-row" + (p.id === currentId ? " is-current" : "")} key={p.id}>
+          <div class={"ws-page-row" + (p.id === currentId ? " is-current" : "") + (selected.has(p.id) ? " is-selected" : "")} key={p.id}>
+            <input
+              class="ws-page-check"
+              type="checkbox"
+              checked={selected.has(p.id)}
+              aria-label={`「${p.title || "無題"}」をコピー対象に選択`}
+              title="コピー対象に選択"
+              onChange={() => togglePageSelection(p.id)}
+            />
             <a
               class="ws-page"
               href={`/p/${p.id}`}
@@ -230,7 +282,7 @@ export function Sidebar({ currentId, onNavigate }: { currentId: string | null; o
   const node = (n: WsNode) => {
     const isOpen = open.has(n.path);
     return (
-      <div class={"ws-node" + (dropAt === n.path ? " is-drop" : "")} key={n.path} {...dropProps(n.path, n.path)}>
+      <div class={"ws-node" + (dropAt === n.path ? " is-drop" : "") + (pasteDestination === n.path ? " is-paste-target" : "")} key={n.path} {...dropProps(n.path, n.path)}>
         {renaming === n.path ? (
           <NameInput initial={n.name} onDone={(v) => (v === null ? setRenaming(null) : rename(n.path, v))} />
         ) : (
@@ -248,7 +300,10 @@ export function Sidebar({ currentId, onNavigate }: { currentId: string | null; o
               aria-label={`ワークスペース「${n.path}」`}
               aria-expanded={isOpen}
               title="ダブルクリックで名前を変更、Delete キーで削除。ドラッグで移動"
-              onClick={() => toggle(n.path)}
+              onClick={() => {
+                setPasteDestination(n.path);
+                toggle(n.path);
+              }}
               onDblClick={() => setRenaming(n.path)}
               onKeyDown={(e) => {
                 if (!isDeleteKey(e)) return;
@@ -319,15 +374,43 @@ export function Sidebar({ currentId, onNavigate }: { currentId: string | null; o
     <nav class="sidebar" aria-label="ワークスペース">
       <div class={"side-head" + (dropAt === TOP ? " is-drop" : "")} title="ワークスペースをここへドラッグすると一番上の段に戻ります" {...dropProps(TOP, null, [DRAG_WS])}>
         <span>ワークスペース</span>
-        <button class="ws-act is-visible" title="新しいワークスペース" onClick={() => setAdding(true)}>
-          <Icon name="plus" size={15} />
-        </button>
+        <div class="side-head-actions">
+          {selected.size > 0 && <span class="ws-selected-count">{selected.size}件選択</span>}
+          {selected.size > 0 && (
+            <button class="ws-text-act" title="選択したページをコピー" aria-label="選択したページをコピー" onClick={copySelected}>コピー</button>
+          )}
+          {clipboard.size > 0 && (
+            <button class="ws-text-act" title="選択したペースト先へ貼り付け" aria-label="ペースト先へ貼り付け" onClick={pasteCopied}>ペースト</button>
+          )}
+          <button class="ws-act is-visible" title="新しいワークスペース" onClick={() => setAdding(true)}>
+            <Icon name="plus" size={15} />
+          </button>
+        </div>
       </div>
+      {clipboard.size > 0 && (
+        <div class="ws-paste-bar">
+          ペースト先: {pasteDestination ? pasteDestination : "未分類"}
+          <button
+            type="button"
+            title="選択を解除"
+            aria-label="コピーと選択を解除"
+            onClick={() => {
+              setClipboard(new Set());
+              setSelected(new Set());
+            }}
+          >
+            解除
+          </button>
+        </div>
+      )}
       {adding && <NameInput initial="" placeholder="新しいワークスペースの名前" onDone={(v) => (v === null ? setAdding(false) : addWorkspace(v))} />}
       {tree.roots.map(node)}
       {tree.loose.length > 0 && (
         <div class={"ws-node" + (dropAt === LOOSE ? " is-drop" : "")} {...dropProps(LOOSE, null, [DRAG_TYPE])}>
-          <div class="ws-row is-loose" onClick={() => toggle(LOOSE)}>
+          <div class={"ws-row is-loose" + (pasteDestination === null && clipboard.size > 0 ? " is-paste-target" : "")} onClick={() => {
+            setPasteDestination(null);
+            toggle(LOOSE);
+          }}>
             <span class={"ws-caret" + (open.has(LOOSE) ? " is-open" : "")}><Icon name="chevron" size={12} /></span>
             <span class="ws-name">未分類</span>
             <span class="ws-count">{tree.loose.length}</span>

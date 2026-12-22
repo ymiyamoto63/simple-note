@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "preact/hooks";
 import { navigate, usePath } from "../lib/router";
-import { createPage, login, markNoticesRead, state, unreadCount } from "../lib/store";
+import { createPage, login, markNoticesRead, redo, state, undo, unreadCount } from "../lib/store";
 import { useStore } from "../lib/useStore";
 import { Palette } from "./Palette";
 import { PageView } from "./PageView";
@@ -64,6 +64,19 @@ export function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey;
+      if (mod && !e.altKey && !e.isComposing && !e.repeat && !isTypingTarget(e.target)) {
+        const key = e.key.toLowerCase();
+        if (key === "z" && !e.shiftKey) {
+          e.preventDefault();
+          void undo();
+          return;
+        }
+        if ((key === "y") || (key === "z" && e.shiftKey)) {
+          e.preventDefault();
+          void redo();
+          return;
+        }
+      }
       if (mod && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setPalette((v) => !v);

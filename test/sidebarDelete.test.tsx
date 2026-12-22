@@ -9,6 +9,8 @@ const mocks = vi.hoisted(() => ({
   deletePage: vi.fn(),
   deleteWorkspace: vi.fn(),
   restorePage: vi.fn(),
+  copyPages: vi.fn(),
+  recordUndo: vi.fn(),
   navigate: vi.fn(),
   toast: vi.fn(),
   onNavigate: vi.fn(),
@@ -22,6 +24,8 @@ vi.mock("../src/lib/store", () => ({
   deletePage: mocks.deletePage,
   deleteWorkspace: mocks.deleteWorkspace,
   restorePage: mocks.restorePage,
+  copyPages: mocks.copyPages,
+  recordUndo: mocks.recordUndo,
   editPage: vi.fn(),
   renameWorkspace: vi.fn(),
 }));
@@ -87,6 +91,7 @@ describe("左メニューからの削除", () => {
     click("「表示中」を削除");
     expect(confirm).toHaveBeenCalledWith(expect.stringContaining("ゴミ箱へ移動"));
     expect(mocks.deletePage).toHaveBeenCalledWith("表示中");
+    expect(mocks.recordUndo).toHaveBeenCalledOnce();
     expect(mocks.navigate).toHaveBeenCalledWith("/", true);
     expect(mocks.onNavigate).toHaveBeenCalledOnce();
     const action = mocks.toast.mock.calls[0][1] as { run: () => void };
@@ -101,6 +106,20 @@ describe("左メニューからの削除", () => {
     expect(mocks.deletePage).toHaveBeenCalledWith("別ページ");
     expect(mocks.navigate).not.toHaveBeenCalled();
     expect(mocks.onNavigate).not.toHaveBeenCalled();
+  });
+
+  it("複数ページを選択してディレクトリへペーストできる", () => {
+    mocks.copyPages.mockReturnValue([page("コピー1", "開発"), page("コピー2", "開発")]);
+    const checkA = host.querySelector<HTMLInputElement>('input[aria-label="「表示中」をコピー対象に選択"]')!;
+    const checkB = host.querySelector<HTMLInputElement>('input[aria-label="「別ページ」をコピー対象に選択"]')!;
+    act(() => {
+      checkA.click();
+      checkB.click();
+    });
+    act(() => host.querySelector<HTMLButtonElement>('button[aria-label="選択したページをコピー"]')!.click());
+    act(() => host.querySelector<HTMLButtonElement>('button[aria-label="ワークスペース「開発」"]')!.click());
+    act(() => host.querySelector<HTMLButtonElement>('button[aria-label="ペースト先へ貼り付け"]')!.click());
+    expect(mocks.copyPages).toHaveBeenCalledWith(["表示中", "別ページ"], "開発");
   });
 
   it("未保存ページは復元できないことを確認する", () => {
