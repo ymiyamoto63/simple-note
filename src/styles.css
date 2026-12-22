@@ -419,10 +419,10 @@ input:focus-visible, .cm-content:focus-visible { outline: none; }
 .ws-page-row:hover { background: var(--soft); }
 .ws-page-row.is-current { background: var(--accent-soft); font-weight: 600; box-shadow: inset 2px 0 0 var(--accent); }
 .ws-page-row.is-selected { background: color-mix(in srgb, var(--accent) 18%, var(--bg)); outline: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: -1px; }
-.ws-page-select { flex: none; width: 20px; height: 26px; margin: 0 0 0 4px; padding: 0; border: 0; border-radius: 5px; background: transparent; cursor: pointer; }
+.ws-page-select { flex: none; width: 16px; height: 26px; margin: 0 0 0 2px; padding: 0; border: 0; border-radius: 5px; background: transparent; cursor: pointer; }
 .ws-page-select:hover { background: var(--accent-soft); }
 .ws-page-select:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.ws-page { display: block; flex: 1; min-width: 0; padding: 5px 8px; color: var(--fg); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-page { display: block; flex: 1; min-width: 0; padding: 5px 3px; color: var(--fg); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .side-head-actions { display: flex; align-items: center; gap: 4px; }
 .ws-selected-count { color: var(--muted); font-size: 11px; white-space: nowrap; }
 .ws-text-act { border: 1px solid var(--line); background: var(--panel); color: var(--fg); height: 24px; padding: 0 7px; border-radius: 5px; font-size: 12px; cursor: pointer; }

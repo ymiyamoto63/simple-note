@@ -32,7 +32,7 @@ vi.mock("../src/lib/store", () => ({
 vi.mock("../src/lib/router", () => ({ navigate: mocks.navigate }));
 vi.mock("../src/ui/App", () => ({ newPage: vi.fn() }));
 vi.mock("../src/ui/toast", () => ({ toast: mocks.toast }));
-vi.mock("../src/ui/util", () => ({ get isMac() { return mocks.isMac; } }));
+vi.mock("../src/ui/util", () => ({ get isMac() { return mocks.isMac; }, isTypingTarget: () => false }));
 
 import { Sidebar } from "../src/ui/Sidebar";
 
@@ -123,6 +123,46 @@ describe("左メニューからの削除", () => {
     act(() => host.querySelector<HTMLButtonElement>('button[aria-label="ワークスペース「開発」"]')!.click());
     act(() => host.querySelector<HTMLButtonElement>('button[aria-label="ペースト先へ貼り付け"]')!.click());
     expect(mocks.copyPages).toHaveBeenCalledWith(["表示中", "別ページ"], "開発");
+  });
+
+  it("Ctrl+クリックで複数選択し Ctrl+C と Ctrl+V でコピー・ペーストする", () => {
+    mocks.copyPages.mockReturnValue([page("コピー1", null), page("コピー2", null)]);
+    const linkA = host.querySelector<HTMLAnchorElement>('a[href="/p/表示中"]')!;
+    const linkB = host.querySelector<HTMLAnchorElement>('a[href="/p/別ページ"]')!;
+    const clickA = new MouseEvent("click", { bubbles: true, cancelable: true, ctrlKey: true });
+    const clickB = new MouseEvent("click", { bubbles: true, cancelable: true, ctrlKey: true });
+    act(() => {
+      linkA.dispatchEvent(clickA);
+      linkB.dispatchEvent(clickB);
+    });
+    expect(clickA.defaultPrevented).toBe(true);
+    expect(clickB.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(linkB);
+    expect(mocks.navigate).not.toHaveBeenCalled();
+    expect(linkA.closest(".ws-page-row")?.classList.contains("is-selected")).toBe(true);
+    expect(linkB.closest(".ws-page-row")?.classList.contains("is-selected")).toBe(true);
+
+    const copyKey = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ctrlKey: true, key: "c" });
+    act(() => {
+      linkB.dispatchEvent(copyKey);
+    });
+    expect(copyKey.defaultPrevented).toBe(true);
+    expect(mocks.toast).toHaveBeenCalledWith("2ページをコピーしました");
+
+    const pasteKey = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ctrlKey: true, key: "v" });
+    act(() => {
+      linkB.dispatchEvent(pasteKey);
+    });
+    expect(pasteKey.defaultPrevented).toBe(true);
+    expect(mocks.copyPages).toHaveBeenCalledWith(["表示中", "別ページ"], null);
+    expect(mocks.toast).toHaveBeenCalledWith("2ページを未分類へペーストしました");
+  });
+
+  it("修飾キーなしのノート選択ではページへ移動する", () => {
+    const link = host.querySelector<HTMLAnchorElement>('a[href="/p/別ページ"]')!;
+    act(() => link.click());
+    expect(mocks.navigate).toHaveBeenCalledWith("/p/別ページ");
+    expect(mocks.onNavigate).toHaveBeenCalledOnce();
   });
 
   it("未保存ページは復元できないことを確認する", () => {

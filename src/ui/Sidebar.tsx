@@ -8,7 +8,7 @@ import { ancestors, buildTree, droppedInto, movedFolder, type WsNode } from "../
 import { useStore } from "../lib/useStore";
 import { newPage } from "./App";
 import { toast } from "./toast";
-import { isMac } from "./util";
+import { isMac, isTypingTarget } from "./util";
 
 /** 未分類（ワークスペースなし）の開閉に使うキー。ワークスペース名には使えない文字 */
 const LOOSE = "\u0000";
@@ -232,6 +232,18 @@ export function Sidebar({ currentId, onNavigate }: { currentId: string | null; o
     onDrop: (e: DragEvent) => dropTo(e, folder),
   });
 
+  const handleSidebarKeyDown = (e: KeyboardEvent) => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.isComposing || e.repeat || isTypingTarget(e.target)) return;
+    const key = e.key.toLowerCase();
+    if (key === "c" && selected.size) {
+      e.preventDefault();
+      copySelected();
+    } else if (key === "v" && clipboard.size) {
+      e.preventDefault();
+      pasteCopied();
+    }
+  };
+
   const pageLinks = (key: string, pages: Page[]) => {
     const shown = more.has(key) ? pages : pages.slice(0, SHOW);
     return (
@@ -255,13 +267,21 @@ export function Sidebar({ currentId, onNavigate }: { currentId: string | null; o
                 e.dataTransfer!.setData(DRAG_TYPE, p.id);
                 e.dataTransfer!.effectAllowed = "move";
               }}
-              onClick={(e) => go(e, p.id)}
+              onClick={(e) => {
+                if (e.ctrlKey || e.metaKey) {
+                  e.preventDefault();
+                  togglePageSelection(p.id);
+                  e.currentTarget.focus();
+                  return;
+                }
+                go(e, p.id);
+              }}
               onKeyDown={(e) => {
                 if (!isDeleteKey(e)) return;
                 e.preventDefault();
                 removePage(p.id);
               }}
-              title="Delete キーで削除"
+              title={`${isMac ? "⌘" : "Ctrl"}+クリックで選択、Delete キーで削除`}
             >
               {p.title || "無題"}
             </a>
@@ -371,16 +391,16 @@ export function Sidebar({ currentId, onNavigate }: { currentId: string | null; o
   };
 
   return (
-    <nav class="sidebar" aria-label="ワークスペース">
+    <nav class="sidebar" aria-label="ワークスペース" onKeyDown={handleSidebarKeyDown}>
       <div class={"side-head" + (dropAt === TOP ? " is-drop" : "")} title="ワークスペースをここへドラッグすると一番上の段に戻ります" {...dropProps(TOP, null, [DRAG_WS])}>
         <span>ワークスペース</span>
         <div class="side-head-actions">
           {selected.size > 0 && <span class="ws-selected-count">{selected.size}件選択</span>}
           {selected.size > 0 && (
-            <button class="ws-text-act" title="選択したページをコピー" aria-label="選択したページをコピー" onClick={copySelected}>コピー</button>
+            <button class="ws-text-act" title={`選択したページをコピー（${isMac ? "⌘" : "Ctrl"}+C）`} aria-label="選択したページをコピー" onClick={copySelected}>コピー</button>
           )}
           {clipboard.size > 0 && (
-            <button class="ws-text-act" title="選択したペースト先へ貼り付け" aria-label="ペースト先へ貼り付け" onClick={pasteCopied}>ペースト</button>
+            <button class="ws-text-act" title={`選択したペースト先へ貼り付け（${isMac ? "⌘" : "Ctrl"}+V）`} aria-label="ペースト先へ貼り付け" onClick={pasteCopied}>ペースト</button>
           )}
           <button class="ws-act is-visible" title="新しいワークスペース" onClick={() => setAdding(true)}>
             <Icon name="plus" size={15} />
