@@ -9,6 +9,7 @@ import { WebSocketServer, type WebSocket } from "ws";
 import { createApp, httpsRedirect, who, type Hub } from "./app.ts";
 import { backupJob } from "./backup.ts";
 import { Db } from "./db.ts";
+import { folderCopy } from "./folder-copy.ts";
 import { graphClient } from "./graph.ts";
 import { meetingImporter } from "./meetings.ts";
 import { sharepointCopy } from "./sharepoint.ts";
@@ -143,6 +144,12 @@ if (keepDays > 0) {
     if (backup.due()) backup.run();
   });
   console.info(`バックアップ: 毎日 ${env.BACKUP_HOUR ?? 3} 時以降に ${env.BACKUP_DIR ?? "/backups"} へ（${keepDays}日分）`);
+}
+
+if (env.NOTE_EXPORT_DIR) {
+  const copy = folderCopy(db, env.NOTE_EXPORT_DIR, DATA_DIR);
+  every(5 * 60_000, "folder-copy", copy.run);
+  console.info(`ノートと添付の書き出し: ${env.NOTE_EXPORT_DIR}（5分おき）`);
 }
 
 const m365 = env.M365_TENANT_ID && env.M365_CLIENT_ID && env.M365_CLIENT_SECRET

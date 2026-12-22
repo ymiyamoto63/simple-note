@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { dirFor, fileNameFor, serialize } from "../shared/frontmatter.ts";
+import { dirFor, fileNameFor, relativeAttachmentLinks, serialize } from "../shared/frontmatter.ts";
 import type { Db } from "./db.ts";
 import { GraphError, type Graph } from "./graph.ts";
 
@@ -75,7 +75,7 @@ export function sharepointCopy(db: Db, graph: Graph, cfg: CopyConfig, dataDir: s
         const text = serialize({ id: r.id, title: r.title, body: r.body, folder: r.folder, pinned: !!r.pinned, createdAt: r.created_at });
         // 本文中の /f/… は SharePoint 上の attachments/… を指すように書き換える
         const rel = "../".repeat(dir.split("/").length - 1) + "attachments/";
-        await put(driveId, path, text.replace(/\]\(\/f\/([0-9a-f]{32}(?:\.[a-z0-9]{1,8})?)\)/g, `](${rel}$1)`), "text/markdown; charset=utf-8");
+        await put(driveId, path, relativeAttachmentLinks(text, rel), "text/markdown; charset=utf-8");
         if (old && old !== path) {
           await remove(driveId, old);
           taken.delete(old.toLowerCase());

@@ -1,0 +1,8 @@
+services:
+  notes:
+    volumes:
+      - type: bind
+        source: ${NOTE_EXPORT_DIR:?NOTE_EXPORT_DIR に書き出し先のホストパスを指定してください}
+        target: /note-export
+        bind:
+          create_host_path: false
