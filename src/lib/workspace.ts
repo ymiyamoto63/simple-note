@@ -65,6 +65,15 @@ export function movedFolder(folder: string | null, from: string, to: string): st
   return normalizeWorkspace(to + folder!.slice(from.length));
 }
 
+/** ワークスペースを削除した時、配下のページを置き場所の外へ出さず一段上へ移す。 */
+export function folderAfterWorkspaceDeletion(folder: string | null, ws: string): string | null | undefined {
+  if (!isUnder(folder, ws)) return undefined;
+  const parent = ws.includes("/") ? ws.slice(0, ws.lastIndexOf("/")) : null;
+  const rest = folder!.slice(ws.length);
+  if (!rest) return normalizeWorkspace(parent);
+  return normalizeWorkspace((parent ?? "") + rest);
+}
+
 /**
  * ワークスペース ws を into の中（null は一番上の段）へドラッグした時の新しい名前。
  * 自分自身や自分の配下へは移せないので null。動かない時は ws のまま
