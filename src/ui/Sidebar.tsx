@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { Page } from "../../shared/types";
 import { normalizeWorkspace } from "../../shared/frontmatter";
 import { navigate } from "../lib/router";
-import { editPage, getTick, renameWorkspace, state } from "../lib/store";
+import { deleteWorkspace, editPage, getTick, renameWorkspace, state } from "../lib/store";
 import { ancestors, buildTree, droppedInto, movedFolder, type WsNode } from "../lib/workspace";
 import { newPage } from "./App";
 import { toast } from "./toast";
@@ -94,6 +94,19 @@ export function Sidebar({ currentId, onNavigate }: { currentId: string | null; o
     setRenaming(null);
     const name = normalizeWorkspace(raw);
     if (name) move(from, join(parentOf(from), name));
+  };
+
+  const removeWorkspace = (ws: string) => {
+    if (!window.confirm(`「${ws}」を削除しますか？\n中のページは残り、一段上のワークスペースへ移ります。`)) return;
+    const n = deleteWorkspace(ws);
+    const next = new Set<string>();
+    for (const p of open) {
+      if (p === ws || p.startsWith(ws + "/")) continue;
+      next.add(p);
+    }
+    setOpen(next);
+    saveOpen(next);
+    toast(n ? `「${ws}」を削除し、${n}ページを移しました` : `「${ws}」を削除しました`);
   };
 
   /** 子ワークスペースを作る。ページが無いと残らないので最初のページも作る */
@@ -222,6 +235,16 @@ export function Sidebar({ currentId, onNavigate }: { currentId: string | null; o
               }}
             >
               <Icon name="plus" size={15} />
+            </button>
+            <button
+              class="ws-act"
+              title="ワークスペースを削除"
+              onClick={(e) => {
+                e.stopPropagation();
+                removeWorkspace(n.path);
+              }}
+            >
+              <Icon name="trash" size={14} />
             </button>
           </div>
         )}

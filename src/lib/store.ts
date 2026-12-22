@@ -1,6 +1,6 @@
 import { renameLinks } from "./links";
 import { normalizeWorkspace } from "../../shared/frontmatter";
-import { movedFolder } from "./workspace";
+import { folderAfterWorkspaceDeletion, movedFolder } from "./workspace";
 import { ulid } from "ulid";
 import type { Page } from "../../shared/types";
 import * as idb from "./idb";
@@ -304,6 +304,18 @@ export function renameWorkspace(from: string, to: string) {
   let n = 0;
   for (const p of [...state.pages.values()]) {
     const next = movedFolder(p.folder, from, to);
+    if (next === undefined || next === p.folder) continue;
+    editPage(p.id, { folder: next }, { auto: true });
+    n++;
+  }
+  return n;
+}
+
+/** ワークスペースを削除し、配下のページを一段上へ移す。削除したページ数ではなく移したページ数を返す */
+export function deleteWorkspace(ws: string) {
+  let n = 0;
+  for (const p of [...state.pages.values()]) {
+    const next = folderAfterWorkspaceDeletion(p.folder, ws);
     if (next === undefined || next === p.folder) continue;
     editPage(p.id, { folder: next }, { auto: true });
     n++;
