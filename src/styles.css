@@ -108,8 +108,8 @@ input:focus-visible, .cm-content:focus-visible { outline: none; }
 .presence-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: pulse 1.6s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: .35; } }
 .menu-wrap { position: relative; }
-.menu { position: absolute; right: 0; top: 34px; z-index: 20; display: flex; flex-direction: column; min-width: 200px; padding: 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); box-shadow: var(--shadow); animation: pop .12s var(--ease); }
-.menu button { text-align: left; border: 0; background: none; padding: 8px 10px; border-radius: 6px; font-size: 14px; }
+.menu { position: absolute; right: 0; top: 34px; z-index: 20; display: flex; flex-direction: column; width: max-content; max-width: calc(100vw - 32px); min-width: 200px; padding: 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); box-shadow: var(--shadow); animation: pop .12s var(--ease); }
+.menu button { width: 100%; white-space: nowrap; text-align: left; border: 0; background: none; padding: 8px 10px; border-radius: 6px; font-size: 14px; }
 .menu button:hover { background: var(--soft); }
 .menu .danger { color: var(--warn); }
 .title-input { display: block; width: 100%; margin: 8px 0 12px; padding: 0 6px; resize: none; overflow: hidden; field-sizing: content; overflow-wrap: anywhere; letter-spacing: -.025em; border: 0; background: none; color: var(--fg); font: 700 36px/1.3 var(--font); outline: none; }
