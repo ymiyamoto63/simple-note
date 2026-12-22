@@ -157,11 +157,21 @@ function build(view: EditorView): DecorationSet {
           case "FencedCode": {
             const first = doc.lineAt(node.from).number;
             const last = doc.lineAt(node.to).number;
+            let editing = false;
+            for (let l = first; l <= last && !editing; l++) editing = active.has(l);
+            // 編集中でなければ ``` と言語名を隠し、その行は細い余白にする
+            const marks = editing ? [] : n.getChildren("CodeMark");
+            const hidden = new Set<number>();
+            for (const m of marks) {
+              const line = doc.lineAt(m.from);
+              hidden.add(line.number);
+              out.push(hide.range(m.from, line.to));
+            }
             for (let l = first; l <= last; l++) {
               const cls = l === first ? "cm-code cm-code-first" : l === last ? "cm-code cm-code-last" : "cm-code";
-              out.push(lineDeco(cls).range(doc.line(l).from));
+              out.push(lineDeco(hidden.has(l) ? `${cls} cm-code-fence` : cls).range(doc.line(l).from));
             }
-            return;
+            return editing ? undefined : false;
           }
           case "CodeInfo":
             out.push(mark("cm-code-info").range(node.from, node.to));

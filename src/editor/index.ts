@@ -11,6 +11,7 @@ import { editorEnv, type EditorEnv } from "./env";
 import { livePreview } from "./livePreview";
 import { blocks, loadToggleState } from "./blocks";
 import { slashKeys, slashSource, wikiSource } from "./complete";
+import { codeLangSource, codeLanguages } from "./codeLang";
 import { pasteHandlers } from "./paste";
 import { copilotMenu } from "./copilotMenu";
 import { isAttachment } from "./widgets";
@@ -69,7 +70,7 @@ export function createEditor(opts: { parent: HTMLElement; doc: string; env: Edit
     closeBrackets(),
     highlightSelectionMatches(),
     EditorView.lineWrapping,
-    markdown({ base: markdownLanguage, codeLanguages: import.meta.env.VITE_DEMO === "1" ? [] : languages }),
+    markdown({ base: markdownLanguage, codeLanguages: codeLanguages(import.meta.env.VITE_DEMO === "1" ? [] : languages) }),
     syntaxHighlighting(highlight),
     foldGutter({
       markerDOM: (open) => {
@@ -80,7 +81,7 @@ export function createEditor(opts: { parent: HTMLElement; doc: string; env: Edit
     }),
     livePreview,
     blocks,
-    autocompletion({ override: [slashSource, wikiSource], icons: false, closeOnBlur: true, defaultKeymap: true, optionClass: (c) => (c.type === "slash" ? "cm-slash-item" : "") }),
+    autocompletion({ override: [slashSource, wikiSource, codeLangSource], icons: false, closeOnBlur: true, defaultKeymap: true, optionClass: (c) => (c.type === "slash" ? "cm-slash-item" : "") }),
     slashKeys,
     pasteHandlers,
     copilotMenu,

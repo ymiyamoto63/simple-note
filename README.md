@@ -101,6 +101,7 @@ SharePoint への自動コピー（下記）を有効にすると、全ページ
 ブラウザ（Preact + CodeMirror 6）
   全ページを手元のメモリと IndexedDB に持つ → 表示・検索・ページ移動は通信なし
   ↕ HTTPS（保存・差分の取得） / WebSocket wss（「変わった」「編集中」の合図）
+- コードブロックは挿入すると言語の候補（Python・C#・Java・XML・JavaScript など）が出て、選ぶと色分けされます。手で ```` ```python ```` のように書いても同じです（`py`・`cs`・`ps1` などの略称も可）。カーソルがブロックの外にある時は ```` ``` ```` を隠します。
 社内サーバー: Docker コンテナ1つ（Node.js 24 + Hono）
   ./data/notes.db  … SQLite。正本
   ./data/files/    … 添付（中身の sha256 がファイル名）
