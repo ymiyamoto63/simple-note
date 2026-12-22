@@ -238,14 +238,14 @@ export function Sidebar({ currentId, onNavigate }: { currentId: string | null; o
       <>
         {shown.map((p) => (
           <div class={"ws-page-row" + (p.id === currentId ? " is-current" : "") + (selected.has(p.id) ? " is-selected" : "")} key={p.id}>
-            <input
-              class="ws-page-check"
-              type="checkbox"
-              checked={selected.has(p.id)}
+            <button
+              class="ws-page-select"
+              type="button"
+              aria-pressed={selected.has(p.id)}
               aria-label={`「${p.title || "無題"}」をコピー対象に選択`}
-              title="コピー対象に選択"
-              onChange={() => togglePageSelection(p.id)}
-            />
+              title={selected.has(p.id) ? "コピー対象の選択を解除" : "コピー対象に選択"}
+              onClick={() => togglePageSelection(p.id)}
+            ></button>
             <a
               class="ws-page"
               href={`/p/${p.id}`}

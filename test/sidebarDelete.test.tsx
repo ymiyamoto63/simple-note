@@ -110,12 +110,15 @@ describe("左メニューからの削除", () => {
 
   it("複数ページを選択してディレクトリへペーストできる", () => {
     mocks.copyPages.mockReturnValue([page("コピー1", "開発"), page("コピー2", "開発")]);
-    const checkA = host.querySelector<HTMLInputElement>('input[aria-label="「表示中」をコピー対象に選択"]')!;
-    const checkB = host.querySelector<HTMLInputElement>('input[aria-label="「別ページ」をコピー対象に選択"]')!;
+    const selectA = host.querySelector<HTMLButtonElement>('button[aria-label="「表示中」をコピー対象に選択"]')!;
+    const selectB = host.querySelector<HTMLButtonElement>('button[aria-label="「別ページ」をコピー対象に選択"]')!;
     act(() => {
-      checkA.click();
-      checkB.click();
+      selectA.click();
+      selectB.click();
     });
+    expect(host.querySelector('input[type="checkbox"]')).toBeNull();
+    expect(selectA.getAttribute("aria-pressed")).toBe("true");
+    expect(selectA.closest(".ws-page-row")?.classList.contains("is-selected")).toBe(true);
     act(() => host.querySelector<HTMLButtonElement>('button[aria-label="選択したページをコピー"]')!.click());
     act(() => host.querySelector<HTMLButtonElement>('button[aria-label="ワークスペース「開発」"]')!.click());
     act(() => host.querySelector<HTMLButtonElement>('button[aria-label="ペースト先へ貼り付け"]')!.click());
