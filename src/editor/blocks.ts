@@ -3,7 +3,7 @@ import { type EditorState, type Range, StateEffect, StateField, type Text, Trans
 import { Decoration, type DecorationSet, EditorView, WidgetType, keymap } from "@codemirror/view";
 import { editorEnv, type SavedToggles, type ToggleOpenMap } from "./env";
 import { formatTable, splitRow } from "../lib/table";
-import { AGG_LABEL, AGG_ORDER, type AggKind, aggregate, columnInfo, filterRows, formatNum, parseFilter, sortRows } from "../lib/tableView";
+import { AGG_LABEL, AGG_ORDER, type AggKind, aggregate, aggregateAcross, columnInfo, filterRows, formatNum, parseFilter, sortRows } from "../lib/tableView";
 
 /**
  * 複数行にまたがる描画（トグル・表・Mermaid）。ブロック置換は StateField から出す必要がある。
@@ -239,13 +239,13 @@ function inlineHtml(s: string) {
  * 表の見え方（並べ替え・絞り込み・集計の種類）。本文には書かず、開いている間だけ覚える。
  * 同じ見出しの表は、編集して描き直しても同じ見え方を保つ。
  */
-type TableViewState = { sort: { col: number; dir: 1 | -1 } | null; filter: string; agg: Record<number, AggKind>; filterOpen: boolean };
+type TableViewState = { sort: { col: number; dir: 1 | -1 } | null; filter: string; agg: Record<number, AggKind>; rowAgg: AggKind; filterOpen: boolean };
 const tableViews = new WeakMap<EditorView, Map<string, TableViewState>>();
 function viewStateFor(view: EditorView, key: string): TableViewState {
   let m = tableViews.get(view);
   if (!m) tableViews.set(view, (m = new Map()));
   let st = m.get(key);
-  if (!st) m.set(key, (st = { sort: null, filter: "", agg: {}, filterOpen: false }));
+  if (!st) m.set(key, (st = { sort: null, filter: "", agg: {}, rowAgg: "sum", filterOpen: false }));
   return st;
 }
 
@@ -262,6 +262,8 @@ class TableWidget extends WidgetType {
     const body = rows.slice(1).map((cells) => ({ cells: cells.map((c) => c.text), src: cells }));
     const ncol = Math.max(header.length, ...body.map((r) => r.cells.length));
     const infos = Array.from({ length: ncol }, (_, j) => columnInfo(body.map((r) => r.cells), j));
+    const numericCols = infos.flatMap((info, j) => (info.numeric ? [j] : []));
+    const hasNumeric = numericCols.length > 0;
     const st = viewStateFor(view, header.map((h) => h.text).join("|"));
 
     const wrap = document.createElement("div");
@@ -316,13 +318,19 @@ class TableWidget extends WidgetType {
       th.appendChild(mark);
       htr.appendChild(th);
     }
+    if (hasNumeric) {
+      const th = document.createElement("th");
+      th.dataset.rowAgg = "true";
+      th.textContent = `行集計: ${AGG_LABEL[st.rowAgg]}`;
+      th.title = "クリックで行方向の集計を切り替え";
+      htr.appendChild(th);
+    }
     thead.appendChild(htr);
     const tbody = document.createElement("tbody");
     const tfoot = document.createElement("tfoot");
     table.append(thead, tbody, tfoot);
     wrap.append(tools, table);
 
-    const hasNumeric = infos.some((i) => i.numeric);
     const visible = () => {
       const conds = parseFilter(st.filter, header.map((h) => h.text));
       let shown = filterRows(body, conds);
@@ -342,14 +350,24 @@ class TableWidget extends WidgetType {
           if (c) td.dataset.pos = String(c.pos + c.text.length);
           tr.appendChild(td);
         }
+        if (hasNumeric) {
+          const td = document.createElement("td");
+          const { value, info } = aggregateAcross(r.cells, numericCols, st.rowAgg);
+          td.dataset.rowAgg = "true";
+          td.style.textAlign = "right";
+          td.title = `行方向の${AGG_LABEL[st.rowAgg]}。クリックで切り替え`;
+          td.innerHTML = `<span class="cm-agg-label">${AGG_LABEL[st.rowAgg]}</span> ${value === null ? "—" : esc(formatNum(value, info, st.rowAgg))}`;
+          tr.appendChild(td);
+        }
         tbody.appendChild(tr);
       }
-      htr.querySelectorAll<HTMLElement>("th").forEach((th, j) => {
+      htr.querySelectorAll<HTMLElement>("th[data-col]").forEach((th, j) => {
         const on = st.sort?.col === j;
         th.classList.toggle("is-sorted", on);
         th.querySelector(".cm-sort-mark")!.textContent = on ? (st.sort!.dir === 1 ? " ▲" : " ▼") : "";
       });
-      // 集計行: 数の列は 合計/平均/最大/最小（クリックで切り替え）、最初の列には件数
+      if (hasNumeric) htr.querySelector<HTMLElement>("th[data-row-agg]")!.textContent = `行集計: ${AGG_LABEL[st.rowAgg]}`;
+      // 集計行: 数の列ごとに表示中の行を集計する
       tfoot.textContent = "";
       if (hasNumeric && body.length > 1) {
         const tr = document.createElement("tr");
@@ -361,11 +379,12 @@ class TableWidget extends WidgetType {
             const kind = st.agg[j] ?? "sum";
             const v = aggregate(cells, j, kind);
             td.dataset.agg = String(j);
-            td.title = "クリックで 合計→平均→最大→最小";
+            td.title = `クリックで ${AGG_ORDER.map((k) => AGG_LABEL[k]).join("→")}`;
             td.innerHTML = `<span class="cm-agg-label">${AGG_LABEL[kind]}</span> ${v === null ? "—" : esc(formatNum(v, infos[j], kind))}`;
           } else if (j === 0) td.innerHTML = `<span class="cm-agg-label">${shown.length}件</span>`;
           tr.appendChild(td);
         }
+        if (hasNumeric) tr.appendChild(document.createElement("td"));
         tfoot.appendChild(tr);
       }
       const active = !!st.filter || !!st.sort;
@@ -432,6 +451,11 @@ class TableWidget extends WidgetType {
       if (agg) {
         const j = Number(agg.dataset.agg);
         st.agg[j] = AGG_ORDER[(AGG_ORDER.indexOf(st.agg[j] ?? "sum") + 1) % AGG_ORDER.length];
+        render();
+        return;
+      }
+      if (target.closest("[data-row-agg]")) {
+        st.rowAgg = AGG_ORDER[(AGG_ORDER.indexOf(st.rowAgg) + 1) % AGG_ORDER.length];
         render();
         return;
       }

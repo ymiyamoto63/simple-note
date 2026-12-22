@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aggregate, columnInfo, filterRows, formatNum, parseFilter, parseNum, sortRows } from "../src/lib/tableView";
+import { aggregate, aggregateAcross, columnInfo, filterRows, formatNum, parseFilter, parseNum, sortRows } from "../src/lib/tableView";
 
 const header = ["品目", "担当", "金額", "状態"];
 const rows = [
@@ -38,14 +38,25 @@ describe("表のソート・絞り込み・集計（表示だけ）", () => {
     expect(f("ぶどう")).toEqual(["**ぶどう**"]);
     expect(f("")).toHaveLength(5);
   });
-  it("集計は見えている行だけで、単位を引き継ぐ", () => {
+  it("列方向の集計は見えている行だけで、単位を引き継ぐ", () => {
     const cells = rows.map((r) => r.cells);
     const info = columnInfo(cells, 2);
     expect(aggregate(cells, 2, "sum")).toBe(13000);
     expect(formatNum(aggregate(cells, 2, "sum")!, info, "sum")).toBe("¥13,000");
+    expect(aggregate(cells, 2, "count")).toBe(4);
     expect(aggregate(cells, 2, "avg")).toBe(3250);
+    expect(aggregate(cells, 2, "median")).toBe(750);
     expect(aggregate(cells, 2, "min")).toBe(-500);
     const shown = filterRows(rows, parseFilter("担当:佐藤", header)).map((r) => r.cells);
     expect(aggregate(shown, 2, "sum")).toBe(13200);
+  });
+  it("行方向の集計は数値列だけを使い、異なる単位は混ぜて表示しない", () => {
+    const row = ["りんご", "佐藤", "¥1,200", "12.5%"];
+    const result = aggregateAcross(row, [2, 3], "sum");
+    expect(result.value).toBe(1212.5);
+    expect(result.info).toMatchObject({ prefix: "", suffix: "", decimals: 1 });
+    expect(aggregateAcross(row, [2, 3], "count").value).toBe(2);
+    expect(aggregateAcross(["1", "3", "5", "7"], [0, 1, 2, 3], "median").value).toBe(4);
+    expect(aggregateAcross(["1", "3", "5"], [0, 1, 2], "stddev").value).toBeCloseTo(Math.sqrt(8 / 3));
   });
 });

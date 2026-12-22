@@ -332,6 +332,7 @@ input:focus-visible, .cm-content:focus-visible { outline: none; }
 .cm-table-wrap.is-filtering .cm-table-filter { display: inline-block; }
 .cm-table-wrap.is-filtering .cm-table-filter-btn { display: none; }
 .cm-table th[data-col] { cursor: pointer; user-select: none; white-space: nowrap; }
+.cm-table th[data-row-agg], .cm-table td[data-row-agg] { cursor: pointer; user-select: none; white-space: nowrap; }
 .cm-table th.is-sorted { color: var(--accent, inherit); }
 .cm-sort-mark { font-size: .8em; }
 .cm-table tfoot td { background: var(--soft); font-variant-numeric: tabular-nums; border-top: 2px solid var(--line); }
