@@ -195,19 +195,39 @@ function SaveDot() {
 function Login() {
   return (
     <form
-      class="empty-hero"
+      class="login-page"
       onSubmit={(e) => {
         e.preventDefault();
         const v = (new FormData(e.currentTarget).get("name") as string) ?? "";
         if (v.trim()) void login(v);
       }}
     >
-      <h1>ノート</h1>
-      <p>はじめに、あなたの名前を入れてください。編集した人として表示されます（このブラウザに保存されます）。</p>
-      <input class="name-input" name="name" placeholder="例: 宮本" maxLength={40} autoComplete="name" ref={(el) => el?.focus()} />
-      <button class="primary" type="submit">
-        はじめる
-      </button>
+      <div class="login-card">
+        <div class="login-brand" aria-hidden="true">
+          <span class="brand-mark" />
+        </div>
+        <h1>ノートへようこそ</h1>
+        <p class="login-lead">はじめに、お名前を教えてください。</p>
+        <p class="login-note">編集した人として表示されます。</p>
+        <label class="name-field">
+          <span>お名前</span>
+          <span class="name-row">
+            <input
+              class="name-input"
+              name="name"
+              placeholder="例：宮本"
+              maxLength={40}
+              autoComplete="name"
+              required
+              ref={(el) => el?.focus()}
+            />
+            <button class="primary login-submit" type="submit">
+              はじめる
+            </button>
+          </span>
+        </label>
+        <p class="login-storage">このブラウザに保存されます</p>
+      </div>
     </form>
   );
 }

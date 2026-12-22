@@ -80,6 +80,22 @@ input:focus-visible, .cm-content:focus-visible { outline: none; }
 .empty-hero { text-align: center; padding: 16vh 0 0; }
 .empty-hero h1 { font-size: 28px; margin: 0 0 12px; }
 .empty-hero p { color: var(--muted); margin: 0 0 24px; }
+.login-page { min-height: calc(100vh - 56px); display: grid; place-items: center; align-content: center; padding: 32px 0 12vh; }
+.login-card { width: min(520px, calc(100vw - 32px)); text-align: center; animation: fade-in .24s var(--ease); }
+.login-brand { display: grid; place-items: center; width: 44px; height: 44px; margin: 0 auto 18px; border-radius: 14px; background: var(--accent-soft); }
+.login-brand .brand-mark { display: block; width: 22px; height: 22px; }
+.login-card h1 { margin: 0 0 10px; font-size: 30px; line-height: 1.25; letter-spacing: -.03em; }
+.login-lead { margin: 0; color: var(--fg); font-size: 15px; }
+.login-note { margin: 5px 0 26px; color: var(--muted); font-size: 13px; }
+.name-field { display: block; width: min(390px, 100%); margin: 0 auto; text-align: left; }
+.name-field > span:first-child { display: block; margin-bottom: 7px; color: var(--muted); font-size: 12px; font-weight: 650; }
+.name-row { display: flex; gap: 8px; }
+.name-input { flex: 1; min-width: 0; height: 46px; padding: 0 13px; border: 1px solid #dad8d2; border-radius: 10px; background: var(--panel); color: var(--fg); font: 15px var(--font); box-shadow: 0 1px 2px rgba(30, 34, 40, .04); transition: border-color .15s, box-shadow .15s; }
+.name-input::placeholder { color: #a0a3aa; }
+.name-input:hover { border-color: #c7c3ba; }
+.name-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.login-submit { flex: none; height: 46px; padding-inline: 18px; border-radius: 10px; }
+.login-storage { margin: 12px 0 0; color: var(--muted); font-size: 12px; }
 .home-foot { display: flex; align-items: center; gap: 16px; margin-top: 56px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 13px; }
 .home-foot .muted { margin-left: auto; }
 .notfound { padding: 20vh 0; text-align: center; }
@@ -261,6 +277,13 @@ input:focus-visible, .cm-content:focus-visible { outline: none; }
 
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 @media (max-width: 640px) { .main { padding: 18px 16px 40vh; } .editor-host { margin-left: 0; } .cm-foldGutter { display: none !important; } .search-trigger kbd { display: none; } }
+@media (max-width: 640px) {
+  .login-page { min-height: calc(100vh - 56px); align-content: start; padding-top: 14vh; }
+  .login-card h1 { font-size: 26px; }
+  .login-note { margin-bottom: 22px; }
+  .name-row { flex-direction: column; }
+  .login-submit { width: 100%; }
+}
 
 /* ---- デモ版 ---- */
 .demo-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 9px 20px; background: color-mix(in srgb, var(--accent-soft) 46%, var(--bg)); font-size: 13px; border-bottom: 1px solid var(--line); }
