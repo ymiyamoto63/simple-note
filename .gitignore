@@ -23,3 +23,7 @@ Thumbs.db
 
 # 配布用zip
 *.zip
+
+# E2E テスト（Playwright）の結果
+test-results/
+playwright-report/

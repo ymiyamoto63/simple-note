@@ -1,0 +1,65 @@
+import { expect, test } from "@playwright/test";
+import { createFromPalette, editor, login, uniqueTitle, waitSaved } from "./helpers.ts";
+
+test("名前を入れるとホームが開き、名前が表示される", async ({ page }) => {
+  await login(page, "宮本");
+  await expect(page.locator(".home-foot")).toContainText("宮本");
+});
+
+test("パレットからページを作って本文を書くと、サーバーに保存される", async ({ page, browser }) => {
+  await login(page);
+  const title = uniqueTitle("作成");
+  await createFromPalette(page, title);
+
+  await editor(page).click();
+  await page.keyboard.type("保存の確認用の本文");
+  await expect(editor(page)).toContainText("保存の確認用の本文");
+  await waitSaved(page);
+
+  // 手元（IndexedDB）を持たない別のブラウザから開いて、サーバーに届いたことを確かめる
+  const other = await browser.newContext();
+  const p2 = await other.newPage();
+  await login(p2, "別の人");
+  await p2.getByRole("button", { name: /ページを開く・作る/ }).click();
+  await p2.locator(".palette-input").fill(title);
+  await p2.locator(".palette-item.kind-page").filter({ hasText: title }).first().click();
+  await expect(p2.locator(".title-input")).toHaveValue(title);
+  await expect(editor(p2)).toContainText("保存の確認用の本文");
+  await other.close();
+});
+
+test("ほかの人の編集が開いている画面にすぐ届く", async ({ page, browser }) => {
+  await login(page, "書く人");
+  const title = uniqueTitle("同期");
+  await createFromPalette(page, title);
+  await waitSaved(page);
+  const url = page.url();
+
+  const other = await browser.newContext();
+  const p2 = await other.newPage();
+  await login(p2, "読む人");
+  await p2.goto(url);
+  await expect(p2.locator(".title-input")).toHaveValue(title);
+
+  await editor(page).click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type("届いた？");
+  await waitSaved(page);
+
+  await expect(editor(p2)).toContainText("届いた？");
+  await other.close();
+});
+
+test("リロードしても本文が残る", async ({ page }) => {
+  await login(page);
+  const title = uniqueTitle("再読込");
+  await createFromPalette(page, title);
+  await editor(page).click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type("# 見出し");
+  await waitSaved(page);
+
+  await page.reload();
+  await expect(page.locator(".title-input")).toHaveValue(title);
+  await expect(editor(page)).toContainText("見出し");
+});
