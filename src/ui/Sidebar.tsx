@@ -8,6 +8,7 @@ import { ancestors, buildTree, droppedInto, movedFolder, type WsNode } from "../
 import { flashWorkspace, shrinkPageRow } from "../lib/feel";
 import { useStore } from "../lib/useStore";
 import { newPage } from "./App";
+import { errorText } from "../lib/errorText";
 import { toast } from "./toast";
 import { useDone } from "./useDone";
 import { isMac, isTypingTarget } from "./util";
@@ -154,7 +155,7 @@ export function Sidebar({ currentId, onNavigate, onResize }: { currentId: string
               void done.then(async () => {
                 const back = await restorePage(itemId);
                 if (back) navigate(`/p/${back}`);
-              }),
+              }).catch((e) => toast(`元に戻せませんでした。${errorText(e)}`)),
           }
         : undefined,
     );
@@ -481,6 +482,25 @@ export function Sidebar({ currentId, onNavigate, onResize }: { currentId: string
         </div>
       )}
       {!tree.roots.length && !adding && <p class="side-empty">ページの置き場所を作れます。上の ＋ から。中に入れ子のワークスペースも作れます。</p>}
+      <div class="side-foot">
+        {[
+          ["/help", "使い方"],
+          ["/settings", "設定"],
+          ["/trash", "ゴミ箱"],
+        ].map(([href, label]) => (
+          <a
+            key={href}
+            href={href}
+            onClick={(e) => {
+              e.preventDefault();
+              navigate(href);
+              onNavigate();
+            }}
+          >
+            {label}
+          </a>
+        ))}
+      </div>
       <button
         type="button"
         class="side-resizer"

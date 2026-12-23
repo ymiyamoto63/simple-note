@@ -2,6 +2,8 @@ import { useEffect, useState } from "preact/hooks";
 import type { TrashItem } from "../../shared/types";
 import { navigate } from "../lib/router";
 import { listTrash, restorePage } from "../lib/store";
+import { errorText } from "../lib/errorText";
+import { toast } from "./toast";
 import { nameOf, timeAgo } from "./util";
 
 export function Trash() {
@@ -10,7 +12,7 @@ export function Trash() {
   useEffect(() => {
     void listTrash()
       .then(setItems)
-      .catch((e) => (setItems([]), setErr(String(e?.message ?? e))));
+      .catch((e) => (setItems([]), setErr(errorText(e))));
   }, []);
   return (
     <div class="home">
@@ -29,8 +31,13 @@ export function Trash() {
             <button
               class="ghost small"
               onClick={async () => {
-                const id = await restorePage(it.itemId);
-                if (id) navigate(`/p/${id}`);
+                try {
+                  const id = await restorePage(it.itemId);
+                  if (id) navigate(`/p/${id}`);
+                  else toast("このページはもう残っていません");
+                } catch (e) {
+                  toast(`元に戻せませんでした。${errorText(e)}`);
+                }
               }}
             >
               元に戻す

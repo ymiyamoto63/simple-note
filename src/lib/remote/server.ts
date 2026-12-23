@@ -1,7 +1,8 @@
-import type { Page, TrashItem, VersionMeta } from "../../../shared/types";
+import type { Page, ServerStatus, TrashItem, VersionMeta } from "../../../shared/types";
 import { NAME_PARAM } from "../https";
 import * as idb from "../idb";
-import { ServerError, type RelayHandlers, type Remote, type SaveResult } from "./types";
+import { noteVersion } from "../version";
+import { ServerError, type PullResult, type RelayHandlers, type Remote, type SaveResult } from "./types";
 
 /**
  * 保存先: 社内サーバー（同じオリジンの /api）。ログインは無く、各自が最初に入れた名前で編集者を表示する。
@@ -14,6 +15,9 @@ let name = "";
 let seq = 0;
 const SEQ_KEY = "srv:seq"; // ページと同じ IndexedDB に置く（片方だけ消えて取りこぼすのを防ぐ）
 
+const EPOCH_KEY = "srv:epoch";
+let epoch: string | null = null;
+
 const headers = (extra: Record<string, string> = {}) => ({ "x-user": encodeURIComponent(name), "x-client": CLIENT_ID, ...extra });
 
 /** 返事が来ないまま送信が止まり続けないように、保存と削除は待つ時間を区切る */
@@ -23,6 +27,12 @@ async function api(path: string, init: RequestInit = {}) {
   const res = await fetch(path, { ...init, headers: headers(init.headers as Record<string, string>) });
   if (!res.ok && res.status !== 409 && res.status !== 404) throw new ServerError(res.status);
   return res;
+}
+
+async function changes(since: number) {
+  const res = await api(`/api/pages?since=${since}`);
+  noteVersion(res.headers.get("x-app-version"));
+  return (await res.json()) as { pages: Page[]; removed: string[]; seq: number; epoch?: { id: string; at: number } };
 }
 
 export const serverRemote: Remote = {
@@ -41,6 +51,7 @@ export const serverRemote: Remote = {
       /* 保存できない環境では毎回たずねる */
     }
     seq = Number((await idb.kvGet<number>(SEQ_KEY)) ?? 0) || 0;
+    epoch = (await idb.kvGet<string>(EPOCH_KEY)) ?? null;
     return name || null;
   },
   async login(n?: string) {
@@ -54,16 +65,18 @@ export const serverRemote: Remote = {
     location.reload();
   },
   async pull() {
-    const res = await api(`/api/pages?since=${seq}`);
-    const j = (await res.json()) as { pages: Page[]; removed: string[]; seq: number };
-    // サーバーを作り直した（seq が戻った）ら全件を取り直す
-    if (j.seq < seq) {
-      seq = 0;
-      return serverRemote.pull();
+    let j = await changes(seq);
+    let reset: PullResult["reset"];
+    // バックアップから戻した（epoch が変わった）か、作り直した（seq が戻った）なら、全件を取り直す
+    if ((epoch && j.epoch && j.epoch.id !== epoch) || j.seq < seq) {
+      reset = { at: epoch && j.epoch && j.epoch.id !== epoch ? j.epoch.at : null };
+      j = await changes(0);
     }
     seq = j.seq;
+    epoch = j.epoch?.id ?? null;
     idb.kvSet(SEQ_KEY, seq);
-    return { changed: j.pages, removed: j.removed };
+    idb.kvSet(EPOCH_KEY, epoch);
+    return { changed: j.pages, removed: j.removed, reset };
   },
   async save(p, baseEtag): Promise<SaveResult> {
     const res = await api(`/api/pages/${p.id}`, {
@@ -86,12 +99,21 @@ export const serverRemote: Remote = {
   async listTrash(): Promise<TrashItem[]> {
     return (await api("/api/trash")).json();
   },
+  async names() {
+    const res = await api("/api/names");
+    return res.ok ? ((await res.json()) as string[]) : [];
+  },
+  async status() {
+    const res = await api("/api/status");
+    return res.ok ? ((await res.json()) as ServerStatus) : null;
+  },
   async versions(p): Promise<VersionMeta[]> {
     return (await api(`/api/pages/${p.id}/versions`)).json();
   },
   async versionContent(p, vid) {
     const res = await api(`/api/pages/${p.id}/versions/${vid}`);
-    return res.ok ? res.json() : { title: p.title, body: "" };
+    if (!res.ok) throw new ServerError(res.status); // 空の本文を返すと「この版に戻す」で白紙になる
+    return res.json();
   },
   async upload(file, fileName) {
     const res = await api("/api/files", { method: "POST", headers: { "x-filename": encodeURIComponent(fileName) }, body: file });

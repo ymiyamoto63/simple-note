@@ -14,7 +14,7 @@
 ## 構成
 
 - `server/` Node.js 24 が TypeScript をそのまま実行（ビルドなし）。Hono + `node:sqlite` + ws。DB は生 SQL（ORM なし）。
-  - `main.ts` 起動（http/https）と WebSocket、`app.ts` API、`db.ts` SQLite、`tls.ts` 証明書（ローカル CA を node:crypto で発行）、`backup.ts` 毎晩のバックアップ、`sharepoint.ts` / `meetings.ts` / `graph.ts` M365 連携
+  - `main.ts` 起動（http/https）と WebSocket、`app.ts` API、`db.ts` SQLite、`tls.ts` 証明書（ローカル CA を node:crypto で発行）、`backup.ts` 毎晩のバックアップ、`status.ts` サーバーの状態と警告、`sharepoint.ts` / `meetings.ts` / `graph.ts` M365 連携
 - `shared/` サーバーと画面で共有する型と front matter
 - `src/` 画面。Preact + CodeMirror 6、Vite でビルド
   - `lib/` ローカル優先ストア（全ページをメモリ＋IndexedDB に保持）、検索（Web Worker、線形走査）、3方向マージ、`remote/` サーバー通信
@@ -49,4 +49,6 @@ Node.js 22.18 以上（TS 直接実行のため）。Docker イメージは Node
 - 依存: サーバーが実行時に使うものだけ `dependencies`、画面側は Vite でまとめるので `devDependencies`。
 - ワークスペースの実体は `pages.folder`（`/` 区切りで入れ子）だけで、専用の表は無い（`src/lib/workspace.ts`）。タグは廃止済み（DB の `tags` 列は過去の値を残すためだけにある）。
 - ピン留め・見守り・お知らせ・「前に見た時からの変更」は端末ごとの記録で、サーバーには送らない（`src/lib/personal.ts` と `store.ts`）。`pages.pinned` は以前の共通ピンの値を残すためだけにある。
+- バックアップの DB には元と違う `epoch`（kv）を付ける。戻したことにブラウザが気付いて全件を取り直すための印なので、消さない（`db.ts`・`store.ts` の `reconcile`）。
+- 操作を足したら、使い方の画面（`src/ui/Help.tsx`）も直す。
 - M365 連携は実環境で未検証。Graph API の仕様はテストのモックが前提。

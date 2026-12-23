@@ -4,6 +4,7 @@ import { join, extname, resolve, sep } from "node:path";
 import { Hono } from "hono";
 import type { Db } from "./db.ts";
 import { normalizeWorkspace } from "../shared/frontmatter.ts";
+import { serverStatus, type StatusConfig } from "./status.ts";
 
 /** 変更の合図を配る先（WebSocket の集まり）。テストでは空の実装を渡す */
 export type Hub = { broadcast(msg: unknown, exceptId?: string): void };
@@ -24,7 +25,7 @@ export const who = (h: string | undefined) => {
 /** HTTPS の情報。httpsPort は利用者がつなぐ番号（http の画面がここへ移る）、caCert はローカル CA の証明書（配布用） */
 export type TlsInfo = { httpsPort: number; caCert: string | null };
 
-export function createApp(db: Db, hub: Hub, dataDir: string, staticDir: string | null, tls: TlsInfo | null = null) {
+export function createApp(db: Db, hub: Hub, dataDir: string, staticDir: string | null, tls: TlsInfo | null = null, status: StatusConfig | null = null) {
   const filesDir = join(dataDir, "files");
   mkdirSync(filesDir, { recursive: true });
   const app = new Hono();
@@ -41,7 +42,16 @@ export function createApp(db: Db, hub: Hub, dataDir: string, staticDir: string |
     return c.body(tls.caCert, 200, { "content-type": "application/x-x509-ca-cert", "content-disposition": 'attachment; filename="light-notes-ca.crt"', "cache-control": "no-cache" });
   });
 
-  app.get("/api/pages", (c) => c.json(db.changes(Number(c.req.query("since") ?? 0) || 0)));
+  // 同じ名前の人がいないか、名前を決める時に確かめる
+  app.get("/api/names", (c) => c.json(db.names()));
+  app.get("/api/status", (c) => (status ? c.json(serverStatus(db, status)) : c.notFound()));
+
+  // 配っている画面の版。開いたままの古い画面が、同期のついでに新しい版に気付けるようにする
+  const version = staticDir ? appVersion(join(staticDir, "index.html")) : null;
+  app.get("/api/pages", (c) => {
+    if (version) c.header("x-app-version", version);
+    return c.json(db.changes(Number(c.req.query("since") ?? 0) || 0));
+  });
 
   app.put("/api/pages/:id", async (c) => {
     const id = c.req.param("id");
@@ -139,6 +149,11 @@ export function createApp(db: Db, hub: Hub, dataDir: string, staticDir: string |
     });
   }
   return app;
+}
+
+/** ビルド時に index.html へ埋めた版（vite.config.ts の app-version） */
+function appVersion(index: string) {
+  return existsSync(index) ? (/<meta name="app-version" content="([^"]+)"/.exec(readFileSync(index, "utf8"))?.[1] ?? null) : null;
 }
 
 const MIME: Record<string, string> = {

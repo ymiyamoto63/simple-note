@@ -146,4 +146,29 @@ describe("送信の失敗から立ち直る", () => {
     await sent();
     expect(db.page(p.id)?.body).toBe("<!-- アップロード失敗: 図 (途中で画面が閉じられました) -->\n`[例](blob:abc)`");
   });
+
+  it("サーバーがバックアップから戻ったら、その後に書いたページは送り直し、残りはサーバーに合わせる", async () => {
+    const old = store.createPage({ title: "前からある", body: "一" });
+    const purged = store.createPage({ title: "消えたはず", body: "x" });
+    await sent();
+    await store.pull();
+    const at = Date.now() + 5;
+    await new Promise((r) => setTimeout(r, 20));
+    store.editPage(old.id, { body: "二" });
+    const fresh = store.createPage({ title: "後から書いた", body: "助けたい" });
+    await sent();
+    await store.pull();
+
+    // バックアップの時点（old は「一」、purged と fresh は無い）に戻す
+    db.sql.prepare("DELETE FROM pages WHERE id IN (?, ?)").run(purged.id, fresh.id);
+    db.sql.prepare("UPDATE pages SET body = '一' WHERE id = ?").run(old.id);
+    db.set("epoch", { id: "restored", at });
+    await store.pull();
+    await sent();
+    expect(store.state.pages.get(old.id)?.body).toBe("一");
+    expect(store.state.pages.has(purged.id)).toBe(false);
+    expect(db.page(purged.id)).toBeNull();
+    expect(db.page(fresh.id)?.body).toBe("助けたい");
+    expect(toasts.join()).toContain("1ページを送り直します");
+  });
 });
