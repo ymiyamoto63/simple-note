@@ -1,8 +1,8 @@
 import type { Page } from "../../shared/types";
 import { exportZip } from "../lib/export";
 import { navigate } from "../lib/router";
-import { getReferenceTick, pins, state } from "../lib/store";
-import { useMemo } from "preact/hooks";
+import { getReferenceTick, pins, serverStatus, state } from "../lib/store";
+import { useEffect, useMemo, useState } from "preact/hooks";
 import { countOver, countTasks, openTasks } from "./Tasks";
 import { newPage } from "./App";
 import { modKey, nameOf, timeAgo } from "./util";
@@ -45,6 +45,23 @@ function Greeting() {
   );
 }
 
+/** バックアップの失敗など、誰かが気付いて管理者に伝えてほしい時だけ出す。普段は何も出ない */
+function ServerWarnings() {
+  const [warnings, set] = useState<string[]>([]);
+  useEffect(() => {
+    serverStatus().then(
+      (s) => set(s?.warnings ?? []),
+      () => {},
+    );
+  }, []);
+  if (!warnings.length) return null;
+  return (
+    <a class="status-warn" href="/settings" onClick={(e) => go(e, "/settings")}>
+      {warnings.join("。")}。管理者に知らせてください。
+    </a>
+  );
+}
+
 export function Home({ onOpenPalette }: { onOpenPalette: () => void }) {
   const pages = [...state.pages.values()];
   const pinned = pages.filter((p) => pins.has(p.id));
@@ -67,6 +84,7 @@ export function Home({ onOpenPalette }: { onOpenPalette: () => void }) {
   return (
     <div class="home">
       {pages.length > 0 && <Greeting />}
+      <ServerWarnings />
       {!pages.length && (
         <div class="empty-hero">
           <h1>ようこそ</h1>
@@ -76,6 +94,11 @@ export function Home({ onOpenPalette }: { onOpenPalette: () => void }) {
           <button class="primary" onClick={() => newPage()}>
             最初のページを作る
           </button>
+          <p class="empty-help">
+            <a href="/help" onClick={(e) => go(e, "/help")}>
+              使い方を見る
+            </a>
+          </p>
         </div>
       )}
       {pages.length > 0 && (
@@ -122,7 +145,12 @@ export function Home({ onOpenPalette }: { onOpenPalette: () => void }) {
         <button class="ghost small" onClick={() => exportZip(state.pages.values())}>
           すべてMarkdownでダウンロード（zip）
         </button>
-        <span class="muted">{state.me}</span>
+        <a href="/help" onClick={(e) => go(e, "/help")}>
+          使い方
+        </a>
+        <a class="muted" href="/settings" title="名前を変える・サーバーの状態を見る" onClick={(e) => go(e, "/settings")}>
+          {state.me}
+        </a>
       </footer>
     </div>
   );

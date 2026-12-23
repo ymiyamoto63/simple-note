@@ -2,6 +2,7 @@ import { useEffect, useState } from "preact/hooks";
 import type { Page, VersionMeta } from "../../shared/types";
 import { lineDiff } from "../lib/merge";
 import { listVersions, versionContent } from "../lib/store";
+import { errorText } from "../lib/errorText";
 import { nameOf, timeAgo } from "./util";
 
 /** 履歴はサーバーが「10分おき」か「編集者が替わった時」に控えた版 */
@@ -10,16 +11,23 @@ export function History({ current, onClose, onRestore }: { current: Page; onClos
   const [sel, setSel] = useState<string | null>(null);
   const [body, setBody] = useState<{ title: string; body: string } | null>(null);
   const [err, setErr] = useState("");
+  const [bodyErr, setBodyErr] = useState("");
 
   useEffect(() => {
     void listVersions(current)
       .then(setList)
-      .catch((e) => (setList([]), setErr(String(e?.message ?? e))));
+      .catch((e) => (setList([]), setErr(errorText(e))));
   }, [current.id]);
   useEffect(() => {
     if (sel === null) return;
     setBody(null);
-    void versionContent(current, sel).then(setBody);
+    setBodyErr("");
+    let live = true;
+    versionContent(current, sel).then(
+      (b) => live && setBody(b),
+      (e) => live && setBodyErr(`この版を読み込めませんでした。${errorText(e)}`),
+    );
+    return () => void (live = false);
   }, [sel]);
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -57,6 +65,8 @@ export function History({ current, onClose, onRestore }: { current: Page; onClos
           <div class="version-view">
             {sel === null ? (
               <p class="muted">左の版を選ぶと、現在の版との差分を表示します</p>
+            ) : bodyErr ? (
+              <p class="muted">{bodyErr}</p>
             ) : !body ? (
               <p class="muted">読み込み中…</p>
             ) : (

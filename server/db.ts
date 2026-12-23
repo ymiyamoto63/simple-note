@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import type { Page, TrashItem, VersionMeta } from "../shared/types.ts";
 
@@ -23,6 +24,7 @@ type Row = {
   seq: number;
 };
 
+export type Epoch = { id: string; at: number };
 export type SaveInput = Pick<Page, "id" | "title" | "body" | "folder" | "pinned" | "createdAt">;
 export type SaveOutcome = { ok: true; page: Page } | { ok: false; current: Page | null };
 
@@ -66,6 +68,18 @@ export class Db {
     `);
   }
 
+  /**
+   * この DB の「系譜」。バックアップには別の id を付けておくので、戻すと変わり、ブラウザは全件を取り直す
+   * （戻した後に seq が前と同じ番号まで進んでも、食い違いに気付ける）。at はバックアップを取った時刻
+   */
+  get epoch(): Epoch {
+    const cur = this.get<Epoch>("epoch");
+    if (cur) return cur;
+    const next = { id: randomUUID(), at: Date.now() };
+    this.set("epoch", next);
+    return next;
+  }
+
   get<T = string>(k: string): T | null {
     const r = this.sql.prepare("SELECT v FROM kv WHERE k = ?").get(k) as { v: string } | undefined;
     return r ? (JSON.parse(r.v) as T) : null;
@@ -101,7 +115,7 @@ export class Db {
         if (since > 0) removed.push(r.id);
       } else pages.push(toPage(r));
     }
-    return { pages, removed, seq: this.seq };
+    return { pages, removed, seq: this.seq, epoch: this.epoch };
   }
 
   /**
@@ -169,6 +183,11 @@ export class Db {
     const cutoff = now - TRASH_DAYS * 86400_000;
     this.sql.prepare("DELETE FROM versions WHERE page_id IN (SELECT id FROM pages WHERE deleted_at < ?)").run(cutoff);
     return Number(this.sql.prepare("DELETE FROM pages WHERE deleted_at < ?").run(cutoff).changes);
+  }
+
+  /** 書いたことのある人の名前（履歴に残っている分も） */
+  names(): string[] {
+    return (this.sql.prepare("SELECT updated_by AS n FROM pages UNION SELECT author FROM versions").all() as { n: string }[]).map((r) => r.n);
   }
 
   versions(id: string): VersionMeta[] {

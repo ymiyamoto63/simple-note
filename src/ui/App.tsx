@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useState } from "preact/hooks";
 import { openAt } from "../lib/jump";
 import { navigate, takeRestore, usePath } from "../lib/router";
-import { createPage, login, markNoticesRead, redo, state, undo, unreadCount } from "../lib/store";
+import { createPage, markNoticesRead, redo, state, undo, unreadCount } from "../lib/store";
 import { useStore } from "../lib/useStore";
 import { Palette } from "./Palette";
 import { PageView } from "./PageView";
@@ -9,6 +9,11 @@ import { Home } from "./Home";
 import { Trash } from "./Trash";
 import { Tasks } from "./Tasks";
 import { SaveStatus } from "./SaveStatus";
+import { NameForm } from "./NameForm";
+import { Settings } from "./Settings";
+import { CrashGuard } from "./Crash";
+import { isStale, onStale, switchVersion } from "../lib/version";
+import { uploadCount } from "../lib/uploads";
 import { noticeJump, noticeText } from "./notice";
 import { plainText } from "../lib/tasks";
 import { Sidebar } from "./Sidebar";
@@ -16,12 +21,14 @@ import { isTypingTarget, modKey, nameOf, timeAgo } from "./util";
 import { lazy, memo, Suspense } from "preact/compat";
 import { openCopilot } from "../lib/copilot";
 import { copilotUrl } from "./copilot";
-import type { ToastAction } from "./toast";
+import { toast as showToast, type ToastAction } from "./toast";
 import { newNoteBody } from "../lib/newNote";
 import { getTheme, onThemeChange, setTheme } from "../lib/theme";
 import { Icon } from "./icons";
 
 const DemoBar = import.meta.env.VITE_DEMO === "1" ? lazy(() => import("../demo/DemoBar").then((m) => ({ default: m.DemoBar }))) : null;
+const Help = lazy(() => import("./Help").then((m) => ({ default: m.Help })));
+const SCREEN_TITLES: Record<string, string> = { "/tasks": "やること", "/trash": "ゴミ箱", "/settings": "設定", "/help": "使い方" };
 const MemoSidebar = memo(Sidebar);
 
 export function newPage(title = "", folder: string | null = null) {
@@ -118,6 +125,10 @@ export function App() {
         e.preventDefault();
         newPage();
       }
+      if (!mod && !e.altKey && e.key === "?" && !isTypingTarget(e.target) && !palette) {
+        e.preventDefault();
+        navigate("/help");
+      }
     };
     addEventListener("keydown", onKey);
     return () => removeEventListener("keydown", onKey);
@@ -125,7 +136,7 @@ export function App() {
 
   const pageId = path.startsWith("/p/") ? path.slice(3) : null;
   // タブ・ブックマーク・閲覧履歴で見分けられるように
-  const title = pageId ? state.pages.get(pageId)?.title.trim() || "無題" : path === "/tasks" ? "やること" : path === "/trash" ? "ゴミ箱" : "";
+  const title = pageId ? state.pages.get(pageId)?.title.trim() || "無題" : (SCREEN_TITLES[path] ?? "");
   useEffect(() => {
     document.title = title && state.ready ? `${title} - ノート` : "ノート";
   }, [title, state.ready]);
@@ -170,16 +181,21 @@ export function App() {
           <DemoBar pageId={pageId} />
         </Suspense>
       )}
+      <UpdateBar />
       {state.error && <div class="banner">{state.error}</div>}
       <div class="body">
         {state.ready && !state.needLogin && (
           <>
-            <MemoSidebar currentId={pageId} onNavigate={closeDrawer} onResize={resizeSide} />
+            <CrashGuard>
+              <MemoSidebar currentId={pageId} onNavigate={closeDrawer} onResize={resizeSide} />
+            </CrashGuard>
             {drawer && <div class="side-backdrop" onClick={() => setDrawer(false)} />}
           </>
         )}
         <div class="main-wrap">
           <main class="main">
+            {/* key を変えて、別の画面へ移ればエラーの表示も消えるようにする */}
+            <CrashGuard key={path} body={() => (pageId ? state.pages.get(pageId)?.body : undefined)}>
             {!state.ready ? null : state.needLogin ? (
               <Login />
             ) : !state.firstSyncDone ? (
@@ -192,9 +208,16 @@ export function App() {
               <Trash />
             ) : path === "/tasks" ? (
               <Tasks />
+            ) : path === "/settings" ? (
+              <Settings />
+            ) : path === "/help" ? (
+              <Suspense fallback={null}>
+                <Help />
+              </Suspense>
             ) : (
               <Home onOpenPalette={() => setPalette(true)} />
             )}
+            </CrashGuard>
           </main>
         </div>
       </div>
@@ -219,6 +242,29 @@ export function App() {
   );
 }
 
+/** サーバーが新しくなったのに、開いたままの画面が古い時の案内 */
+function UpdateBar() {
+  const [stale, set] = useState(isStale);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => onStale(() => set(true)), []);
+  if (!stale) return null;
+  return (
+    <div class="banner update-bar" role="status">
+      新しい版があります。
+      <button
+        disabled={busy}
+        onClick={() => {
+          if (uploadCount()) return showToast("添付のアップロードが終わってから切り替えてください");
+          setBusy(true);
+          void switchVersion();
+        }}
+      >
+        {busy ? "切り替えています…" : "切り替える"}
+      </button>
+    </div>
+  );
+}
+
 function ThemeToggle() {
   const [theme, set] = useState(getTheme);
   useEffect(() => onThemeChange(() => set(getTheme())), []);
@@ -234,14 +280,7 @@ function ThemeToggle() {
 /** ログインは無い。誰が書いたかを表示するための名前を、最初に一度だけ入れてもらう */
 function Login() {
   return (
-    <form
-      class="login-page"
-      onSubmit={(e) => {
-        e.preventDefault();
-        const v = (new FormData(e.currentTarget).get("name") as string) ?? "";
-        if (v.trim()) void login(v);
-      }}
-    >
+    <div class="login-page">
       <div class="login-card">
         <div class="login-brand" aria-hidden="true">
           <span class="brand-mark" />
@@ -249,26 +288,10 @@ function Login() {
         <h1>ノートへようこそ</h1>
         <p class="login-lead">はじめに、お名前を教えてください。</p>
         <p class="login-note">編集した人として表示されます。</p>
-        <label class="name-field">
-          <span>お名前</span>
-          <span class="name-row">
-            <input
-              class="name-input"
-              name="name"
-              placeholder="例：宮本"
-              maxLength={40}
-              autoComplete="name"
-              required
-              ref={(el) => el?.focus()}
-            />
-            <button class="primary login-submit" type="submit">
-              はじめる
-            </button>
-          </span>
-        </label>
-        <p class="login-storage">このブラウザに保存されます</p>
+        <NameForm submit="はじめる" autoFocus />
+        <p class="login-storage">このブラウザに保存されます。後から「設定」で変えられます</p>
       </div>
-    </form>
+    </div>
   );
 }
 

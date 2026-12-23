@@ -1,0 +1,62 @@
+import { useEffect, useState } from "preact/hooks";
+import type { DiskSpace, ServerStatus } from "../../shared/types";
+import { errorText } from "../lib/errorText";
+import { serverStatus, state } from "../lib/store";
+import { NameForm } from "./NameForm";
+import { timeAgo } from "./util";
+
+const size = (n: number) => (n >= 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(1)} GB` : n >= 1024 ** 2 ? `${Math.round(n / 1024 ** 2)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+const when = (t: number) => new Date(t).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+const space = (d: DiskSpace) => (d ? `空き ${size(d.free)} / ${size(d.total)}` : "分かりません");
+
+/** 名前の変更と、サーバーの調子（バックアップ・ディスク） */
+export function Settings() {
+  const [status, setStatus] = useState<ServerStatus | null | undefined>(undefined);
+  const [err, setErr] = useState("");
+  useEffect(() => {
+    serverStatus().then(setStatus, (e) => setErr(errorText(e)));
+  }, []);
+  const b = status?.backup;
+  return (
+    <div class="home settings">
+      <h1>設定</h1>
+      <section>
+        <h2>名前</h2>
+        <NameForm key={state.me} submit="変更する" />
+        <p class="muted">これから書く分に付きます。過去に書いたページの名前は変わりません。「@前の名前」と書かれたお知らせとやることは、新しい名前には届かなくなります。</p>
+      </section>
+      {(err || status !== null) && (
+        <section>
+          <h2>サーバーの状態</h2>
+          {err && <p class="muted">{err}</p>}
+          {!err && status === undefined && <p class="muted">読み込み中…</p>}
+          {status?.warnings.map((w) => (
+            <p class="status-warn">{w}。管理者に知らせてください。</p>
+          ))}
+          {status && (
+            <dl class="status">
+              <dt>最後のバックアップ</dt>
+              <dd>{!b ? "自動バックアップは止めてあります" : b.last ? `${when(b.last.at)}（${timeAgo(b.last.at)}）・${b.last.pages}ページ・${size(b.last.size)}` : "まだありません。毎晩1回、自動で取ります"}</dd>
+              {b?.error && (
+                <>
+                  <dt>失敗の理由</dt>
+                  <dd>
+                    {when(b.error.at)}　{b.error.message}
+                  </dd>
+                </>
+              )}
+              <dt>サーバーのディスク</dt>
+              <dd>{space(status.dataDisk)}</dd>
+              {b && (
+                <>
+                  <dt>バックアップ先のディスク</dt>
+                  <dd>{space(status.backupDisk)}</dd>
+                </>
+              )}
+            </dl>
+          )}
+        </section>
+      )}
+    </div>
+  );
+}

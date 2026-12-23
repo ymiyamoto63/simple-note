@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { defineConfig } from "vite";
 import preact from "@preact/preset-vite";
 import { defaultHosts, ensureLocalCerts } from "./server/tls.ts";
@@ -11,6 +12,15 @@ const tls = process.env.DEV_HTTPS === "1" ? ensureLocalCerts("data/tls", default
 export default defineConfig({
   plugins: [
     preact(),
+    // 画面の版。中身のハッシュ入りのファイル名が並んだ index.html から作るので、何か変われば必ず変わる
+    {
+      name: "app-version",
+      apply: "build",
+      transformIndexHtml: {
+        order: "post",
+        handler: (html) => ({ html, tags: [{ tag: "meta", attrs: { name: "app-version", content: createHash("sha256").update(html).digest("hex").slice(0, 12) }, injectTo: "head" }] }),
+      },
+    },
     // 開発中もスマホに CA を入れられるように /ca.crt を配る
     tls && {
       name: "ca-crt",

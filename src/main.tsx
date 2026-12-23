@@ -3,10 +3,18 @@ import { App } from "./ui/App";
 import { boot, state } from "./lib/store";
 import { moveToHttps } from "./lib/https";
 import { followOtherTabs } from "./lib/theme";
+import { watchMissingParts } from "./lib/version";
+import { CrashGuard } from "./ui/Crash";
 import "./styles.css";
 
 followOtherTabs();
-render(<App />, document.getElementById("app")!);
+watchMissingParts();
+render(
+  <CrashGuard>
+    <App />
+  </CrashGuard>,
+  document.getElementById("app")!,
+);
 void boot().then(() => {
   if (import.meta.env.PROD && import.meta.env.VITE_DEMO !== "1") void moveToHttps(state.me, () => state.outbox.size > 0 || state.saveState === "pending");
 });

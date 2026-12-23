@@ -5,6 +5,11 @@ export async function login(page: Page, name = "テスト") {
   await page.goto("/");
   await page.getByPlaceholder("例：宮本").fill(name);
   await page.getByRole("button", { name: "はじめる" }).click();
+  // テストどうしでデータを共有するので、同じ名前がすでに使われていることがある
+  const mine = page.getByRole("button", { name: /これは自分です/ });
+  const home = page.locator(".home, .page").first();
+  await expect(mine.or(home)).toBeVisible();
+  if (await mine.isVisible()) await mine.click();
   await expect(page.getByPlaceholder("例：宮本")).toBeHidden();
 }
 
