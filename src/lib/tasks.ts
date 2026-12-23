@@ -1,4 +1,5 @@
 import type { Page } from "../../shared/types";
+import { withoutDue } from "./due";
 import { mentions, sameName } from "./people";
 
 /** 本文の未完了チェック（- [ ]）。line は 0 始まりの行番号、raw はその行そのもの */
@@ -44,7 +45,8 @@ export function tasksOf(page: Page): Task[] {
 /** 自分の分か。@名前 のほか、Teams の議事録の宿題（末尾の「（担当者名）」）も拾う */
 export function isMyTask(raw: string, me: string, people: Iterable<string>) {
   if (!me) return false;
-  const owner = /[（(]([^（()）]+)[)）]\s*$/.exec(raw)?.[1];
+  // 「送る（佐藤）〆12/25」のように後ろに期限が付いていても担当者とみなす
+  const owner = /[（(]([^（()）]+)[)）]\s*$/.exec(withoutDue(raw))?.[1];
   return (!!owner && sameName(owner, me)) || mentions(raw, me, people);
 }
 

@@ -3,7 +3,7 @@ import { exportZip } from "../lib/export";
 import { navigate } from "../lib/router";
 import { getReferenceTick, pins, state } from "../lib/store";
 import { useMemo } from "preact/hooks";
-import { countTasks, openTasks } from "./Tasks";
+import { countOver, countTasks, openTasks } from "./Tasks";
 import { newPage } from "./App";
 import { modKey, nameOf, timeAgo } from "./util";
 import { Icon } from "./icons";
@@ -49,7 +49,10 @@ export function Home({ onOpenPalette }: { onOpenPalette: () => void }) {
   const pages = [...state.pages.values()];
   const pinned = pages.filter((p) => pins.has(p.id));
   const tick = getReferenceTick("");
-  const myTasks = useMemo(() => countTasks(openTasks(true)), [tick]);
+  const [myTasks, overdue] = useMemo(() => {
+    const mine = openTasks(true);
+    return [countTasks(mine), countOver(mine)];
+  }, [tick]);
   const recent = state.recent
     .map((r) => state.pages.get(r.id))
     .filter((p): p is Page => !!p)
@@ -79,6 +82,7 @@ export function Home({ onOpenPalette }: { onOpenPalette: () => void }) {
         <a class="row tasks-link" href="/tasks" onClick={(e) => go(e, "/tasks")}>
           <span class="row-icon"><Icon name="check" size={15} /></span>
           <span class="row-title">やること</span>
+          {overdue > 0 && <span class="task-due is-over">期限切れ {overdue}件</span>}
           <span class="row-meta">{myTasks ? `自分の分 ${myTasks}件` : "全ページの未完了チェック"}</span>
         </a>
       )}

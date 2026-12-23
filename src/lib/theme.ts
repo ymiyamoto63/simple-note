@@ -31,6 +31,13 @@ export function setTheme(theme: Theme) {
   apply(theme);
 }
 
+/** 覚えている配色は変えずに、一時的に明るくする（印刷用）。戻す関数を返す */
+export function lightForNow() {
+  const before = getTheme();
+  apply("light");
+  return () => apply(before);
+}
+
 /** 同じブラウザの別のタブで切り替えたら、こちらも合わせる */
 export function followOtherTabs() {
   addEventListener("storage", (e) => {

@@ -15,6 +15,8 @@ export type EditorEnv = {
   title: () => string;
   /** @ の後に出す名前（ページを書いたことのある人） */
   people: () => string[];
+  /** 画像を大きく出す */
+  openImage: (url: string, alt: string) => void;
   /** 添付の PDF を画面の中で開く */
   openPdf: (url: string, name: string) => void;
   copilot: { prompts: () => CopilotPrompt[]; url: () => string; editPrompts: () => void };
