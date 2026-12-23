@@ -5,9 +5,11 @@ import { normalizeWorkspace } from "../../shared/frontmatter";
 import { navigate } from "../lib/router";
 import { copyPages, deletePage, deleteWorkspace, editPage, getWorkspaceTick, recordUndo, renameWorkspace, restorePage, state } from "../lib/store";
 import { ancestors, buildTree, droppedInto, movedFolder, type WsNode } from "../lib/workspace";
+import { flashWorkspace, shrinkPageRow } from "../lib/feel";
 import { useStore } from "../lib/useStore";
 import { newPage } from "./App";
 import { toast } from "./toast";
+import { useDone } from "./useDone";
 import { isMac, isTypingTarget } from "./util";
 
 /** 未分類（ワークスペースなし）の開閉に使うキー。ワークスペース名には使えない文字 */
@@ -49,6 +51,7 @@ export function Sidebar({ currentId, onNavigate, onResize }: { currentId: string
   const [addingIn, setAddingIn] = useState<string | null>(null);
   const [dropAt, setDropAt] = useState<string | null>(null);
   const [selected, setSelected] = useState(new Set<string>());
+  const [copied, markCopied] = useDone();
   const [clipboard, setClipboard] = useState(new Set<string>());
   const [pasteDestination, setPasteDestination] = useState<string | null>(null);
 
@@ -124,6 +127,7 @@ export function Sidebar({ currentId, onNavigate, onResize }: { currentId: string
     const itemId = page.itemId;
     const message = itemId ? "ゴミ箱へ移動します。" : "まだ保存されていないため、元に戻せません。";
     if (!window.confirm(`「${title}」を削除しますか？\n${message}`)) return;
+    shrinkPageRow(page.id);
     const done = deletePage(page.id);
     if (itemId) {
       let restoredId: string | null = null;
@@ -168,6 +172,7 @@ export function Sidebar({ currentId, onNavigate, onResize }: { currentId: string
   const copySelected = () => {
     if (!selected.size) return;
     setClipboard(new Set(selected));
+    markCopied("selected");
     toast(`${selected.size}ページをコピーしました`);
   };
 
@@ -181,6 +186,7 @@ export function Sidebar({ currentId, onNavigate, onResize }: { currentId: string
       else next.add(LOOSE);
       setOpen(next);
       saveOpen(next);
+      flashWorkspace(pasteDestination);
       toast(`${copies.length}ページを${destination}へペーストしました`);
     }
   };
@@ -209,13 +215,17 @@ export function Sidebar({ currentId, onNavigate, onResize }: { currentId: string
       // ワークスペースを別のワークスペースの中（または一番上の段）へ
       const to = droppedInto(ws, folder);
       if (to === null) toast("自分の中には移せません");
-      else move(ws, to);
+      else {
+        move(ws, to);
+        if (to !== ws) flashWorkspace(to);
+      }
       return;
     }
     const id = e.dataTransfer?.getData(DRAG_TYPE);
     const p = id ? state.pages.get(id) : undefined;
     if (!p || p.folder === folder) return;
     editPage(p.id, { folder });
+    flashWorkspace(folder);
     toast(`「${p.title || "無題"}」を${folder ? `「${folder}」` : "未分類"}に移しました`);
   };
   const dropProps = (key: string, folder: string | null, accept: string[] = [DRAG_TYPE, DRAG_WS]) => ({
@@ -268,7 +278,7 @@ export function Sidebar({ currentId, onNavigate, onResize }: { currentId: string
     return (
       <>
         {shown.map((p) => (
-          <div class={"ws-page-row" + (p.id === currentId ? " is-current" : "") + (selected.has(p.id) ? " is-selected" : "")} key={p.id}>
+          <div class={"ws-page-row" + (p.id === currentId ? " is-current" : "") + (selected.has(p.id) ? " is-selected" : "")} key={p.id} data-page={p.id}>
             <button
               class="ws-page-select"
               type="button"
@@ -327,6 +337,7 @@ export function Sidebar({ currentId, onNavigate, onResize }: { currentId: string
         ) : (
           <div
             class="ws-row"
+            data-ws={n.path}
             draggable
             onDragStart={(e) => {
               e.stopPropagation();
@@ -428,7 +439,7 @@ export function Sidebar({ currentId, onNavigate, onResize }: { currentId: string
         <div class="side-head-actions">
           {selected.size > 0 && <span class="ws-selected-count">{selected.size}件選択</span>}
           {selected.size > 0 && (
-            <button class="ws-text-act" title={`選択したページをコピー（${isMac ? "⌘" : "Ctrl"}+C）`} aria-label="選択したページをコピー" onClick={copySelected}>コピー</button>
+            <button class="ws-text-act" title={`選択したページをコピー（${isMac ? "⌘" : "Ctrl"}+C）`} aria-label="選択したページをコピー" onClick={copySelected}>{copied === "selected" ? <Icon name="done" size={14} /> : "コピー"}</button>
           )}
           {clipboard.size > 0 && (
             <button class="ws-text-act" title={`選択したペースト先へ貼り付け（${isMac ? "⌘" : "Ctrl"}+V）`} aria-label="ペースト先へ貼り付け" onClick={pasteCopied}>ペースト</button>
@@ -458,7 +469,7 @@ export function Sidebar({ currentId, onNavigate, onResize }: { currentId: string
       {tree.roots.map(node)}
       {tree.loose.length > 0 && (
         <div class={"ws-node" + (dropAt === LOOSE ? " is-drop" : "")} {...dropProps(LOOSE, null, [DRAG_TYPE])}>
-          <div class={"ws-row is-loose" + (pasteDestination === null && clipboard.size > 0 ? " is-paste-target" : "")} onClick={() => {
+          <div data-ws="" class={"ws-row is-loose" + (pasteDestination === null && clipboard.size > 0 ? " is-paste-target" : "")} onClick={() => {
             setPasteDestination(null);
             toggle(LOOSE);
           }}>

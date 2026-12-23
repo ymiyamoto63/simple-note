@@ -16,7 +16,7 @@ const go = (e: MouseEvent, path: string) => {
 function Row({ p }: { p: Page }) {
   return (
     <a class="row" href={`/p/${p.id}`} onClick={(e) => go(e, `/p/${p.id}`)}>
-      <span class="row-icon">{pins.has(p.id) ? <Icon name="star" size={15} filled /> : <Icon name="page" size={15} />}</span>
+      <span class="row-icon">{pins.has(p.id) ? <Icon name="pin" size={15} filled /> : <Icon name="page" size={15} />}</span>
       <span class="row-title">{p.title || "無題"}</span>
       {p.folder && <span class="row-folder">{p.folder}</span>}
       <span class="row-meta">{timeAgo(p.updatedAt)}</span>

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { changedSpots } from "../src/lib/merge";
 import { mentions, mentionText, peopleOf } from "../src/lib/people";
-import { isMyTask, parseTasks, setTask } from "../src/lib/tasks";
+import { isMyTask, listDone, parseTasks, setTask } from "../src/lib/tasks";
 
 const people = ["佐藤", "佐藤太郎", "山田 花子", "sato"];
 
@@ -51,5 +51,24 @@ describe("前に見た時からの変更", () => {
     expect(changedSpots("a\nb\nc\nd", "a\nB\nB2\nc")).toEqual({ spots: [{ line: 2, lines: 2 }, { line: 5, lines: 0 }], added: 2, removed: 2 });
     expect(changedSpots("a\nb", "a\n\nb")).toEqual({ spots: [], added: 0, removed: 0 });
     expect(changedSpots("a", "a").spots).toEqual([]);
+  });
+});
+
+describe("リストを全部終えたか", () => {
+  const at = (body: string, line: number) => listDone(body, line);
+  it("そのリストのチェックが全部済んだ時だけ true", () => {
+    expect(at("- [x] 一\n- [x] 二", 1)).toBe(true);
+    expect(at("- [x] 一\n- [ ] 二", 0)).toBe(false);
+    expect(at("- [x] 一\n  - [ ] 入れ子\n- [x] 二", 2)).toBe(false);
+    expect(at("> - [x] 一\n> - [X] 二", 0)).toBe(true);
+  });
+  it("空行をはさんだ項目は続き、段落や見出しの先は別のリスト", () => {
+    expect(at("- [x] 一\n\n- [ ] 二", 0)).toBe(false);
+    expect(at("- [ ] 別\n\n## 見出し\n- [x] 一\n- [x] 二\n\n本文\n- [ ] 別", 3)).toBe(true);
+  });
+  it("1つだけのチェックやリストの外では false", () => {
+    expect(at("- [x] 一", 0)).toBe(false);
+    expect(at("本文", 0)).toBe(false);
+    expect(at("", 5)).toBe(false);
   });
 });

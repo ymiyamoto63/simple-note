@@ -1,0 +1,102 @@
+import { expect, test, type Page } from "@playwright/test";
+import { createFromPalette, editor, login, uniqueTitle, waitSaved } from "./helpers.ts";
+
+// 操作の手応え。短い動きは一瞬で消えるので、始まったことを画面側で記録して確かめる
+const record = (page: Page) =>
+  page.addInitScript(`
+    window.__moves = [];
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (frames, opts) {
+      window.__moves.push((this.closest(".ws-row")?.dataset.ws ?? "") + "|" + (this.getAttribute("class") ?? this.parentElement?.className));
+      return animate.call(this, frames, opts);
+    };
+  `);
+const moves = (page: Page) => page.evaluate("window.__moves.splice(0)") as Promise<string[]>;
+
+test("リンクのコピーとピン留めは、押したボタンが応える", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await record(page);
+  await login(page);
+  await createFromPalette(page, uniqueTitle("手応え"));
+  await page.getByTitle("メニュー").click();
+  await page.getByRole("button", { name: "リンクをコピー" }).click();
+  await expect(page.locator(".menu .did")).toHaveText("コピーしました");
+  await expect(page.locator(".menu")).toBeHidden();
+  expect(await page.evaluate("navigator.clipboard.readText()")).toBe(page.url());
+
+  await moves(page);
+  const pin = page.getByTitle("ピン留め（自分だけ）");
+  await pin.click();
+  await expect(pin).toHaveAttribute("aria-pressed", "true");
+  expect(await moves(page)).toEqual(["|ic"]);
+  await pin.click(); // 外す時は動かさない
+  expect(await moves(page)).toEqual([]);
+});
+
+test("チェックすると線が引かれ、最後の1つで粒がはじけて片付く", async ({ page }) => {
+  await record(page);
+  await login(page);
+  await createFromPalette(page, uniqueTitle("達成感"));
+  await editor(page).click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.insertText("\n- [ ] 一つ目\n- [ ] 二つ目");
+  const boxes = page.locator(".cm-content .cm-task");
+  await moves(page);
+  await boxes.first().click();
+  expect(await moves(page)).toEqual(["|cm-task-done"]);
+  await boxes.last().click();
+  const last = await moves(page);
+  expect(last.filter((m) => m === "|burst")).toHaveLength(10);
+  await expect(page.locator(".burst")).toHaveCount(0);
+  await expect(page.locator(".cm-task.is-checked")).toHaveCount(2);
+});
+
+test("移した先が光り、消したページの行は縮んで残らない", async ({ page }) => {
+  await record(page);
+  await login(page);
+  const title = uniqueTitle("移動");
+  const ws = uniqueTitle("置き場");
+  await createFromPalette(page, title);
+  await moves(page);
+  await page.locator(".folder-input").fill(ws);
+  await page.locator(".folder-input").press("Enter");
+  await expect.poll(() => moves(page)).toEqual([`${ws}|ws-row`]);
+  await waitSaved(page);
+  const row = page.locator(".ws-page-row", { hasText: title });
+  await expect(row).toHaveCount(1);
+  await page.getByTitle("メニュー").click();
+  await page.getByRole("button", { name: "ゴミ箱へ移動" }).click();
+  await expect(row).toHaveCount(0);
+  await page.getByRole("button", { name: "元に戻す" }).click();
+  await expect(row).toHaveCount(1);
+});
+
+test("Ctrl+S ですぐ保存して ✓ を出し、届かない時は ✓ を出さずに知らせる", async ({ page }) => {
+  await login(page);
+  await createFromPalette(page, uniqueTitle("保存"));
+  await editor(page).click();
+  await page.keyboard.insertText("本文");
+  await page.keyboard.press("Control+s");
+  await expect(page.locator(".save-dot.is-reply")).toBeVisible();
+  await expect(page.locator(".save-dot.is-reply")).toHaveCount(0);
+
+  await page.route("**/api/**", (r) => r.abort());
+  await page.keyboard.insertText("続き");
+  await page.keyboard.press("Control+s");
+  await expect(page.locator(".toast")).toContainText("この端末には保存済みです");
+  await expect(page.locator(".save-dot.is-reply")).toHaveCount(0);
+});
+
+test("動きを減らす設定では動かさない", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await record(page);
+  await login(page);
+  await createFromPalette(page, uniqueTitle("静か"));
+  await page.getByTitle("ピン留め（自分だけ）").click();
+  await editor(page).click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.insertText("\n- [x] 一つ目\n- [ ] 二つ目");
+  await page.locator(".cm-content .cm-task").last().click();
+  await expect(page.locator(".cm-task.is-checked")).toHaveCount(2);
+  expect(await moves(page)).toEqual([]);
+});
