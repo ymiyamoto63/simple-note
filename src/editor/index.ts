@@ -1,5 +1,5 @@
-import { EditorState, Transaction, type Extension } from "@codemirror/state";
-import { EditorView, keymap, drawSelection, placeholder, dropCursor } from "@codemirror/view";
+import { Compartment, EditorState, Transaction, type Extension } from "@codemirror/state";
+import { EditorView, ViewPlugin, keymap, drawSelection, placeholder, dropCursor } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { languages } from "@codemirror/language-data";
@@ -16,6 +16,7 @@ import { pasteHandlers } from "./paste";
 import { copilotMenu } from "./copilotMenu";
 import { isAttachment } from "./widgets";
 import { voiceInput } from "./voice";
+import { getTheme, onThemeChange } from "../lib/theme";
 
 const highlight = HighlightStyle.define([
   { tag: t.heading, fontWeight: "700" },
@@ -59,9 +60,18 @@ const linkClicks = EditorView.domEventHandlers({
   },
 });
 
+/** CodeMirror 標準の部品（検索パネル・括弧の強調など）の色も、画面の配色に合わせる */
+const darkness = new Compartment();
+const isDark = () => EditorView.darkTheme.of(getTheme() === "dark");
+const followTheme = ViewPlugin.define((view) => ({
+  destroy: onThemeChange(() => view.dispatch({ effects: darkness.reconfigure(isDark()) })),
+}));
+
 export function createEditor(opts: { parent: HTMLElement; doc: string; env: EditorEnv; onChange: (doc: string) => void; onFocusTitle?: () => void }) {
   const extensions: Extension[] = [
     editorEnv.of(opts.env),
+    darkness.of(isDark()),
+    followTheme,
     history(),
     drawSelection(),
     dropCursor(),

@@ -96,3 +96,36 @@ test("目次は横幅に余裕があれば右ペインに表示され、狭け�
   await expect(page).toHaveURL((url) => decodeURIComponent(url.hash) === "#詳細");
   await expect(toc).toBeHidden();
 });
+
+test("ダークモードに切り替えると、図や検索パネルも暗くなり、リロードしても残る", async ({ page }) => {
+  await login(page);
+  await createFromPalette(page, uniqueTitle("配色"));
+  await editor(page).click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.insertText("\n```mermaid\nflowchart LR\n  A[開始] --> B[終了]\n```\n\n本文");
+  const body = page.locator("body");
+  const node = page.locator(".cm-mermaid svg .node rect").first();
+  const white = "rgb(255, 255, 255)";
+  const dark = "rgb(25, 26, 29)";
+  const lightNode = "rgb(240, 241, 254)"; // Mermaid の明るいテーマの箱の色
+  await expect(node).toHaveCSS("fill", lightNode);
+  await expect(body).toHaveCSS("background-color", white);
+  await page.keyboard.press("Control+f");
+  const panel = page.locator(".cm-panels");
+  const lightPanel = "rgb(245, 245, 245)"; // CodeMirror 標準の明るいパネルの色
+  await expect(panel).toHaveCSS("background-color", lightPanel);
+
+  await page.getByRole("button", { name: "ダークモードにする" }).click();
+  await expect(body).toHaveCSS("background-color", dark);
+  await expect(node).not.toHaveCSS("fill", lightNode);
+  await expect(panel).not.toHaveCSS("background-color", lightPanel);
+  await waitSaved(page);
+
+  await page.reload();
+  await expect(body).toHaveCSS("background-color", dark);
+  await expect(node).not.toHaveCSS("fill", lightNode);
+
+  await page.getByRole("button", { name: "ライトモードにする" }).click();
+  await expect(body).toHaveCSS("background-color", white);
+  await expect(node).toHaveCSS("fill", lightNode);
+});
