@@ -6,6 +6,7 @@ import { openCell } from "./tableEdit";
 import { fold, fuzzyScore } from "../lib/normalize";
 import { dueChoices } from "../lib/due";
 import { mentionText } from "../lib/people";
+import { failedUpload, startUpload } from "../lib/uploads";
 
 type Kind = "prefix" | "block" | "inline";
 /** code は KeyboardEvent.code（配列に依らず同じキー）。表示は keyLabel */
@@ -289,10 +290,11 @@ export function insertFiles(view: EditorView, files: File[], pos: number) {
   let insertAt = pos;
   for (const file of files) {
     const isImage = file.type.startsWith("image/");
-    const local = isImage ? URL.createObjectURL(file) : "";
+    const local = isImage ? URL.createObjectURL(file) : `blob:${crypto.randomUUID()}`;
     const name = (file.name || "image").replace(/[[\]]/g, "");
     // 画像は即座に blob URL で表示し、裏でアップロードしてから URL を差し替える
-    const placeholder = isImage ? `![${name}](${local})` : `[アップロード中: ${name}](blob:${crypto.randomUUID()})`;
+    const placeholder = isImage ? `![${name}](${local})` : `[アップロード中: ${name}](${local})`;
+    const done = startUpload(local);
     const line = view.state.doc.lineAt(insertAt);
     const prefix = line.text.trim() && insertAt === line.to ? "\n" : "";
     const text = prefix + placeholder + "\n";
@@ -301,12 +303,17 @@ export function insertFiles(view: EditorView, files: File[], pos: number) {
     void env
       .upload(file)
       .then(({ url, name: finalName }) => replaceText(view, placeholder, isImage ? `![${name}](${url})` : `[${finalName}](${url})`))
-      .catch((err) => replaceText(view, placeholder, `<!-- アップロード失敗: ${name} (${String(err?.message ?? err)}) -->`))
-      .finally(() => local && setTimeout(() => URL.revokeObjectURL(local), 10_000));
+      .catch((err) => replaceText(view, placeholder, failedUpload(name, String(err?.message ?? err))))
+      .finally(() => {
+        done();
+        if (isImage) setTimeout(() => URL.revokeObjectURL(local), 10_000);
+      });
   }
 }
 
 function replaceText(view: EditorView, from: string, to: string) {
+  // 別のページへ移った後は、閉じたエディタに書いても保存されない
+  if (!view.dom.isConnected) return view.state.facet(editorEnv).replaceInPage(from, to);
   const at = view.state.doc.toString().indexOf(from);
   if (at < 0) return;
   view.dispatch({ changes: { from: at, to: at + from.length, insert: to } });

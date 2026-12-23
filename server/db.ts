@@ -112,11 +112,13 @@ export class Db {
     this.sql.exec("BEGIN IMMEDIATE");
     try {
       const cur = this.row(p.id);
-      if (cur && cur.deleted_at != null) {
+      const deleted = cur?.deleted_at != null;
+      // ゴミ箱のページ: まず「消えている」と返す。版なし（baseEtag = null）で送り直してきたら、書いた内容を失わないよう元に戻して保存する
+      if (deleted && baseEtag !== null) {
         this.sql.exec("ROLLBACK");
         return { ok: false, current: null };
       }
-      if (cur && String(cur.version) !== baseEtag) {
+      if (cur && !deleted && String(cur.version) !== baseEtag) {
         this.sql.exec("ROLLBACK");
         return { ok: false, current: toPage(cur) };
       }
@@ -128,11 +130,11 @@ export class Db {
       } else {
         const last = this.sql.prepare("SELECT created_at FROM versions WHERE page_id = ? ORDER BY created_at DESC LIMIT 1").get(p.id) as { created_at: number } | undefined;
         const changedText = cur.title !== p.title || cur.body !== p.body;
-        if (changedText && (cur.updated_by !== author || now - (last?.created_at ?? cur.created_at) >= SNAPSHOT_GAP_MS)) {
+        if (changedText && (deleted || cur.updated_by !== author || now - (last?.created_at ?? cur.created_at) >= SNAPSHOT_GAP_MS)) {
           this.sql.prepare("INSERT INTO versions (page_id, title, body, author, created_at) VALUES (?, ?, ?, ?, ?)").run(p.id, cur.title, cur.body, cur.updated_by, cur.updated_at);
         }
         this.sql
-          .prepare("UPDATE pages SET title = ?, body = ?, folder = ?, pinned = ?, version = version + 1, updated_by = ?, updated_at = ?, seq = ? WHERE id = ?")
+          .prepare("UPDATE pages SET title = ?, body = ?, folder = ?, pinned = ?, version = version + 1, updated_by = ?, updated_at = ?, seq = ?, deleted_at = NULL, deleted_by = NULL WHERE id = ?")
           .run(p.title, p.body, p.folder, p.pinned ? 1 : 0, author, now, seq, p.id);
       }
       this.sql.exec("COMMIT");

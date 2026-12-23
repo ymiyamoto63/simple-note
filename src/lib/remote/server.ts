@@ -1,7 +1,7 @@
 import type { Page, TrashItem, VersionMeta } from "../../../shared/types";
 import { NAME_PARAM } from "../https";
 import * as idb from "../idb";
-import type { RelayHandlers, Remote, SaveResult } from "./types";
+import { ServerError, type RelayHandlers, type Remote, type SaveResult } from "./types";
 
 /**
  * 保存先: 社内サーバー（同じオリジンの /api）。ログインは無く、各自が最初に入れた名前で編集者を表示する。
@@ -16,9 +16,12 @@ const SEQ_KEY = "srv:seq"; // ページと同じ IndexedDB に置く（片方だ
 
 const headers = (extra: Record<string, string> = {}) => ({ "x-user": encodeURIComponent(name), "x-client": CLIENT_ID, ...extra });
 
+/** 返事が来ないまま送信が止まり続けないように、保存と削除は待つ時間を区切る */
+const SEND_TIMEOUT = 30_000;
+
 async function api(path: string, init: RequestInit = {}) {
   const res = await fetch(path, { ...init, headers: headers(init.headers as Record<string, string>) });
-  if (!res.ok && res.status !== 409 && res.status !== 404) throw new Error(`サーバーエラー ${res.status}`);
+  if (!res.ok && res.status !== 409 && res.status !== 404) throw new ServerError(res.status);
   return res;
 }
 
@@ -65,6 +68,7 @@ export const serverRemote: Remote = {
   async save(p, baseEtag): Promise<SaveResult> {
     const res = await api(`/api/pages/${p.id}`, {
       method: "PUT",
+      signal: AbortSignal.timeout(SEND_TIMEOUT),
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ title: p.title, body: p.body, folder: p.folder, pinned: p.pinned, createdAt: p.createdAt, baseEtag }),
     });
@@ -73,7 +77,7 @@ export const serverRemote: Remote = {
     return { ok: true, etag: j.etag, itemId: j.itemId, updatedAt: j.updatedAt };
   },
   async trash(p) {
-    await api(`/api/pages/${p.id}`, { method: "DELETE" });
+    await api(`/api/pages/${p.id}`, { method: "DELETE", signal: AbortSignal.timeout(SEND_TIMEOUT) });
   },
   async restore(id) {
     const res = await api(`/api/trash/${id}/restore`, { method: "POST" });

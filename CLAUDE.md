@@ -22,6 +22,7 @@
   - `ui/` 画面、`demo/` サーバーをブラウザ内モックにしたデモ版
 - `public/sw.js` Service Worker
 - `test/` vitest の単体テスト
+- `.github/workflows/test.yml` PR と main への変更のたびに、型チェック・単体テスト・E2E を動かす
 - `e2e/` Playwright の E2E テスト（`*.e2e.ts`。`e2e/server.ts` が一時データで server/main.ts を http 起動）
 
 ## コマンド
