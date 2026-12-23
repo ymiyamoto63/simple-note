@@ -505,3 +505,51 @@ body.side-resizing, body.side-resizing * { cursor: col-resize !important; user-s
 @media (prefers-reduced-motion: reduce) { .icon.is-rec { animation: none; } }
 .row-icon:has(.ic[fill="currentColor"]) { color: var(--accent); }
 .side-head.is-drop { border-radius: 6px; background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
+
+/* ---- 検索から開いた言葉・前に見た時からの変更 ---- */
+.cm-hit { background: var(--sel); border-radius: 3px; box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--accent) 55%, transparent); }
+.cm-table .is-hit { background: var(--sel); }
+.cm-toggle.has-hit .cm-toggle-summary { background: var(--sel); border-radius: 3px; }
+.cm-line.cm-changed { background: color-mix(in srgb, var(--ok) 12%, transparent); box-shadow: inset 3px 0 0 var(--ok); }
+.cm-line.cm-removed-here { box-shadow: inset 0 2px 0 var(--warn); }
+.cm-table tr.is-changed > * { background: color-mix(in srgb, var(--ok) 12%, transparent); }
+.cm-table tr.is-removed-here > * { border-top: 2px solid var(--warn); }
+.cm-toggle.has-changed, .cm-mermaid.has-changed { box-shadow: inset 3px 0 0 var(--ok); }
+.changes { position: sticky; top: 64px; z-index: 5; display: flex; align-items: center; gap: 10px; margin: 4px 0 12px; padding: 7px 8px 7px 14px; border: 1px solid color-mix(in srgb, var(--ok) 45%, var(--line)); border-radius: 10px; background: color-mix(in srgb, var(--ok) 9%, var(--panel)); font-size: 13.5px; }
+.changes > span { flex: 1; min-width: 0; }
+.changes .muted { margin-left: 8px; font-size: 12px; }
+.changes button:not(.icon) { flex: none; padding: 4px 12px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); font-size: 13px; }
+.changes .icon { width: 26px; height: 26px; }
+.notice-line { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---- PDF ---- */
+.pdf-view .drawer-head { gap: 16px; font-size: 13px; }
+.pdf-view .drawer-head h3 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pdf-view .drawer-head a { flex: none; }
+.pdf-view iframe { flex: 1; width: 100%; border: 0; background: var(--soft); }
+
+/* ---- やること ---- */
+.tasks-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 24px; }
+.tasks-head h1 { margin: 0; font-size: 26px; letter-spacing: -.02em; }
+.seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 9px; background: var(--soft); }
+.seg button { padding: 5px 12px; border: 0; border-radius: 7px; background: none; color: var(--muted); font-size: 13px; }
+.seg button.is-on { background: var(--panel); color: var(--fg); font-weight: 600; box-shadow: 0 1px 3px rgba(30, 34, 40, .12); }
+.seg .count { margin-left: 6px; font-weight: 400; font-variant-numeric: tabular-nums; }
+.tasks section { margin: 24px 0; }
+.tasks h2 a { color: var(--fg); }
+.tasks h2 a:hover { text-decoration: underline; }
+.task { display: flex; align-items: flex-start; border-radius: 8px; padding: 0 8px; margin: 0 -8px; }
+.task:hover { background: var(--soft); }
+.task .cm-task { flex: none; margin: 10px 2px 0 0; padding: 0; background-color: transparent; }
+.task .cm-task.is-checked { background-color: var(--accent); }
+.task-text { flex: 1; min-width: 0; padding: 7px 8px; border: 0; background: none; text-align: left; line-height: 1.55; overflow-wrap: anywhere; }
+.task.is-done .task-text { color: var(--muted); text-decoration: line-through; }
+.tasks-empty { margin-top: 48px; text-align: center; }
+.tasks-link { margin-top: 14px; }
+.palette-foot { flex-wrap: wrap; row-gap: 6px; }
+.palette-foot > span { white-space: nowrap; }
+.palette-tips { width: 100%; }
+.palette-tips code { padding: 1px 5px; border-radius: 4px; background: var(--soft); font-family: var(--font); }
+.side-tasks { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; padding: 6px 8px; border-radius: 7px; color: var(--fg); }
+.side-tasks .ic { color: var(--muted); }
+.side-tasks:hover { background: var(--soft); }

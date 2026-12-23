@@ -1,4 +1,5 @@
 import type { SearchDoc, SearchHit, WorkerIn } from "./search.worker";
+import type { ParsedQuery } from "./query";
 import SearchWorker from "./search.worker?worker&inline";
 
 const worker = new SearchWorker();
@@ -13,24 +14,12 @@ const post = (m: WorkerIn) => worker.postMessage(m);
 export const indexDocs = (docs: SearchDoc[]) => docs.length && post({ type: "upsert", docs });
 export const removeDocs = (ids: string[]) => ids.length && post({ type: "remove", ids });
 
-export type ParsedQuery = { terms: string[]; folder: string | null; text: string };
-
-/** 「in:ワークスペース」を同じ入力欄で受け付ける（配下の入れ子も含む） */
-export function parseQuery(q: string): ParsedQuery {
-  const terms: string[] = [];
-  let folder: string | null = null;
-  for (const w of q.trim().split(/[\s　]+/)) {
-    if (!w) continue;
-    if (w.startsWith("in:") && w.length > 3) folder = w.slice(3);
-    else terms.push(w);
-  }
-  return { terms, folder, text: terms.join(" ") };
-}
+export { parseQuery, type ParsedQuery } from "./query";
 
 export function searchBodies(p: ParsedQuery, limit = 30): Promise<SearchHit[]> {
   const id = ++reqId;
   return new Promise((resolve) => {
     waiting.set(id, resolve);
-    post({ type: "query", reqId: id, terms: p.terms, folder: p.folder, limit });
+    post({ type: "query", reqId: id, terms: p.terms, filter: { folder: p.folder, by: p.by, updated: p.updated }, limit });
   });
 }

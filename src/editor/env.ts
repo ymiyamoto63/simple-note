@@ -13,6 +13,10 @@ export type EditorEnv = {
   fileUrl: (rel: string) => Promise<string>;
   /** 今のページ名（Copilot のプロンプトに差し込む） */
   title: () => string;
+  /** @ の後に出す名前（ページを書いたことのある人） */
+  people: () => string[];
+  /** 添付の PDF を画面の中で開く */
+  openPdf: (url: string, name: string) => void;
   copilot: { prompts: () => CopilotPrompt[]; url: () => string; editPrompts: () => void };
   toggles: { get: () => SavedToggles; save: (v: ToggleOpenMap) => void };
 };

@@ -53,6 +53,22 @@ describe("社内サーバー API", () => {
     expect(db.page(ID)?.body).toBe("3");
   });
 
+  it("PDF は ?view=1 の時だけ画面の中で開ける。ほかの形式は ?view=1 でもダウンロード扱い", async () => {
+    const { app } = setup();
+    const up = async (name: string) => (await (await app.request("/api/files", { method: "POST", headers: { "x-filename": name }, body: `中身 ${name}` })).json()).url as string;
+    const pdf = await up("a.pdf");
+    expect((await app.request(pdf)).headers.get("content-disposition")).toBe("attachment");
+    const view = await app.request(`${pdf}?view=1`);
+    expect(view.headers.get("content-type")).toBe("application/pdf");
+    expect(view.headers.get("content-disposition")).toBe("inline");
+    expect(view.headers.get("content-security-policy")).toBeNull();
+    for (const name of ["b.html", "c.svg"]) {
+      const res = await app.request(`${await up(name)}?view=1`);
+      expect(res.headers.get("content-disposition")).toBe("attachment");
+      expect(res.headers.get("content-security-policy")).toBe("sandbox");
+    }
+  });
+
   it("添付は sha256 名で保存し、画像以外はダウンロード扱い", async () => {
     const { app } = setup();
     const up = await app.request("/api/files", { method: "POST", headers: { "x-filename": "a.html" }, body: "<script>alert(1)</script>" });

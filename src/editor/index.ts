@@ -1,4 +1,4 @@
-import { Compartment, EditorState, Transaction, type Extension } from "@codemirror/state";
+import { Compartment, EditorState, type StateEffect, Transaction, type Extension } from "@codemirror/state";
 import { EditorView, ViewPlugin, keymap, drawSelection, placeholder, dropCursor } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
@@ -9,8 +9,12 @@ import { searchKeymap, highlightSelectionMatches } from "@codemirror/search";
 import { tags as t } from "@lezer/highlight";
 import { editorEnv, type EditorEnv } from "./env";
 import { livePreview } from "./livePreview";
-import { blocks, loadToggleState } from "./blocks";
-import { slashKeys, slashSource, wikiSource } from "./complete";
+import { blocks, loadToggleState, revealEffects } from "./blocks";
+import { mentionSource, slashKeys, slashSource, wikiSource } from "./complete";
+import { marks, setHits, setSpots, spotStarts } from "./marks";
+import { locate, type Jump } from "../lib/find";
+import { changedSpots } from "../lib/merge";
+import type { ScrollSpot } from "../lib/router";
 import { codeLangSource, codeLanguages } from "./codeLang";
 import { pasteHandlers } from "./paste";
 import { copilotMenu } from "./copilotMenu";
@@ -49,7 +53,12 @@ const linkClicks = EditorView.domEventHandlers({
     if (lineActive && !(e.metaKey || e.ctrlKey)) return false;
     e.preventDefault();
     const env = view.state.facet(editorEnv);
-    if (href.startsWith("/f/")) window.open(href, "_blank", "noopener"); // 添付（PDF・Excel など）
+    const pdf = /^\/f\/[^?#]+\.pdf$/i.test(href);
+    // 画面の中で PDF を出せないブラウザ（Android など）では、今までどおりダウンロードになる
+    if (pdf && navigator.pdfViewerEnabled) {
+      if (e.metaKey || e.ctrlKey) window.open(`${href}?view=1`, "_blank", "noopener");
+      else env.openPdf(href, el.textContent?.trim() || "PDF");
+    } else if (href.startsWith("/f/")) window.open(href, "_blank", "noopener"); // 添付（Excel など）
     else if (href.startsWith("/")) env.navigate(href);
     else if (isAttachment(href)) {
       // 添付は認証付きで取ってから開く（ポップアップを止められないよう、先に窓を開けておく）
@@ -90,8 +99,9 @@ export function createEditor(opts: { parent: HTMLElement; doc: string; env: Edit
       },
     }),
     livePreview,
+    marks,
     blocks,
-    autocompletion({ override: [slashSource, wikiSource, codeLangSource], icons: false, closeOnBlur: true, defaultKeymap: true, optionClass: (c) => (c.type === "slash" ? "cm-slash-item" : "") }),
+    autocompletion({ override: [slashSource, wikiSource, mentionSource, codeLangSource], icons: false, closeOnBlur: true, defaultKeymap: true, optionClass: (c) => (c.type === "slash" ? "cm-slash-item" : "") }),
     slashKeys,
     pasteHandlers,
     copilotMenu,
@@ -159,7 +169,49 @@ export { loadToggleState };
 /** 指定の行を画面の上の方に出す（目次・見出しへのリンク用）。カーソルは動かさない */
 export function scrollToLine(view: EditorView, line: number) {
   const n = Math.min(Math.max(1, line), view.state.doc.lines);
-  view.dispatch({ effects: EditorView.scrollIntoView(view.state.doc.line(n).from, { y: "start", yMargin: 96 }) });
+  const pos = view.state.doc.line(n).from;
+  view.dispatch({ effects: [...revealEffects(view.state, pos), EditorView.scrollIntoView(pos, { y: "start", yMargin: 96 })] });
+}
+
+/** 指定の位置を画面の中ほどに出す。閉じたトグルの中なら開く */
+function showPos(view: EditorView, pos: number, effects: StateEffect<unknown>[] = []) {
+  view.dispatch({ effects: [...effects, ...revealEffects(view.state, pos), EditorView.scrollIntoView(pos, { y: "center" })] });
+}
+
+/** 検索・やること・お知らせから開いた時に、その場所を出して光らせる。見つからなければ false */
+export function jumpTo(view: EditorView, jump: Jump) {
+  const at = locate(view.state.doc.toString(), jump);
+  if (!at) return false;
+  showPos(view, at.main.from, [setHits.of(at.hits)]);
+  return true;
+}
+
+/** 前に見た時の本文と比べて、変わった場所に色を付ける。変わっていなければ null */
+export function markChanges(view: EditorView, before: string) {
+  const c = changedSpots(before, view.state.doc.toString());
+  view.dispatch({ effects: setSpots.of(c.spots) });
+  return c.spots.length ? { count: c.spots.length, added: c.added, removed: c.removed } : null;
+}
+export const clearChanges = (view: EditorView) => view.dispatch({ effects: setSpots.of([]) });
+/** n 番目（0 始まり。最後まで行ったら先頭に戻る）の変わった場所を出す */
+export function showChange(view: EditorView, n: number) {
+  const at = spotStarts(view.state);
+  if (at.length) showPos(view, at[n % at.length]);
+}
+
+// ---- 読んでいた位置 ----
+/** 上に固定で出ている帯の高さ。本文の「画面の一番上」はこの下 */
+const TOPBAR = 56;
+export function scrollSpot(view: EditorView): ScrollSpot {
+  const y = window.scrollY;
+  const top = view.documentTop;
+  if (top >= TOPBAR) return { y };
+  const block = view.lineBlockAtHeight(TOPBAR - top);
+  return { y, pos: block.from, dy: block.top + top };
+}
+export function restoreSpot(view: EditorView, s: ScrollSpot) {
+  if (s.pos === undefined) return window.scrollTo(0, s.y);
+  view.dispatch({ effects: EditorView.scrollIntoView(Math.min(s.pos, view.state.doc.length), { y: "start", yMargin: s.dy ?? TOPBAR }) });
 }
 export { insertFiles } from "./complete";
 export { voiceStatus, installVoice, startVoice, type VoiceStatus } from "./voice";

@@ -1,7 +1,9 @@
 import type { Page } from "../../shared/types";
 import { exportZip } from "../lib/export";
 import { navigate } from "../lib/router";
-import { state } from "../lib/store";
+import { getReferenceTick, pins, state } from "../lib/store";
+import { useMemo } from "preact/hooks";
+import { countTasks, openTasks } from "./Tasks";
 import { newPage } from "./App";
 import { modKey, nameOf, timeAgo } from "./util";
 import { Icon } from "./icons";
@@ -14,7 +16,7 @@ const go = (e: MouseEvent, path: string) => {
 function Row({ p }: { p: Page }) {
   return (
     <a class="row" href={`/p/${p.id}`} onClick={(e) => go(e, `/p/${p.id}`)}>
-      <span class="row-icon">{p.pinned ? <Icon name="star" size={15} filled /> : <Icon name="page" size={15} />}</span>
+      <span class="row-icon">{pins.has(p.id) ? <Icon name="star" size={15} filled /> : <Icon name="page" size={15} />}</span>
       <span class="row-title">{p.title || "無題"}</span>
       {p.folder && <span class="row-folder">{p.folder}</span>}
       <span class="row-meta">{timeAgo(p.updatedAt)}</span>
@@ -45,7 +47,9 @@ function Greeting() {
 
 export function Home({ onOpenPalette }: { onOpenPalette: () => void }) {
   const pages = [...state.pages.values()];
-  const pinned = pages.filter((p) => p.pinned);
+  const pinned = pages.filter((p) => pins.has(p.id));
+  const tick = getReferenceTick("");
+  const myTasks = useMemo(() => countTasks(openTasks(true)), [tick]);
   const recent = state.recent
     .map((r) => state.pages.get(r.id))
     .filter((p): p is Page => !!p)
@@ -70,6 +74,13 @@ export function Home({ onOpenPalette }: { onOpenPalette: () => void }) {
             最初のページを作る
           </button>
         </div>
+      )}
+      {pages.length > 0 && (
+        <a class="row tasks-link" href="/tasks" onClick={(e) => go(e, "/tasks")}>
+          <span class="row-icon"><Icon name="check" size={15} /></span>
+          <span class="row-title">やること</span>
+          <span class="row-meta">{myTasks ? `自分の分 ${myTasks}件` : "全ページの未完了チェック"}</span>
+        </a>
       )}
       {pinned.length > 0 && (
         <section>

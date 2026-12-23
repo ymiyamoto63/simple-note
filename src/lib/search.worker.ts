@@ -1,27 +1,24 @@
 // 本文の全文検索。メインスレッドを止めないよう Web Worker で動かす。
 // 30名規模（数千ページ・数MB〜数十MB）なら、正規化済みテキストの線形走査が索引より速く、
 // 起動時の索引構築も索引分のメモリも要らない。1打鍵あたり数ms。
+import { blankMarkup } from "./find";
 import { fold } from "./normalize";
+import { type Filter, matcher } from "./query";
 
-type Doc = { id: string; title: string; display: string; folded: string; folder: string | null };
+type Doc = Omit<SearchDoc, "body"> & { display: string; folded: string };
 const docs = new Map<string, Doc>();
 
-export type SearchDoc = { id: string; title: string; body: string; folder: string | null };
+export type SearchDoc = { id: string; title: string; body: string; folder: string | null; updatedBy: string; updatedAt: number };
 export type SearchHit = { id: string; title: string; snippet: string; matchStart: number; matchEnd: number };
 export type WorkerIn =
   | { type: "upsert"; docs: SearchDoc[] }
   | { type: "remove"; ids: string[] }
-  | { type: "query"; reqId: number; terms: string[]; folder: string | null; limit: number };
+  | { type: "query"; reqId: number; terms: string[]; filter: Filter; limit: number };
 
 function index(d: SearchDoc) {
-  // HTML タグ（トグルの <details> 等）は同じ長さの空白に置き換え、検索にもスニペットにも出さない
-  // リンクや画像の URL 部分も同様に隠す（"[文字](/p/ID)" の "(/p/ID)"）
-  const blank = (m: string) => " ".repeat(m.length);
-  const display = d.body
-    .normalize("NFKC")
-    .replace(/<\/?[a-zA-Z][^>\n]*>/g, blank)
-    .replace(/\]\([^)\n]*\)/g, (m) => "]" + blank(m.slice(1)));
-  docs.set(d.id, { id: d.id, title: d.title, display, folded: fold(display), folder: d.folder ? fold(d.folder) : null });
+  const { body, ...rest } = d;
+  const display = blankMarkup(body.normalize("NFKC"));
+  docs.set(d.id, { ...rest, display, folded: fold(display) });
 }
 
 self.onmessage = (e: MessageEvent<WorkerIn>) => {
@@ -31,10 +28,10 @@ self.onmessage = (e: MessageEvent<WorkerIn>) => {
   else if (m.type === "query") {
     const t0 = performance.now();
     const terms = m.terms.map(fold).filter(Boolean);
-    const folder = m.folder ? fold(m.folder) : null;
+    const wanted = matcher(m.filter);
     const hits: (SearchHit & { score: number })[] = [];
     for (const d of docs.values()) {
-      if (folder && d.folder !== folder && !d.folder?.startsWith(folder + "/")) continue;
+      if (!wanted(d)) continue;
       let first = -1;
       let firstLen = 0;
       let score = 0;

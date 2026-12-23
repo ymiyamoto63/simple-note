@@ -1,11 +1,15 @@
-import { useCallback, useEffect, useState } from "preact/hooks";
-import { navigate, usePath } from "../lib/router";
+import { useCallback, useEffect, useLayoutEffect, useState } from "preact/hooks";
+import { openAt } from "../lib/jump";
+import { navigate, takeRestore, usePath } from "../lib/router";
 import { createPage, login, markNoticesRead, redo, state, undo, unreadCount } from "../lib/store";
 import { useStore } from "../lib/useStore";
 import { Palette } from "./Palette";
 import { PageView } from "./PageView";
 import { Home } from "./Home";
 import { Trash } from "./Trash";
+import { Tasks } from "./Tasks";
+import { noticeJump, noticeText } from "./notice";
+import { plainText } from "../lib/tasks";
 import { Sidebar } from "./Sidebar";
 import { isTypingTarget, modKey, nameOf, timeAgo } from "./util";
 import { lazy, memo, Suspense } from "preact/compat";
@@ -113,6 +117,11 @@ export function App() {
   }, [palette]);
 
   const pageId = path.startsWith("/p/") ? path.slice(3) : null;
+  // ページ以外の画面は中身がすぐ出るので、ここで位置を決める（ページは PageView が本文を出してから）
+  const shown = state.ready && state.firstSyncDone;
+  useLayoutEffect(() => {
+    if (shown && !pageId) scrollTo(0, takeRestore()?.y ?? 0);
+  }, [path, shown]);
 
   return (
     <div class={"app" + (sideHidden ? "" : " has-side") + (drawer ? " is-drawer" : "")} style={`--side-width: ${sideWidth}px`}>
@@ -169,6 +178,8 @@ export function App() {
               <PageView key={pageId} id={pageId} />
             ) : path === "/trash" ? (
               <Trash />
+            ) : path === "/tasks" ? (
+              <Tasks />
             ) : (
               <Home onOpenPalette={() => setPalette(true)} />
             )}
@@ -262,14 +273,14 @@ function Notices() {
   const list = state.notices.filter((x) => state.pages.has(x.pageId)).slice(0, 20);
   return (
     <div class="notice-wrap">
-      <button class="notice-btn" title="自分が書いたページの更新" aria-label={`お知らせ ${n}件`} onClick={() => setOpen(!open)}>
+      <button class="notice-btn" title="お知らせ" aria-label={`お知らせ ${n}件`} onClick={() => setOpen(!open)}>
         <Icon name="bell" />
         {n > 0 && <span class="badge">{n > 9 ? "9+" : n}</span>}
       </button>
       {open && (
         <div class="notice-pop" onMouseLeave={() => setOpen(false)}>
           <h4>
-            自分が書いたページの更新
+            お知らせ
             {n > 0 && <button onClick={() => markNoticesRead()}>すべて既読</button>}
           </h4>
           {list.map((x) => (
@@ -277,16 +288,17 @@ function Notices() {
               class={"notice-item" + (x.read ? "" : " is-unread")}
               onClick={() => {
                 setOpen(false);
-                navigate(`/p/${x.pageId}`);
+                openAt(x.pageId, noticeJump(x) ?? {});
               }}
             >
               {state.pages.get(x.pageId)!.title || "無題"}
               <small>
-                {nameOf(x.by)}さんが更新・{timeAgo(x.at)}
+                {noticeText(x)}・{timeAgo(x.at)}
+                {x.line && <span class="notice-line">{plainText(x.line.replace(/^[\s>#]*(?:[-*+]\s+)?(?:\[[ xX]\]\s*)?/, "")).slice(0, 120)}</span>}
               </small>
             </button>
           ))}
-          {!list.length && <div class="notice-empty">まだありません。自分が書いたページを誰かが更新すると、ここに出ます。</div>}
+          {!list.length && <div class="notice-empty">まだありません。自分が書いたページや見守っているページの更新と、「@自分の名前」で呼ばれた時に、ここに出ます。</div>}
         </div>
       )}
     </div>

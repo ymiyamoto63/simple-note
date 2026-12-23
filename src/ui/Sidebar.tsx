@@ -411,6 +411,18 @@ export function Sidebar({ currentId, onNavigate, onResize }: { currentId: string
 
   return (
     <nav ref={navRef} class="sidebar" aria-label="ワークスペース" onKeyDown={handleSidebarKeyDown}>
+      <a
+        class="side-tasks"
+        href="/tasks"
+        onClick={(e) => {
+          e.preventDefault();
+          navigate("/tasks");
+          onNavigate();
+        }}
+      >
+        <Icon name="check" size={16} />
+        やること
+      </a>
       <div class={"side-head" + (dropAt === TOP ? " is-drop" : "")} title="ワークスペースをここへドラッグすると一番上の段に戻ります" {...dropProps(TOP, null, [DRAG_WS])}>
         <span>ワークスペース</span>
         <div class="side-head-actions">

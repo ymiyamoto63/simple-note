@@ -106,12 +106,15 @@ export function createApp(db: Db, hub: Hub, dataDir: string, staticDir: string |
     if (!existsSync(path)) return c.notFound();
     const ext = extname(name);
     const type = MIME[ext] ?? "application/octet-stream";
+    // 画面の中で開く PDF（?view=1）。スクリプトは PDF ビューアの中で動くだけで、このサイトには触れない。
+    // 別の URL にするのは、ダウンロード用の返事を長くキャッシュしている端末でも開けるようにするため
+    const view = ext === ".pdf" && c.req.query("view") === "1";
     return c.body(readFileSync(path), 200, {
       "content-type": type,
       "cache-control": "public, max-age=31536000, immutable",
       "x-content-type-options": "nosniff",
       // 画像以外はその場で開かずダウンロードさせる（HTML などを貼られても実行させない）
-      ...(type.startsWith("image/") && ext !== ".svg" ? {} : { "content-disposition": "attachment", "content-security-policy": "sandbox" }),
+      ...(view ? { "content-disposition": "inline" } : type.startsWith("image/") && ext !== ".svg" ? {} : { "content-disposition": "attachment", "content-security-policy": "sandbox" }),
     });
   });
 

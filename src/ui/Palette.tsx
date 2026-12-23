@@ -3,15 +3,19 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/ho
 import type { Page } from "../../shared/types";
 import { fold, fuzzyScore } from "../lib/normalize";
 import { navigate } from "../lib/router";
+import { openAt } from "../lib/jump";
+import { hasFilter, matcher } from "../lib/query";
 import { parseQuery, searchBodies } from "../lib/search";
+import type { Jump } from "../lib/find";
 import type { SearchHit } from "../lib/search.worker";
-import { state } from "../lib/store";
+import { pins, state } from "../lib/store";
 import { newPage } from "./App";
-import { modKey, timeAgo } from "./util";
+import { noticeJump, noticeText } from "./notice";
+import { modKey, nameOf, timeAgo } from "./util";
 
 type Item =
   | { kind: "create"; title: string; folder: string | null }
-  | { kind: "page"; page: Page; hint?: string; section?: string }
+  | { kind: "page"; page: Page; hint?: string; section?: string; jump?: Jump }
   | { kind: "hit"; page: Page; hit: SearchHit };
 
 /**
@@ -31,7 +35,7 @@ export function Palette({ onClose }: { onClose: () => void }) {
 
   useEffect(() => {
     let alive = true;
-    if (!parsed.terms.length && !parsed.folder) {
+    if (!parsed.terms.length) {
       setHits([]);
       return;
     }
@@ -45,10 +49,10 @@ export function Palette({ onClose }: { onClose: () => void }) {
     const pages = [...state.pages.values()];
     const recentRank = new Map(state.recent.map((r, i) => [r.id, i]));
     if (!q.trim()) {
-      const pinned = pages.filter((p) => p.pinned).sort((a, b) => a.title.localeCompare(b.title, "ja"));
+      const pinned = pages.filter((p) => pins.has(p.id)).sort((a, b) => a.title.localeCompare(b.title, "ja"));
       const recent = state.recent
         .map((r) => state.pages.get(r.id))
-        .filter((p): p is Page => !!p && !p.pinned)
+        .filter((p): p is Page => !!p && !pins.has(p.id))
         .slice(0, 12);
       const seen = new Set([...pinned, ...recent].map((p) => p.id));
       const updated = pages
@@ -59,32 +63,32 @@ export function Palette({ onClose }: { onClose: () => void }) {
       const noticed = state.notices
         .filter((n) => !n.read && state.pages.has(n.pageId))
         .slice(0, 5)
-        .map((n) => state.pages.get(n.pageId)!);
-      const noticedIds = new Set(noticed.map((p) => p.id));
+        .map((n) => ({ n, page: state.pages.get(n.pageId)! }));
+      const noticedIds = new Set(noticed.map((x) => x.page.id));
       return [
-        ...noticed.map((page) => ({ kind: "page" as const, page, hint: `${page.updatedBy.split("@")[0]}さんが更新`, section: "お知らせ" })),
+        ...noticed.map(({ n, page }) => ({ kind: "page" as const, page, hint: noticeText(n), section: "お知らせ", jump: noticeJump(n) })),
         ...pinned.filter((p) => !noticedIds.has(p.id)).map((page) => ({ kind: "page" as const, page, hint: "", section: "ピン留め" })),
         ...recent.filter((p) => !noticedIds.has(p.id)).map((page) => ({ kind: "page" as const, page, hint: "", section: "最近開いた" })),
         ...updated.filter((p) => !noticedIds.has(p.id)).map((page) => ({ kind: "page" as const, page, hint: timeAgo(page.updatedAt), section: "最近更新されたページ" })),
       ];
     }
     const fq = fold(parsed.text);
-    const ffolder = parsed.folder ? fold(parsed.folder) : null;
+    const wanted = matcher(parsed);
     const scored: { page: Page; s: number }[] = [];
     for (const p of pages) {
-      if (ffolder) {
-        const f = fold(p.folder ?? "");
-        if (f !== ffolder && !f.startsWith(ffolder + "/")) continue;
-      }
+      if (!wanted(p)) continue;
       let s = fq ? fuzzyScore(fq, fold(p.title || "無題")) : 1;
       if (s <= 0) continue;
       const r = recentRank.get(p.id);
       if (r !== undefined) s += 40 - Math.min(r, 40); // 最近開いたものを加点
-      if (p.pinned) s += 20;
+      if (pins.has(p.id)) s += 20;
       scored.push({ page: p, s });
     }
+    // 絞り込みだけの時は、合うページを新しい順に並べる
+    if (!fq) return scored.sort((a, b) => b.page.updatedAt - a.page.updatedAt).slice(0, 50).map(({ page }) => ({ kind: "page", page, hint: `${nameOf(page.updatedBy)}・${timeAgo(page.updatedAt)}` }));
     scored.sort((a, b) => b.s - a.s);
-    const titleItems: Item[] = scored.slice(0, 10).map(({ page }) => ({ kind: "page", page }));
+    const hint = (p: Page) => (hasFilter({ ...parsed, folder: null }) ? `${nameOf(p.updatedBy)}・${timeAgo(p.updatedAt)}` : "");
+    const titleItems: Item[] = scored.slice(0, 10).map(({ page }) => ({ kind: "page", page, hint: hint(page) }));
     const titleIds = new Set(titleItems.map((i) => (i as { page: Page }).page.id));
     const hitItems: Item[] = hits
       .filter((h) => !titleIds.has(h.id) && state.pages.has(h.id))
@@ -111,6 +115,8 @@ export function Palette({ onClose }: { onClose: () => void }) {
       newPage(parsed.text, parsed.folder);
     } else if (!item) return;
     else if (item.kind === "create") newPage(item.title, item.folder);
+    else if (item.kind === "hit") openAt(item.page.id, { terms: parsed.terms });
+    else if (item.jump) openAt(item.page.id, item.jump);
     else navigate(`/p/${item.page.id}`);
     onClose();
   };
@@ -139,7 +145,7 @@ export function Palette({ onClose }: { onClose: () => void }) {
           ref={input}
           class="palette-input"
           value={q}
-          placeholder="ページ名・本文を検索、なければ Enter で作成（in:ワークスペース で絞り込み）"
+          placeholder="ページ名・本文を検索、なければ Enter で作成"
           onInput={(e) => setQ((e.target as HTMLInputElement).value)}
           onKeyDown={onKey}
         />
@@ -170,7 +176,7 @@ export function Palette({ onClose }: { onClose: () => void }) {
                     </>
                   ) : (
                     <>
-                      <span class="pi-icon">{item.page.pinned ? <Icon name="star" size={16} filled /> : <Icon name="page" size={16} />}</span>
+                      <span class="pi-icon">{pins.has(item.page.id) ? <Icon name="star" size={16} filled /> : <Icon name="page" size={16} />}</span>
                       <span class="pi-main">
                         <span class="pi-title">
                           {item.page.title || "無題"}
@@ -191,7 +197,7 @@ export function Palette({ onClose }: { onClose: () => void }) {
               </>
             );
           })}
-          {!items.length && <div class="palette-empty">まだページがありません。名前を打って Enter で作成できます</div>}
+          {!items.length && <div class="palette-empty">{q.trim() ? "見つかりません" : "まだページがありません。名前を打って Enter で作成できます"}</div>}
         </div>
         <div class="palette-foot">
           <span>
@@ -205,6 +211,9 @@ export function Palette({ onClose }: { onClose: () => void }) {
           </span>
           <span>
             <kbd>Esc</kbd> 閉じる
+          </span>
+          <span class="palette-tips" title="in: は配下も含みます。更新: は 今日・昨日・今週・先週・今月・先月・7日・12/18・2026-12 など">
+            絞り込み <code>in:開発</code> <code>by:佐藤</code> <code>更新:今週</code>
           </span>
         </div>
       </div>
