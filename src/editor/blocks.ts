@@ -5,11 +5,12 @@ import { marksField, marksIn, readMarks } from "./marks";
 import { editorEnv, type SavedToggles, type ToggleOpenMap } from "./env";
 import { getTheme, onThemeChange, type Theme } from "../lib/theme";
 import { formatTable, splitRow } from "../lib/table";
+import { changeTable, finishCell, isEditingCell, openCell, placeTable, tableEditing, tableFrom } from "./tableEdit";
 import { AGG_LABEL, AGG_ORDER, type AggKind, aggregate, aggregateAcross, columnInfo, filterRows, formatNum, parseFilter, sortRows } from "../lib/tableView";
 
 /**
  * 複数行にまたがる描画（トグル・表・Mermaid）。ブロック置換は StateField から出す必要がある。
- * どれもカーソルが中に入ると生の Markdown に戻る。
+ * どれもカーソルが中に入ると生の Markdown に戻る。表はその場でも編集できる（tableEdit.ts）。
  */
 
 // ---------- トグル（<details><summary>） ----------
@@ -264,12 +265,33 @@ function viewStateFor(view: EditorView, key: string): TableViewState {
   return st;
 }
 
+const EDIT_ACTIONS = [
+  ["above", "上に行", "上に行を追加"],
+  ["below", "下に行", "下に行を追加"],
+  ["delRow", "行を削除", "この行を削除"],
+  ["left", "左に列", "左に列を追加"],
+  ["right", "右に列", "右に列を追加"],
+  ["delCol", "列を削除", "この列を削除"],
+  ["raw", "Markdown", "表を Markdown のまま編集"],
+] as const;
+/** 描いた表 → 元のウィジェット */
+const drawn = new WeakMap<HTMLElement, TableWidget>();
+const PENCIL = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/></svg>`;
+
 class TableWidget extends WidgetType {
   constructor(readonly source: string, readonly from: number, readonly to: number, readonly marks = "") {
     super();
   }
   eq(o: TableWidget) {
     return o.source === this.source && o.from === this.from && o.marks === this.marks;
+  }
+  /** 表より上が変わって位置だけずれた時は、描き直さない（編集中のセルや絞り込みの入力を保つ） */
+  updateDOM(dom: HTMLElement) {
+    const w = drawn.get(dom);
+    if (w?.source !== this.source || w.marks !== this.marks) return false;
+    drawn.set(dom, this);
+    placeTable(dom, this.from, this.source);
+    return true;
   }
   toDOM(view: EditorView) {
     const { rows, aligns } = parseTable(view.state.doc, this.from, this.to);
@@ -291,6 +313,10 @@ class TableWidget extends WidgetType {
 
     const wrap = document.createElement("div");
     wrap.className = "cm-table-wrap";
+    drawn.set(wrap, this);
+    placeTable(wrap, this.from, this.source);
+    // 引用（>）の中の表は、行の頭の記号ごと書き換えてしまうので、その場では編集しない
+    const editable = !/^\s*>/.test(this.source);
     // 道具（絞り込み）: 行が多い表か、絞り込み中の時だけ出す
     const tools = document.createElement("div");
     tools.className = "cm-table-tools";
@@ -324,6 +350,27 @@ class TableWidget extends WidgetType {
     const spacer = document.createElement("span");
     spacer.className = "cm-table-spacer";
     tools.append(filterBtn, input, count, reset, spacer, csvBtn, xlsxBtn);
+    // セルを編集している間は、行と列の操作に切り替える
+    const editTools = document.createElement("div");
+    editTools.className = "cm-table-tools cm-table-edit";
+    for (const [act, text, title] of EDIT_ACTIONS) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.dataset.act = act;
+      b.textContent = text;
+      b.title = title;
+      editTools.append(b);
+    }
+    const adder = (act: string, title: string) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = `cm-table-add is-${act}`;
+      b.dataset.act = act;
+      b.textContent = "+";
+      b.title = title;
+      b.setAttribute("aria-label", title);
+      return b;
+    };
 
     const table = document.createElement("table");
     table.className = "cm-table";
@@ -340,6 +387,17 @@ class TableWidget extends WidgetType {
       const mark = document.createElement("span");
       mark.className = "cm-sort-mark";
       th.appendChild(mark);
+      th.dataset.r = "0";
+      th.dataset.c = String(j);
+      if (editable) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "cm-th-edit";
+        b.title = "見出しを編集";
+        b.setAttribute("aria-label", "見出しを編集");
+        b.innerHTML = PENCIL;
+        th.appendChild(b);
+      }
       htr.appendChild(th);
     }
     if (hasNumeric) {
@@ -354,7 +412,14 @@ class TableWidget extends WidgetType {
     const tbody = document.createElement("tbody");
     const tfoot = document.createElement("tfoot");
     table.append(thead, tbody, tfoot);
-    wrap.append(tools, table);
+    const grid = document.createElement("div");
+    grid.className = "cm-table-grid";
+    grid.append(table);
+    wrap.append(tools, grid);
+    if (editable) {
+      tools.after(editTools);
+      grid.append(adder("addCol", "右に列を追加"), adder("addRow", "下に行を追加"));
+    }
 
     const visible = () => {
       const conds = parseFilter(st.filter, header.map((h) => h.text));
@@ -374,7 +439,8 @@ class TableWidget extends WidgetType {
           if (isHit(c)) td.className = "is-hit";
           td.innerHTML = inlineHtml(c?.text ?? "");
           td.style.textAlign = aligns[j] ?? (infos[j].numeric ? "right" : "left");
-          if (c) td.dataset.pos = String(c.pos + c.text.length);
+          td.dataset.r = String(body.indexOf(r) + 1);
+          td.dataset.c = String(j);
           tr.appendChild(td);
         }
         if (hasNumeric) {
@@ -408,7 +474,7 @@ class TableWidget extends WidgetType {
             td.dataset.agg = String(j);
             td.title = `クリックで ${AGG_ORDER.map((k) => AGG_LABEL[k]).join("→")}`;
             td.innerHTML = `<span class="cm-agg-label">${AGG_LABEL[kind]}</span> ${v === null ? "—" : esc(formatNum(v, infos[j], kind))}`;
-          } else if (j === 0) td.innerHTML = `<span class="cm-agg-label">${shown.length}件</span>`;
+          }
           tr.appendChild(td);
         }
         if (hasNumeric) tr.appendChild(document.createElement("td"));
@@ -438,8 +504,34 @@ class TableWidget extends WidgetType {
     };
     wrap.onmousedown = (e) => {
       const target = e.target as HTMLElement;
-      if (target.closest("a.cm-link") || target === input) return;
+      if (e.button !== 0 || target.closest("a.cm-link, .cm-cell-input") || target === input) return;
       e.preventDefault();
+      const first = () => view.state.doc.lineAt(tableFrom(wrap)).number;
+      const lineOf = (row: number) => first() + (row ? row + 1 : 0);
+      const act = target.closest<HTMLElement>("[data-act]")?.dataset.act;
+      if (act) {
+        const end = { line: lineOf(body.length), col: ncol - 1 };
+        if (act === "addRow") changeTable(view, () => ({ kind: "insertRow", row: body.length + 1 }), (_r, _c, rows) => [rows, 0], end);
+        else if (act === "addCol") changeTable(view, () => ({ kind: "insertCol", col: ncol }), (_r, _c, _n, cols) => [0, cols - 1], end);
+        else if (act === "above") changeTable(view, (row) => ({ kind: "insertRow", row: Math.max(1, row) }), (row, col) => [Math.max(1, row), col]);
+        else if (act === "below") changeTable(view, (row) => ({ kind: "insertRow", row: row + 1 }), (row, col) => [row + 1, col]);
+        else if (act === "delRow") changeTable(view, (row) => ({ kind: "deleteRow", row }), (row, col, rows) => [Math.min(row, rows), col]);
+        else if (act === "left") changeTable(view, (_r, col) => ({ kind: "insertCol", col }), (_r, col) => [0, col]);
+        else if (act === "right") changeTable(view, (_r, col) => ({ kind: "insertCol", col: col + 1 }), (_r, col) => [0, col + 1]);
+        else if (act === "delCol") changeTable(view, (_r, col) => ({ kind: "deleteCol", col }), (row, col, _n, cols) => [row, Math.min(col, cols - 1)]);
+        else if (act === "raw") {
+          const line = first(); // 確定すると表は描き直される
+          finishCell(view);
+          view.dispatch({ selection: { anchor: view.state.doc.line(line).from }, userEvent: "select.pointer" });
+          view.focus();
+        }
+        return;
+      }
+      const headEdit = target.closest<HTMLElement>(".cm-th-edit")?.closest<HTMLElement>("th");
+      if (headEdit) {
+        openCell(view, first(), Number(headEdit.dataset.c));
+        return;
+      }
       if (target.closest(".cm-table-filter-btn")) {
         st.filterOpen = true;
         render();
@@ -487,9 +579,12 @@ class TableWidget extends WidgetType {
         return;
       }
       if (target.closest(".cm-table-tools, tfoot")) return;
-      const cell = target.closest<HTMLElement>("[data-pos]");
-      view.dispatch({ selection: { anchor: cell ? Number(cell.dataset.pos) : this.from } });
-      view.focus();
+      const cell = target.closest<HTMLElement>("[data-r]");
+      if (!editable) {
+        view.dispatch({ selection: { anchor: tableFrom(wrap) }, userEvent: "select.pointer" });
+        view.focus();
+      } else if (cell) openCell(view, lineOf(Number(cell.dataset.r)), Number(cell.dataset.c));
+      else if (isEditingCell(view)) finishCell(view);
     };
     return wrap;
   }
@@ -585,7 +680,7 @@ class MermaidWidget extends WidgetType {
     mermaidStop.set(el, onThemeChange(draw));
     el.onmousedown = (e) => {
       e.preventDefault();
-      view.dispatch({ selection: { anchor: this.from + 1 } });
+      view.dispatch({ selection: { anchor: this.from + 1 }, userEvent: "select.pointer" });
       view.focus();
     };
     return el;
@@ -723,6 +818,7 @@ function tableTab(dir: 1 | -1) {
 }
 
 export const blocks = [
+  tableEditing,
   marksField,
   toggleOpen,
   cursorPlaced,

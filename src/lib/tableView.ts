@@ -3,17 +3,12 @@
  * 画面に依存しないのでテストしやすいようにここに分けている。
  */
 
-export type AggKind = "sum" | "count" | "avg" | "median" | "max" | "min" | "stddev";
+export type AggKind = "sum" | "avg";
 export const AGG_LABEL: Record<AggKind, string> = {
   sum: "合計",
-  count: "件数",
   avg: "平均",
-  median: "中央値",
-  max: "最大",
-  min: "最小",
-  stddev: "標準偏差",
 };
-export const AGG_ORDER: AggKind[] = ["sum", "count", "avg", "median", "max", "min", "stddev"];
+export const AGG_ORDER: AggKind[] = ["sum", "avg"];
 
 /** セルの文字から書式（**太字**・`コード`・リンク）を落とす */
 export const plain = (s: string) =>
@@ -158,19 +153,9 @@ export function filterRows<T extends { cells: string[] }>(rows: T[], conds: Cond
 }
 
 function aggregateValues(vals: number[], kind: AggKind): number | null {
-  if (kind === "count") return vals.length;
   if (!vals.length) return null;
-  if (kind === "sum") return vals.reduce((a, b) => a + b, 0);
-  if (kind === "avg") return vals.reduce((a, b) => a + b, 0) / vals.length;
-  if (kind === "max") return Math.max(...vals);
-  if (kind === "min") return Math.min(...vals);
-  if (kind === "median") {
-    const sorted = [...vals].sort((a, b) => a - b);
-    const middle = Math.floor(sorted.length / 2);
-    return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
-  }
-  const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
-  return Math.sqrt(vals.reduce((sum, value) => sum + (value - avg) ** 2, 0) / vals.length);
+  const sum = vals.reduce((a, b) => a + b, 0);
+  return kind === "sum" ? sum : sum / vals.length;
 }
 
 export function aggregate(rows: string[][], col: number, kind: AggKind): number | null {
@@ -196,8 +181,7 @@ export function aggregateAcross(cells: string[], columns: number[], kind: AggKin
 }
 
 export function formatNum(v: number, info: ColInfo, kind: AggKind) {
-  if (kind === "count") return v.toLocaleString("ja-JP");
-  const digits = kind === "avg" || kind === "median" || kind === "stddev" ? Math.min(Math.max(info.decimals, 1), 2) : info.decimals;
+  const digits = kind === "avg" ? Math.min(Math.max(info.decimals, 1), 2) : info.decimals;
   const s = v.toLocaleString("ja-JP", { maximumFractionDigits: digits, minimumFractionDigits: kind === "avg" ? 0 : info.decimals });
   return `${info.prefix}${s}${info.suffix}`;
 }
