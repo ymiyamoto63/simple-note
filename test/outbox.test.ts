@@ -1,0 +1,149 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+// 画面のストアを本物のサーバー（createApp）につなぎ、送信の失敗から立ち直れるかを確かめる
+const toasts = vi.hoisted(() => {
+  const list: string[] = [];
+  const kv = new Map([["light-notes-name", "佐藤"]]);
+  const g = globalThis as unknown as Record<string, unknown>;
+  g.addEventListener = () => {};
+  g.window = { dispatchEvent: (e: CustomEvent<{ text: string }>) => list.push(e.detail.text) };
+  g.document = { visibilityState: "visible" };
+  g.location = { href: "http://x/", protocol: "http:", host: "x" };
+  g.WebSocket = class {};
+  Object.defineProperty(g, "localStorage", { configurable: true, value: { getItem: (k: string) => kv.get(k) ?? null, setItem: (k: string, v: string) => kv.set(k, v) } });
+  Object.defineProperty(g, "navigator", { configurable: true, value: { onLine: true } });
+  return list;
+});
+const saved = vi.hoisted(() => ({ pages: [] as unknown[], outbox: [] as unknown[] }));
+vi.mock("../src/lib/idb", () => ({ getAll: async (s: "pages" | "outbox") => saved[s], kvGet: async () => undefined, put: vi.fn(), del: vi.fn(), kvSet: vi.fn() }));
+vi.mock("../src/lib/search", () => ({ indexDocs: vi.fn(), removeDocs: vi.fn() }));
+
+import { createApp } from "../server/app.ts";
+import { Db } from "../server/db.ts";
+
+const dir = mkdtempSync(join(tmpdir(), "outbox-"));
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+let db: Db;
+let down = false;
+let store: typeof import("../src/lib/store");
+let uploads: typeof import("../src/lib/uploads");
+const settled = () => vi.waitFor(() => expect(store.state.saveState).not.toBe("pending"), { timeout: 4000, interval: 20 });
+const sent = () => vi.waitFor(() => expect(store.state.outbox.size).toBe(0), { timeout: 4000, interval: 20 });
+
+async function start() {
+  vi.resetModules();
+  uploads = await import("../src/lib/uploads");
+  store = await import("../src/lib/store");
+  await store.boot();
+}
+
+beforeEach(async () => {
+  saved.pages = [];
+  saved.outbox = [];
+  toasts.length = 0;
+  down = false;
+  db = new Db(":memory:");
+  const app = createApp(db, { broadcast() {} }, dir, null);
+  vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
+    if (down) throw new TypeError("Failed to fetch");
+    return app.request(`http://x${path}`, init);
+  });
+  await start();
+});
+
+describe("送信の失敗から立ち直る", () => {
+  it("他の人が削除したページに書いた分は、ページを元に戻して保存する", async () => {
+    const p = store.createPage({ title: "議事録", body: "最初" });
+    await sent();
+    db.trash(p.id, "鈴木");
+    store.editPage(p.id, { body: "最初\n大事な追記" });
+    await sent();
+    expect(db.page(p.id)).toMatchObject({ title: "議事録", body: "最初\n大事な追記" });
+    expect(db.listTrash()).toEqual([]);
+    expect(db.versions(p.id)).toHaveLength(1);
+    expect(toasts.join()).toContain("元に戻しました");
+  });
+
+  it("自動の書き換えだけなら、他の人が削除したページは消えたままにする", async () => {
+    const p = store.createPage({ title: "古いページ", body: "x" });
+    await sent();
+    db.trash(p.id, "鈴木");
+    store.editPage(p.id, { folder: "別の場所" }, { auto: true });
+    await sent();
+    expect(db.page(p.id)).toBeNull();
+    expect(store.state.pages.has(p.id)).toBe(false);
+  });
+
+  it("通信が切れている間の削除は、つながった時に届く。消す前の編集も残る", async () => {
+    const p = store.createPage({ title: "消す", body: "x" });
+    await sent();
+    down = true;
+    store.editPage(p.id, { body: "消す直前の編集" });
+    await store.deletePage(p.id);
+    expect(store.state.pages.has(p.id)).toBe(false);
+    expect(store.unsavedPages()).toMatchObject([{ title: "消す", canOpen: false }]);
+    await store.pull();
+    down = false;
+    await store.pull(); // 届く前に同期しても、消したページは戻ってこない
+    expect(store.state.pages.has(p.id)).toBe(false);
+    store.retrySave();
+    await sent();
+    expect(db.page(p.id)).toBeNull();
+    expect(db.restore(p.id)?.body).toBe("消す直前の編集");
+  });
+
+  it("届いていない削除は、通信が切れたままでも元に戻せる", async () => {
+    const p = store.createPage({ title: "間違えて消す", body: "x" });
+    await sent();
+    down = true;
+    await store.deletePage(p.id);
+    expect(await store.restorePage(p.id)).toBe(p.id);
+    expect(store.state.pages.get(p.id)?.body).toBe("x");
+    down = false;
+    store.retrySave();
+    expect(store.state.outbox.size).toBe(0);
+    expect(db.page(p.id)?.body).toBe("x");
+  });
+
+  it("大きすぎるページがあっても、他のページは保存される。小さくすれば保存できる", async () => {
+    const big = store.createPage({ title: "大きい", body: "x" });
+    const small = store.createPage({ title: "小さい", body: "y" });
+    await sent();
+    store.editPage(big.id, { body: "あ".repeat(2_200_000) });
+    store.editPage(small.id, { body: "普通の追記" });
+    await settled();
+    expect(db.page(small.id)?.body).toBe("普通の追記");
+    expect(store.state.saveState).toBe("error");
+    expect(store.unsavedPages()).toMatchObject([{ id: big.id, stuck: true, reason: expect.stringContaining("大きすぎ") }]);
+    store.editPage(big.id, { body: "分けた" });
+    await sent();
+    expect(db.page(big.id)?.body).toBe("分けた");
+  });
+
+  it("添付のアップロード中は送らず、別のページへ移った後に終わっても反映する", async () => {
+    const url = `blob:http://x/${crypto.randomUUID()}`;
+    const done = uploads.startUpload(url);
+    const p = store.createPage({ title: "図", body: `![図](${url})` });
+    await new Promise((r) => setTimeout(r, 1000));
+    expect(db.page(p.id)).toBeNull();
+    store.replaceInPage(p.id, `![図](${url})`, "![図](/f/$&.png)");
+    done();
+    await sent();
+    expect(db.page(p.id)?.body).toBe("![図](/f/$&.png)");
+  });
+
+  it("アップロードの途中で閉じたページは、次に開いた時に失敗の印を付けて保存する", async () => {
+    const p = store.createPage({ title: "図", body: "x" });
+    await sent();
+    const page = { ...db.page(p.id)!, body: `![図](blob:http://x/${crypto.randomUUID()})\n\`[例](blob:abc)\`` };
+    saved.pages = [page];
+    saved.outbox = [{ id: p.id, baseEtag: page.etag, baseTitle: "図", baseBody: "x", savedTitle: "図", rev: 1 }];
+    await start();
+    await sent();
+    expect(db.page(p.id)?.body).toBe("<!-- アップロード失敗: 図 (途中で画面が閉じられました) -->\n`[例](blob:abc)`");
+  });
+});

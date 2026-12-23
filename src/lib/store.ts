@@ -7,7 +7,8 @@ import * as idb from "./idb";
 import { indexDocs, removeDocs } from "./search";
 import { merge3 } from "./merge";
 import { remoteP } from "./remote";
-import type { Remote } from "./remote/types";
+import { ServerError, type Remote } from "./remote/types";
+import { abandonUploads, isUploading } from "./uploads";
 import { mentionLines, peopleOf } from "./people";
 import { personalSet } from "./personal";
 import { setTask, type Task } from "./tasks";
@@ -27,6 +28,12 @@ export type OutboxItem = {
   savedTitle: string | null; // 前回保存したタイトル
   rev: number;
   conflict?: Page;
+  /** 自動の書き換え（リンク名の追従・置き場所の移動など）だけで、本人が書いた分は無い */
+  auto?: boolean;
+  /** サーバーが受け付けなかった理由。次に編集するか「もう一度送る」まで送らない */
+  error?: string;
+  /** 削除の送り残し。消した時の中身を持ち、届くまで何度でも送る。edited は消す前の編集も送れていない印 */
+  trash?: { page: Page; edited: boolean };
 };
 
 export type SaveState = "saved" | "pending" | "error" | "offline";
@@ -180,6 +187,7 @@ export async function boot() {
   state.ready = true;
   if (state.outbox.size) state.saveState = "pending";
   notify();
+  recoverUploads();
   indexDocs(pages.map(toSearchDoc));
 
   remote = await remoteP;
@@ -426,7 +434,7 @@ function followRename(id: string, from: string) {
       n++;
     }
   }
-  if (n) window.dispatchEvent(new CustomEvent("app-toast", { detail: { text: `${n}ページのリンクを新しい名前に書き換えました`, ms: 3000 } }));
+  if (n) appToast(`${n}ページのリンクを新しい名前に書き換えました`, 3000);
 }
 
 // ---- テンプレート: 「テンプレート」フォルダのページ ----
@@ -563,7 +571,12 @@ export function editPage(id: string, patch: Partial<Pick<Page, "title" | "body" 
   putPage(next);
   if (!opts.auto && (patch.body !== undefined || patch.title !== undefined)) markMine(id);
   const o = state.outbox.get(id);
-  putOutbox(o ? { ...o, rev: o.rev + 1 } : { id, baseEtag: cur.etag, baseTitle: cur.title, baseBody: cur.body, savedTitle: cur.title, rev: 1 });
+  const auto = !!opts.auto && (!o || !!o.auto);
+  putOutbox(
+    o
+      ? { ...o, rev: o.rev + 1, auto, error: undefined }
+      : { id, baseEtag: cur.etag, baseTitle: cur.title, baseBody: cur.body, savedTitle: cur.title, rev: 1, auto },
+  );
   state.saveState = "pending";
   indexSoon(next);
   notify();
@@ -598,56 +611,162 @@ async function flushOutbox() {
   if (flushing) return scheduleFlush();
   flushing = true;
   let retry = false;
+  let failed = false;
   try {
-    for (const item of [...state.outbox.values()]) {
-      if (item.conflict) continue;
-      const page = state.pages.get(item.id);
-      if (!page) {
-        dropOutbox(item.id);
+    for (const { id } of [...state.outbox.values()]) {
+      const item = state.outbox.get(id);
+      if (!item || item.conflict || item.error) continue;
+      const page = state.pages.get(id);
+      if (!page && !item.trash) {
+        dropOutbox(id);
         continue;
       }
-      // 画像のアップロード中（blob: URL が残っている）は送らない
-      if (page.body.includes("](blob:")) {
+      // 添付のアップロード中（仮の blob: URL が残っている）は、終わるまで送らない
+      if (page && isUploading(page.body)) {
         retry = true;
         continue;
       }
-      await sendOne(item, page);
+      try {
+        if (item.trash) await sendTrash(item, item.trash);
+        else await sendOne(item, page!);
+      } catch (e) {
+        // 1ページの失敗で、後ろに並んでいる他のページまで止めない
+        if (e instanceof ServerError && e.status < 500) {
+          const now = state.outbox.get(id);
+          // 送っている間に書き直していたら、その分でもう一度送る
+          if (now && now.rev === item.rev) putOutbox({ ...now, error: rejected(e) });
+          continue;
+        }
+        retry = failed = true;
+        if (!(e instanceof ServerError)) break; // つながらない。残りも同じなので後でまとめて送る
+      }
     }
-    failingSince = 0;
-  } catch {
-    retry = true;
-    if (!failingSince) failingSince = Date.now();
   } finally {
     flushing = false;
   }
+  failingSince = failed ? failingSince || Date.now() : 0;
   const items = [...state.outbox.values()];
   if (!items.length) state.saveState = "saved";
-  else if (items.every((o) => o.conflict)) state.saveState = "error";
+  else if (items.some((o) => o.conflict || o.error)) state.saveState = "error";
   else if (failingSince && Date.now() - failingSince > 30_000) state.saveState = navigator.onLine ? "error" : "offline";
   notify();
-  if (retry || items.some((o) => !o.conflict)) scheduleFlush(failingSince ? 5000 : SAVE_DELAY);
+  if (retry || items.some((o) => !o.conflict && !o.error)) scheduleFlush(failingSince ? 5000 : SAVE_DELAY);
 }
+
+const rejected = (e: ServerError) => (e.status === 413 ? "ページが大きすぎて保存できません（約200万文字まで）。いくつかのページに分けてください" : `サーバーが受け付けませんでした（${e.status}）`);
 
 async function sendOne(item: OutboxItem, page: Page) {
   const sentRev = item.rev;
   const res = await remote.save(page, item.baseEtag, item.savedTitle);
+  const latest = state.pages.get(item.id);
+  const now = state.outbox.get(item.id);
   if (res.ok) {
-    const latest = state.pages.get(item.id);
     if (latest) putPage({ ...latest, etag: res.etag, itemId: res.itemId });
-    const now = state.outbox.get(item.id);
-    if (now && now.rev === sentRev) dropOutbox(item.id);
+    // 初めての保存を送っている間に消された。届いてしまったので、サーバーからも消す
+    if (!latest && !now) putOutbox(trashItem({ ...page, etag: res.etag, itemId: res.itemId }));
+    else if (now?.trash) putOutbox({ ...now, baseEtag: res.etag, trash: { page: { ...now.trash.page, itemId: res.itemId }, edited: now.rev !== sentRev } });
+    else if (now && now.rev === sentRev) dropOutbox(item.id);
     else if (now) putOutbox({ ...now, baseEtag: res.etag, baseTitle: page.title, baseBody: page.body, savedTitle: page.title });
     remote.relay?.changed(item.id);
     return;
   }
+  if (!latest || !now || now.trash) return; // 送っている間にここでも消した
   if (!res.current) {
-    // サーバーから消えていた。新しいファイルとして作り直す
-    const latest = state.pages.get(item.id);
-    if (latest) putPage({ ...latest, etag: null, itemId: null });
-    putOutbox({ ...item, baseEtag: null, baseTitle: "", baseBody: "", savedTitle: null });
+    if (now.auto) {
+      // 他の人が消したページで、自分は何も書いていない。消えたままにする
+      dropOutbox(item.id);
+      forgetPage(latest);
+      emitPage(latest, true);
+      return;
+    }
+    // 他の人が消したページに書いていた。書いた内容を失わないよう、版なしで送り直して元に戻す
+    putPage({ ...latest, etag: null, itemId: null });
+    putOutbox({ ...now, baseEtag: null, baseTitle: "", baseBody: "", savedTitle: null });
+    appToast(`「${latest.title || "無題"}」は他の人が削除しましたが、書いた内容を残すため元に戻しました`);
     return;
   }
-  resolveConflict(item, page, res.current);
+  resolveConflict(now, latest, res.current);
+}
+
+const appToast = (text: string, ms = 6000) => window.dispatchEvent(new CustomEvent("app-toast", { detail: { text, ms } }));
+
+const trashItem = (page: Page, edit?: OutboxItem): OutboxItem => ({
+  id: page.id,
+  baseEtag: page.etag,
+  baseTitle: page.title,
+  baseBody: page.body,
+  savedTitle: page.title,
+  ...edit,
+  conflict: undefined,
+  error: undefined,
+  rev: (edit?.rev ?? 0) + 1,
+  trash: { page, edited: !!edit },
+});
+
+/** 削除を届ける。消す前の編集が残っていれば先に保存して、ゴミ箱から戻した時に最後の内容が出るようにする */
+async function sendTrash(item: OutboxItem, { page, edited }: { page: Page; edited: boolean }) {
+  // 競合や大きすぎて保存できない時は、サーバーにある版のまま消す
+  if (edited && !page.body.includes("](blob:")) {
+    await remote.save(page, item.baseEtag, item.savedTitle).catch((e) => {
+      if (!(e instanceof ServerError) || e.status >= 500) throw e;
+    });
+  }
+  await remote.trash(page);
+  if (state.outbox.get(item.id)?.trash) dropOutbox(item.id);
+  remote.relay?.changed(item.id);
+}
+
+function forgetPage(page: Page) {
+  pageChanged(page, undefined);
+  state.pages.delete(page.id);
+  idb.del("pages", page.id);
+  dropSeen(page.id);
+  removeDocs([page.id]);
+}
+
+// ---- 保存できていないページ ----
+export type Unsaved = { id: string; title: string; reason: string; canOpen: boolean; stuck: boolean };
+/** まだサーバーに届いていないページと、その理由。stuck は放っておいても送られないもの */
+export function unsavedPages(): Unsaved[] {
+  return [...state.outbox.values()].map((o) => {
+    const page = state.pages.get(o.id) ?? o.trash?.page;
+    const reason = o.conflict
+      ? `${o.conflict.updatedBy.split("@")[0]}さんの変更とぶつかっています。開いてどちらを残すか選んでください`
+      : o.error
+        ? o.error
+        : failingSince
+          ? `サーバーにつながりません。つながると自動で${o.trash ? "削除を" : ""}送ります`
+          : o.trash
+            ? "削除を送信中"
+            : page && isUploading(page.body)
+              ? "添付をアップロード中"
+              : "送信中";
+    return { id: o.id, title: page?.title.trim() || "無題", reason, canOpen: !o.trash, stuck: !!(o.conflict || o.error) };
+  });
+}
+/** 受け付けられなかった分も含めて、今すぐ送り直す */
+export function retrySave() {
+  for (const o of [...state.outbox.values()]) if (o.error) putOutbox({ ...o, error: undefined });
+  notify();
+  scheduleFlush(0);
+}
+
+// ---- 添付のアップロード ----
+/** 本文の一部を置き換える。アップロードが終わる前に別のページへ移っていても、元のページに反映する */
+export function replaceInPage(id: string, from: string, to: string) {
+  const p = state.pages.get(id);
+  const at = p ? p.body.indexOf(from) : -1;
+  if (!p || at < 0) return;
+  editPage(id, { body: p.body.slice(0, at) + to + p.body.slice(at + from.length) });
+  emitPage(state.pages.get(id)!, true); // もう一度開いている画面にも反映
+}
+/** 前回アップロードの途中で閉じたページ。仮の URL はもう使えないので、失敗と分かる印に替えて保存できるようにする */
+function recoverUploads() {
+  for (const o of [...state.outbox.values()]) {
+    const p = state.pages.get(o.id);
+    const body = p && !o.conflict ? abandonUploads(p.body) : null;
+    if (body && body !== p!.body) editPage(o.id, { body }, { auto: o.auto });
+  }
 }
 
 /** eTag 不一致: まず行単位の 3-way merge。重ならなければ黙って統合して再送する */
@@ -695,26 +814,34 @@ export async function chooseVersion(id: string, which: "mine" | "theirs") {
 export async function deletePage(id: string) {
   const page = state.pages.get(id);
   if (!page) return;
-  pageChanged(page, undefined);
-  state.pages.delete(id);
-  idb.del("pages", id);
-  dropSeen(id);
-  removeDocs([id]);
+  const edit = state.outbox.get(id);
+  forgetPage(page);
+  // まだ一度も保存していないページは、送らなければ済む（送っている最中だった分は sendOne が後始末する）
+  if (!page.itemId) dropOutbox(id);
+  else putOutbox(trashItem(page, edit));
   notify();
-  if (!page.itemId) {
-    dropOutbox(id);
-    return;
-  }
-  if (state.outbox.has(id)) await flushOutbox();
-  dropOutbox(id);
-  const latest = { ...page, itemId: page.itemId };
-  await remote.trash(latest).catch(() => {});
-  remote.relay?.changed(id);
+  if (!page.itemId) return;
+  state.saveState = "pending";
+  await flushOutbox();
 }
 
 export async function restorePage(itemId: string): Promise<string | null> {
+  while (flushing) await new Promise((r) => setTimeout(r, 50)); // 削除を送っている最中なら、済むまで待つ
+  // 削除がまだ届いていなければ、送るのをやめて手元で戻す
+  const queued = [...state.outbox.values()].find((o) => o.trash?.page.itemId === itemId);
+  if (queued?.trash) {
+    const { page, edited } = queued.trash;
+    putPage(page);
+    if (edited) putOutbox({ ...queued, trash: undefined, rev: queued.rev + 1 });
+    else dropOutbox(page.id);
+    indexDocs([toSearchDoc(page)]);
+    notify();
+    scheduleFlush(0);
+    return page.id;
+  }
   const p = await remote.restore(itemId);
   if (!p) return null;
+  if (state.outbox.get(p.id)?.trash) dropOutbox(p.id);
   applyRemote([p], [], { quiet: true });
   remote.relay?.changed(p.id);
   return p.id;

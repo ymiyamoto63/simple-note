@@ -8,6 +8,7 @@ import { PageView } from "./PageView";
 import { Home } from "./Home";
 import { Trash } from "./Trash";
 import { Tasks } from "./Tasks";
+import { SaveStatus } from "./SaveStatus";
 import { noticeJump, noticeText } from "./notice";
 import { plainText } from "../lib/tasks";
 import { Sidebar } from "./Sidebar";
@@ -156,7 +157,7 @@ export function App() {
         </button>
         <ThemeToggle />
         <Notices />
-        <SaveDot />
+        <SaveStatus />
       </header>
       {DemoBar && (
         <Suspense fallback={null}>
@@ -222,12 +223,6 @@ function ThemeToggle() {
       <Icon name={next === "dark" ? "moon" : "sun"} />
     </button>
   );
-}
-
-function SaveDot() {
-  const s = state.saveState;
-  const label = s === "saved" ? "保存済み" : s === "pending" ? "保存中" : s === "offline" ? "オフライン（手元に保存済み・復帰後に送信）" : "保存できていません";
-  return <span class={`save-dot is-${s}`} title={label} aria-label={label} />;
 }
 
 /** ログインは無い。誰が書いたかを表示するための名前を、最初に一度だけ入れてもらう */

@@ -8,6 +8,15 @@ export type RelayHandlers = {
   onPresencePing: (pageId: string, email: string, at: number) => void;
 };
 
+/** サーバーが返したエラー。通信できなかった時（TypeError など）と区別する */
+export class ServerError extends Error {
+  readonly status: number;
+  constructor(status: number) {
+    super(status === 413 ? "大きすぎて保存できません" : `サーバーエラー ${status}`);
+    this.status = status;
+  }
+}
+
 /** 保存先の差し替え口。本番は社内サーバー、デモはブラウザ内のモック */
 export interface Remote {
   /** 自分の名前。まだ入れていなければ null */
