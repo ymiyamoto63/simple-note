@@ -50,3 +50,25 @@ export function locate(body: string, j: Jump): { main: Range; hits: Range[] } | 
   }
   return hits.length ? { main: hits[0], hits } : null;
 }
+
+const HALF = "ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜｦﾝｧｨｩｪｫｬｭｮｯｰ";
+/** 半角カナ（濁点付きは2文字）を、fold した形から引く表 */
+const halfOf = new Map<string, string>();
+for (const h of HALF) for (const mark of ["", "ﾞ", "ﾟ"]) if ([...fold(h + mark)].length === 1) halfOf.set(fold(h + mark), h + mark);
+const escapeRe = (s: string) => s.replace(/[\\^$.*+?()[\]{}|/-]/g, "\\$&");
+
+/** 全角半角・大文字小文字・かなカナのどの書き方にも合う正規表現（大文字小文字は i フラグに任せる） */
+export function loosePattern(term: string): string {
+  let out = "";
+  for (const c of fold(term)) {
+    const code = c.charCodeAt(0);
+    const forms = new Set([c]);
+    if (code >= 0x21 && code <= 0x7e) forms.add(String.fromCharCode(code + 0xfee0));
+    if (code >= 0x3041 && code <= 0x3096) forms.add(String.fromCharCode(code + 0x60));
+    if (c === " ") forms.add("　");
+    const half = halfOf.get(c);
+    if (half) forms.add(half);
+    out += forms.size === 1 ? escapeRe(c) : `(?:${[...forms].map(escapeRe).join("|")})`;
+  }
+  return out;
+}

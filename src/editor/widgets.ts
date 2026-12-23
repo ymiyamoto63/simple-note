@@ -79,11 +79,22 @@ export class ImageWidget extends WidgetType {
     img.decoding = "async";
     if (this.url.startsWith("blob:")) wrap.classList.add("is-uploading");
     img.onload = () => view.requestMeasure();
-    wrap.appendChild(img);
+    // クリックは拡大。Markdown の編集は右上のボタンから（位置は前の行の編集でずれるので、押した時に調べる）
+    const edit = document.createElement("button");
+    edit.type = "button";
+    edit.className = "cm-image-edit";
+    edit.textContent = "編集";
+    edit.title = "画像の Markdown を編集";
+    wrap.append(img, edit);
     wrap.onmousedown = (e) => {
+      if (e.button !== 0) return;
       e.preventDefault();
-      view.dispatch({ selection: { anchor: this.pos } });
-      view.focus();
+    };
+    wrap.onclick = (e) => {
+      if (e.target === edit) {
+        view.dispatch({ selection: { anchor: view.posAtDOM(wrap) } });
+        view.focus();
+      } else if (e.target === img && img.naturalWidth) view.state.facet(editorEnv).openImage(img.src, this.alt);
     };
     return wrap;
   }

@@ -117,6 +117,11 @@ export function App() {
   }, [palette]);
 
   const pageId = path.startsWith("/p/") ? path.slice(3) : null;
+  // タブ・ブックマーク・閲覧履歴で見分けられるように
+  const title = pageId ? state.pages.get(pageId)?.title.trim() || "無題" : path === "/tasks" ? "やること" : path === "/trash" ? "ゴミ箱" : "";
+  useEffect(() => {
+    document.title = title && state.ready ? `${title} - ノート` : "ノート";
+  }, [title, state.ready]);
   // ページ以外の画面は中身がすぐ出るので、ここで位置を決める（ページは PageView が本文を出してから）
   const shown = state.ready && state.firstSyncDone;
   useLayoutEffect(() => {
