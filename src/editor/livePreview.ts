@@ -1,6 +1,7 @@
 import { syntaxTree } from "@codemirror/language";
 import type { EditorState, Range } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view";
+import { daysLeft, dueLabel, dueOf } from "../lib/due";
 import { BulletWidget, CheckboxWidget, HrWidget, ImageWidget } from "./widgets";
 
 /**
@@ -134,6 +135,12 @@ function build(view: EditorView): DecorationSet {
             const after = doc.sliceString(marker.to, marker.to + 1) === " " ? marker.to + 1 : marker.to;
             out.push(Decoration.replace({ widget: new CheckboxWidget(checked, marker.from) }).range(marker.from, after));
             if (checked) out.push(mark("cm-task-done").range(after, node.to));
+            const due = dueOf(doc.sliceString(after, node.to));
+            if (due) {
+              const left = daysLeft(due.at);
+              const cls = checked ? "" : left < 0 ? " is-over" : left <= 1 ? " is-soon" : "";
+              out.push(mark(`cm-due${cls}`, { title: `期限 ${dueLabel(due.at)}` }).range(after + due.from, after + due.to));
+            }
             return;
           }
           case "ListMark": {

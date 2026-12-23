@@ -1,7 +1,9 @@
+import type * as preact from "preact";
 import { useMemo, useState } from "preact/hooks";
 import type { Page } from "../../shared/types";
 import { openAt } from "../lib/jump";
 import { checkTask, getReferenceTick, people, state, TEMPLATE_FOLDER } from "../lib/store";
+import { daysLeft, dueLabel, dueOf, withoutDue } from "../lib/due";
 import { burst, strike } from "../lib/feel";
 import { isMyTask, listDone, type Task, tasksOf } from "../lib/tasks";
 import { Icon } from "./icons";
@@ -22,6 +24,8 @@ export function openTasks(mine: boolean): Group[] {
   }
   return out;
 }
+/** 期限を過ぎた件数 */
+export const countOver = (groups: Group[]) => groups.reduce((n, g) => n + g.tasks.filter((t) => (dueOf(t.text) ? daysLeft(dueOf(t.text)!.at) < 0 : false)).length, 0);
 export const countTasks = (groups: Group[]) => groups.reduce((n, g) => n + g.tasks.length, 0);
 
 /** 一度に並べる件数。会議の宿題がたまっていても描画を軽く保つ */
@@ -71,8 +75,39 @@ export function Tasks() {
     setDone(next);
   };
 
+  // 期限のあるものを先に、近い順で。無いものはページごとに並べる
+  const now = new Date();
+  const items = groups.flatMap(({ page, tasks }) => tasks.map((task) => ({ page, task, due: dueOf(task.text, now)?.at ?? null })));
+  const dated = items.filter((x) => x.due).sort((a, b) => +a.due! - +b.due!);
+  const within = (from: number, to: number) => dated.filter((x) => daysLeft(x.due!, now) >= from && daysLeft(x.due!, now) <= to);
+  const sections: { key: string; head: preact.ComponentChildren; items: typeof items; byDue: boolean }[] = [
+    { key: "over", head: "期限切れ", items: within(-Infinity, -1), byDue: true },
+    { key: "today", head: "今日", items: within(0, 0), byDue: true },
+    { key: "week", head: "7日以内", items: within(1, 7), byDue: true },
+    { key: "later", head: "それより先", items: within(8, Infinity), byDue: true },
+    ...groups.map(({ page }) => ({
+      key: page.id,
+      head: (
+        <>
+          <a
+            href={`/p/${page.id}`}
+            onClick={(e: MouseEvent) => {
+              e.preventDefault();
+              openAt(page.id, {});
+            }}
+          >
+            {page.title || "無題"}
+          </a>
+          {page.folder && <span class="row-folder">{page.folder}</span>}
+        </>
+      ),
+      items: items.filter((x) => x.page === page && !x.due),
+      byDue: false,
+    })),
+  ];
+
   let left = limit;
-  const total = countTasks(groups);
+  const total = items.length;
   const tab = (value: boolean, label: string, n: number) => (
     <button class={onlyMine === value ? "is-on" : ""} aria-pressed={onlyMine === value} onClick={() => setOnlyMine(value)}>
       {label}
@@ -88,32 +123,24 @@ export function Tasks() {
           {tab(false, "すべて", countTasks(all))}
         </div>
       </div>
-      {groups.map(({ page, tasks }) => {
-        const shown = tasks.slice(0, Math.max(0, left));
+      {sections.map((sec) => {
+        const shown = sec.items.slice(0, Math.max(0, left));
         left -= shown.length;
         if (!shown.length) return null;
         return (
-          <section key={page.id}>
-            <h2>
-              <a
-                href={`/p/${page.id}`}
-                onClick={(e) => {
-                  e.preventDefault();
-                  openAt(page.id, {});
-                }}
-              >
-                {page.title || "無題"}
-              </a>
-              {page.folder && <span class="row-folder">{page.folder}</span>}
-            </h2>
-            {shown.map((t) => {
+          <section key={sec.key} class={sec.key === "over" ? "is-over" : ""}>
+            <h2>{sec.head}</h2>
+            {shown.map(({ page, task: t, due }) => {
               const checked = done.has(keyOf(page.id, t));
+              const text = due ? withoutDue(t.text, now) || t.text : t.text;
               return (
                 <div class={"task" + (checked ? " is-done" : "")} key={keyOf(page.id, t)}>
-                  <button class={"cm-task" + (checked ? " is-checked" : "")} role="checkbox" aria-checked={checked} aria-label={t.text} onClick={(e) => flip(page, t, e.currentTarget)} />
+                  <button class={"cm-task" + (checked ? " is-checked" : "")} role="checkbox" aria-checked={checked} aria-label={text} onClick={(e) => flip(page, t, e.currentTarget)} />
                   <button class="task-text" title="このやることが書いてある場所を開く" onClick={() => openAt(page.id, checked ? {} : { line: t.raw })}>
-                    <span class="task-label">{t.text}</span>
+                    <span class="task-label">{text}</span>
+                    {sec.byDue && <span class="task-page">{page.title || "無題"}</span>}
                   </button>
+                  {due && <span class={"task-due" + (checked ? "" : daysLeft(due, now) < 0 ? " is-over" : daysLeft(due, now) <= 1 ? " is-soon" : "")}>{dueLabel(due, now)}</span>}
                 </div>
               );
             })}

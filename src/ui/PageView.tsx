@@ -54,6 +54,8 @@ import { uploadFile } from "../lib/upload";
 import { useStore } from "../lib/useStore";
 import { History } from "./History";
 import { PdfView } from "./PdfView";
+import { ImageView } from "./ImageView";
+import { lightForNow } from "../lib/theme";
 import { isMac, nameOf } from "./util";
 import { lineDiff } from "../lib/merge";
 import { copilotPrompts, copilotUrl, openPromptPage } from "./copilot";
@@ -102,6 +104,7 @@ export function PageView({ id }: { id: string }) {
   const [missingChecked, setMissingChecked] = useState(false);
   const exists = !!page;
   const [pdf, setPdf] = useState<{ url: string; name: string } | null>(null);
+  const [image, setImage] = useState<{ url: string; alt: string } | null>(null);
   /** 前に見た時からの変更。at は次に見せる場所の番号 */
   const [changes, setChanges] = useState<{ count: number; added: number; removed: number; at: number } | null>(null);
   const visible = useVisible();
@@ -179,6 +182,7 @@ export function PageView({ id }: { id: string }) {
         upload: (file) => uploadFile(file),
         fileUrl,
         people,
+        openImage: (url, alt) => setImage({ url, alt }),
         openPdf: (url, name) => setPdf({ url, name }),
         title: () => state.pages.get(id)?.title ?? "",
         copilot: { prompts: copilotPrompts, url: copilotUrl, editPrompts: openPromptPage },
@@ -232,6 +236,33 @@ export function PageView({ id }: { id: string }) {
       viewRef.current = null;
     };
   }, [id, exists, mod]);
+
+  // 印刷（⋯ メニューと Ctrl/Cmd+P）。題名と本文だけを、記号や操作の部品なしで紙に出す
+  const printing = useRef(false);
+  const print = async () => {
+    const v = viewRef.current;
+    if (!v || !mod || printing.current) return;
+    printing.current = true;
+    const back = lightForNow(); // 図も明るい配色で描き直す
+    let restore: (() => void) | undefined;
+    try {
+      restore = await mod.prepareForPrint(v);
+      window.print();
+    } finally {
+      restore?.();
+      back();
+      printing.current = false;
+    }
+  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== "p" || !viewRef.current) return;
+      e.preventDefault();
+      if (!e.repeat) void print();
+    };
+    addEventListener("keydown", onKey);
+    return () => removeEventListener("keydown", onKey);
+  });
 
   /** 見出しへ移動。URL の # も合わせる（そのままアドレス欄からコピーしても見出しの位置で開ける） */
   const goHeading = (text: string, updateUrl = true) => {
@@ -440,6 +471,7 @@ export function PageView({ id }: { id: string }) {
               >
                 このページを複製
               </button>
+              <button onClick={() => (setMenu(false), void print())}>印刷 / PDF に保存</button>
               <button onClick={() => (exportPage(page), setMenu(false))}>Markdownでダウンロード</button>
               <button
                 class="danger"
@@ -576,6 +608,7 @@ export function PageView({ id }: { id: string }) {
           )}
         </aside>
       )}
+      {image && <ImageView {...image} onClose={() => setImage(null)} />}
       {pdf && <PdfView {...pdf} onClose={() => setPdf(null)} />}
       {showHistory && (
         <History

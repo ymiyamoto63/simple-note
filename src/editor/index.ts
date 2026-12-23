@@ -5,12 +5,13 @@ import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { languages } from "@codemirror/language-data";
 import { HighlightStyle, syntaxHighlighting, foldGutter, foldKeymap, indentOnInput, bracketMatching } from "@codemirror/language";
 import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } from "@codemirror/autocomplete";
-import { searchKeymap, highlightSelectionMatches } from "@codemirror/search";
+import { closeSearchPanel, searchKeymap, highlightSelectionMatches } from "@codemirror/search";
+import { searchPanel } from "./searchPanel";
 import { tags as t } from "@lezer/highlight";
 import { editorEnv, type EditorEnv } from "./env";
 import { livePreview } from "./livePreview";
-import { blocks, loadToggleState, revealEffects } from "./blocks";
-import { mentionSource, slashKeys, slashSource, wikiSource } from "./complete";
+import { blocks, hideRaw, loadToggleState, revealEffects } from "./blocks";
+import { dueSource, mentionSource, slashKeys, slashSource, wikiSource } from "./complete";
 import { marks, setHits, setSpots, spotStarts } from "./marks";
 import { locate, type Jump } from "../lib/find";
 import { changedSpots } from "../lib/merge";
@@ -88,6 +89,7 @@ export function createEditor(opts: { parent: HTMLElement; doc: string; env: Edit
     bracketMatching(),
     closeBrackets(),
     highlightSelectionMatches(),
+    searchPanel,
     EditorView.lineWrapping,
     markdown({ base: markdownLanguage, codeLanguages: codeLanguages(import.meta.env.VITE_DEMO === "1" ? [] : languages) }),
     syntaxHighlighting(highlight),
@@ -101,7 +103,7 @@ export function createEditor(opts: { parent: HTMLElement; doc: string; env: Edit
     livePreview,
     marks,
     blocks,
-    autocompletion({ override: [slashSource, wikiSource, mentionSource, codeLangSource], icons: false, closeOnBlur: true, defaultKeymap: true, optionClass: (c) => (c.type === "slash" ? "cm-slash-item" : "") }),
+    autocompletion({ override: [slashSource, wikiSource, mentionSource, dueSource, codeLangSource], icons: false, closeOnBlur: true, defaultKeymap: true, optionClass: (c) => (c.type === "slash" ? "cm-slash-item" : "") }),
     slashKeys,
     pasteHandlers,
     copilotMenu,
@@ -198,6 +200,34 @@ export function showChange(view: EditorView, n: number) {
   const at = spotStarts(view.state);
   if (at.length) showPos(view, at[n % at.length]);
 }
+
+/**
+ * 印刷の前に、本文を紙に出す形にして描き終わるのを待つ（最大5秒）。戻り値を呼ぶと普段の描き方に戻る。
+ * 普段は画面の近くしか描かない。CodeMirror も印刷が始まれば全体を描くが、そこからでは画像と図の読み込みが
+ * 間に合わないので、同じ指示（viewState.printing）を先に立てておく。非公開の値なので、無くなっていたら何も起きない
+ * （CodeMirror を更新したら e2e の「印刷」で確かめる）。
+ */
+export async function prepareForPrint(view: EditorView) {
+  const { viewState } = view as unknown as { viewState?: { printing?: boolean } };
+  const full = (on: boolean) => {
+    if (viewState && "printing" in viewState) viewState.printing = on;
+    view.requestMeasure();
+  };
+  closeSearchPanel(view);
+  view.contentDOM.blur(); // カーソルのある行の記号（# など）を隠す
+  view.dispatch({ effects: [hideRaw.of(null), setHits.of([])] });
+  full(true);
+  const waiting = () => {
+    const imgs = [...view.contentDOM.querySelectorAll("img")];
+    for (const i of imgs) i.loading = "eager";
+    return imgs.some((i) => !i.complete) || !!view.contentDOM.querySelector(".cm-mermaid.is-drawing");
+  };
+  const end = Date.now() + 5000;
+  do await sleep(150);
+  while (Date.now() < end && waiting());
+  return () => full(false);
+}
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 // ---- 読んでいた位置 ----
 /** 上に固定で出ている帯の高さ。本文の「画面の一番上」はこの下 */

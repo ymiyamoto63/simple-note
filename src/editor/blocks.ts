@@ -107,7 +107,7 @@ const isOpen = (state: EditorState, t: Toggle) => state.field(toggleOpen)[t.key]
  * カーソルを人が動かしたか。ページを開いた直後のカーソル（先頭）では、
  * 先頭のトグルや表を生の Markdown に戻さない。
  */
-const hideRaw = StateEffect.define<null>();
+export const hideRaw = StateEffect.define<null>();
 const cursorPlaced = StateField.define<boolean>({
   create: () => false,
   update(v, tr) {
@@ -557,12 +557,13 @@ class MermaidWidget extends WidgetType {
     const draw = () => {
       const theme = getTheme();
       const show = (svg: string) => {
-        el.classList.remove("is-loading", "is-error");
+        el.classList.remove("is-loading", "is-error", "is-drawing");
         el.innerHTML = svg;
       };
       const cached = svgCache.get(svgKey(theme, this.code));
       if (cached) return show(cached);
       // 配色を切り替えた時は、新しい図ができるまで前の図を出しておく
+      el.classList.add("is-drawing");
       if (!el.firstElementChild) {
         el.classList.add("is-loading");
         el.textContent = "図を描画中…";
@@ -574,7 +575,7 @@ class MermaidWidget extends WidgetType {
           view.requestMeasure();
         })
         .catch((err) => {
-          el.classList.remove("is-loading");
+          el.classList.remove("is-loading", "is-drawing");
           el.classList.add("is-error");
           el.textContent = err instanceof Event ? "図の描画部品を読み込めませんでした（オフライン？）" : "Mermaid の記述に誤りがあります: " + String(err?.message ?? err).split("\n")[0];
           document.querySelectorAll(`[id^="dmmd-"]`).forEach((n) => n.remove());

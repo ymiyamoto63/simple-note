@@ -3,6 +3,7 @@ import { Prec } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
 import { editorEnv } from "./env";
 import { fold, fuzzyScore } from "../lib/normalize";
+import { dueChoices } from "../lib/due";
 import { mentionText } from "../lib/people";
 
 type Kind = "prefix" | "block" | "inline";
@@ -34,6 +35,7 @@ export const ITEMS: Item[] = [
   { label: "引用", keys: "quote いんよう 引用", code: "KeyQ", keyLabel: "Q", kind: "prefix", insert: "> " },
   { label: "区切り線", keys: "hr divider line くぎり 区切り", code: "Minus", keyLabel: "-", kind: "block", insert: "---\n|" },
   { label: "画像・ファイル", keys: "image picture file upload がぞう 画像 ふぁいる ファイル 添付", code: "KeyP", keyLabel: "P", kind: "inline", insert: "upload" },
+  { label: "期限", keys: "due deadline kigen shimekiri きげん しめきり 期限 締切 〆", code: "KeyE", keyLabel: "E", kind: "inline", insert: "〆" },
   { label: "今日の日付", keys: "date today ひづけ 日付 今日", code: "Semicolon", keyLabel: ";", kind: "inline", insert: "date" },
 ];
 
@@ -83,10 +85,10 @@ function applyItem(item: Item, view: EditorView, from: number, to: number, wrap 
     return;
   }
   applySnippet(view, from, to, item.insert);
-  if (item.label === "コード") askCodeLang(view);
+  if (item.label === "コード" || item.label === "期限") askCodeLang(view);
 }
 
-/** ``` の直後で言語の候補を開く（/ メニューの確定処理が終わってから） */
+/** ``` の直後で言語、〆 の直後で日付の候補を開く（/ メニューの確定処理が終わってから） */
 const askCodeLang = (view: EditorView) => setTimeout(() => view.hasFocus && startCompletion(view));
 
 const MARKER = /^(\s*)(#{1,6} |[-*+] \[[ xX]\] |[-*+] |\d+[.)] |> )?/;
@@ -256,6 +258,20 @@ export function mentionSource(ctx: CompletionContext): CompletionResult | null {
     .sort((a, b) => b.s - a.s)
     .slice(0, 20)
     .map(({ name }, i): Completion => ({ label: name, boost: -i, apply: `${mentionText(name)} ` }));
+  return options.length ? { from: m.from, filter: false, options } : null;
+}
+
+/** 〆 の後ろで日付の候補。候補に無い日はそのまま 12/25 のように打つ */
+export function dueSource(ctx: CompletionContext): CompletionResult | null {
+  const m = ctx.matchBefore(/〆[^\s〆\d０-９]*$/);
+  if (!m) return null;
+  const q = fold(m.text.slice(1));
+  const options = dueChoices()
+    .filter((c) => !q || fold(c.label).includes(q))
+    .map(({ label, at }, i): Completion => {
+      const date = `${at.getMonth() + 1}/${at.getDate()}`;
+      return { label, detail: date, boost: -i, apply: `〆${date} ` };
+    });
   return options.length ? { from: m.from, filter: false, options } : null;
 }
 

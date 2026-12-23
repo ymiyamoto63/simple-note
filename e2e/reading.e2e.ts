@@ -146,7 +146,8 @@ test("見ていない間の変更に色が付き、変わった場所へ移れ�
   await expect(page.locator(".cm-changed")).toHaveText("終わりました");
   await page.getByRole("button", { name: "色を消す" }).click();
   await expect(page.locator(".cm-changed")).toHaveCount(0);
-  // 一度見たら次は出ない
+  // 一度見たら次は出ない。端末への記録はまとめ書き（150ms）なので、書き終わってから読み直す
+  await page.waitForTimeout(600);
   await page.reload();
   await expect(page.locator(".title-input")).toHaveValue(title);
   await expect(page.locator(".changes")).toHaveCount(0);
