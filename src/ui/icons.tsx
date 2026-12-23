@@ -6,7 +6,8 @@ const PATHS = {
   menu: "M4 6h16M4 12h16M4 18h16",
   search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4",
   bell: "M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 21h4",
-  star: "M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z",
+  pin: "M8.5 3.5h7l-1 6.5 3.5 3.5v2H6v-2L9.5 10zM12 15.5V21",
+  link: "M10 14a4 4 0 0 0 5.7 0l3-3A4 4 0 0 0 13 5.3l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.7l1-1",
   more: "M5 12h.01M12 12h.01M19 12h.01",
   toc: "M4 6h11M4 12h16M4 18h9",
   mic: "M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zM6 11a6 6 0 0 0 12 0M12 17v4",
@@ -14,6 +15,7 @@ const PATHS = {
   page: "M7 3h7l4 4v14H7zM14 3v4h4",
   sparkle: "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.7 2.3L22 19l-2.3.7L19 22l-.7-2.3L16 19l2.3-.7z",
   check: "M5 5h14v14H5zM8.5 12l2.5 2.5 4.5-5",
+  done: "M5 12.5l4.5 4.5L19 7.5",
   close: "M6 6l12 12M18 6L6 18",
   open: "M14 4h6v6M20 4l-9 9M18 14v6H4V6h6",
   pencil: "M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4",
@@ -30,8 +32,8 @@ export function Icon({ name, size = 18, filled = false }: { name: IconName; size
   // more は点なので太い丸キャップで描く
   const w = name === "more" ? 3 : 1.8;
   return (
-    <svg class="ic" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" fill={filled ? "currentColor" : "none"} stroke="currentColor" stroke-width={w} stroke-linecap="round" stroke-linejoin="round">
-      <path d={PATHS[name]} />
+    <svg class={name === "done" ? "ic ic-done" : "ic"} width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" fill={filled ? "currentColor" : "none"} stroke="currentColor" stroke-width={w} stroke-linecap="round" stroke-linejoin="round">
+      <path d={PATHS[name]} pathLength={name === "done" ? 1 : undefined} />
     </svg>
   );
 }

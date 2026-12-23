@@ -2,6 +2,7 @@ import { currentCompletions, selectedCompletionIndex, setSelectedCompletion, sta
 import { Prec } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
 import { editorEnv } from "./env";
+import { openCell } from "./tableEdit";
 import { fold, fuzzyScore } from "../lib/normalize";
 import { dueChoices } from "../lib/due";
 import { mentionText } from "../lib/people";
@@ -82,7 +83,13 @@ function applyItem(item: Item, view: EditorView, from: number, to: number, wrap 
   }
   if (item.insert === "date") return applySnippet(view, from, to, today());
   if (item.label === "表") {
-    view.dispatch({ changes: { from, to, insert: item.insert }, selection: { anchor: from + 2, head: from + 4 } });
+    // 後に空行がないと、続きの文が表の行として読まれる。カーソルは表の外に置き、最初の見出しをその場で編集する
+    const after = doc.sliceString(to, to + 2);
+    const tail = after.startsWith("\n\n") ? "" : after.startsWith("\n") ? "\n" : "\n\n";
+    const end = from + item.insert.length;
+    view.dispatch({ changes: { from, to, insert: item.insert + tail }, selection: { anchor: end + 2 } });
+    const line = view.state.doc.lineAt(from).number;
+    setTimeout(() => openCell(view, line, 0)); // / メニューが閉じて、表が描かれてから
     return;
   }
   applySnippet(view, from, to, item.insert);

@@ -31,6 +31,7 @@ test("画像のアップロード中に別のページへ移っても、画像�
   await login(page);
   const title = uniqueTitle("画像");
   await createFromPalette(page, title);
+  await expect(editor(page)).toBeVisible(); // エディタが出る前に落とすと受け取れない
   const url = page.url();
   let release = () => {};
   const held = new Promise<void>((r) => (release = r));

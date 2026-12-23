@@ -47,7 +47,9 @@ import {
   setViewing,
   takeSeen,
 } from "../lib/store";
+import { flashWorkspace, shrinkPageRow, stick } from "../lib/feel";
 import { toast } from "./toast";
+import { useDone } from "./useDone";
 import { isBlankNote, newNoteBody } from "../lib/newNote";
 import { uploadFile } from "../lib/upload";
 import { useStore } from "../lib/useStore";
@@ -229,6 +231,7 @@ export function PageView({ id }: { id: string }) {
       stopVoice.current?.(true);
       stopVoice.current = null;
       setListening(false);
+      mod.finishCell(view); // 書きかけの表のセルを捨てない
       setScrollProbe(null);
       unsub();
       unwatch();
@@ -306,9 +309,13 @@ export function PageView({ id }: { id: string }) {
       setChanges(c && { ...c, at: 0 });
     });
   }, [id, exists, mod, visible, changedAway]);
-  const copyLink = async (heading?: string) => {
+  /** コピーできたら、押したボタン自身が ✓ に変わる（key は押したボタン） */
+  const [copied, markCopied] = useDone();
+  const copyLink = async (key: string, heading?: string) => {
     const ok = await copyText(pageUrl(id, heading));
-    toast(ok ? (heading ? `「${heading}」へのリンクをコピーしました` : "このページのリンクをコピーしました") : "コピーできませんでした");
+    if (ok) markCopied(key);
+    else toast("コピーできませんでした");
+    return ok;
   };
   const [tocOpen, setTocOpen] = useState(false);
   const headings = useMemo(() => (page ? headingsOf(page.body) : []), [page?.body]);
@@ -392,7 +399,11 @@ export function PageView({ id }: { id: string }) {
           value={page.folder ?? ""}
           placeholder="ワークスペース"
           title="ワークスペース（「開発/設計」のように / で入れ子にできます）"
-          onChange={(e) => editPage(id, { folder: (e.target as HTMLInputElement).value })}
+          onChange={(e) => {
+            editPage(id, { folder: (e.target as HTMLInputElement).value });
+            const folder = state.pages.get(id)?.folder ?? null;
+            if (folder !== page.folder) flashWorkspace(folder);
+          }}
         />
         <datalist id="folders">
           {folders.map((f) => (
@@ -421,8 +432,12 @@ export function PageView({ id }: { id: string }) {
             <Icon name="toc" />
           </button>
         )}
-        <button class={"icon" + (pins.has(id) ? " is-on" : "")} title="ピン留め（自分だけ）" aria-pressed={pins.has(id)} onClick={() => pins.set(id, !pins.has(id))}>
-          <Icon name="star" filled={pins.has(id)} />
+        <button class={"icon" + (pins.has(id) ? " is-on" : "")} title="ピン留め（自分だけ）" aria-pressed={pins.has(id)} onClick={(e) => {
+            const on = !pins.has(id);
+            pins.set(id, on);
+            if (on) stick(e.currentTarget.querySelector(".ic"));
+          }}>
+          <Icon name="pin" filled={pins.has(id)} />
         </button>
         <div class="menu-wrap">
           <button class="icon" title="メニュー" onClick={() => setMenu(!menu)}>
@@ -441,7 +456,16 @@ export function PageView({ id }: { id: string }) {
               >
                 {isWatched(id) ? "更新のお知らせを止める" : "このページを見守る"}
               </button>
-              <button onClick={() => (void copyLink(), setMenu(false))}>リンクをコピー</button>
+              <button onClick={() => void copyLink("page").then((ok) => setTimeout(() => setMenu(false), ok ? 700 : 0))}>
+                {copied === "page" ? (
+                  <span class="did">
+                    <Icon name="done" size={16} />
+                    コピーしました
+                  </span>
+                ) : (
+                  "リンクをコピー"
+                )}
+              </button>
               <button
                 onClick={() => {
                   const copy = createPage({ title: `${page.title} のコピー`, body: page.body, folder: page.folder });
@@ -457,6 +481,7 @@ export function PageView({ id }: { id: string }) {
                 onClick={() => {
                   const title = page.title || "無題";
                   const saved = !!page.itemId;
+                  shrinkPageRow(id);
                   const done = deletePage(id);
                   navigate("/", true);
                   // 認証が無く誰でも消せるので、消した直後に一手で戻せるようにする（30日間はゴミ箱からも戻せる）
@@ -608,7 +633,7 @@ export function PageView({ id }: { id: string }) {
       {headings.length >= 2 && (
         <nav id="page-toc" class={"toc" + (tocOpen ? " is-open" : "")} aria-label="目次">
           <div class="toc-head">目次</div>
-          {headings.map((h) => (
+          {headings.map((h, i) => (
             <div class={`toc-item lv${h.level}`}>
               <a
                 href={pageUrl(id, h.text)}
@@ -620,8 +645,8 @@ export function PageView({ id }: { id: string }) {
               >
                 {h.text}
               </a>
-              <button class="toc-copy" title="この見出しへのリンクをコピー（Teams やメールに貼るとこの位置で開きます）" onClick={() => void copyLink(h.text)}>
-                🔗
+              <button class={"toc-copy" + (copied === `h${i}` ? " did" : "")} title="この見出しへのリンクをコピー（Teams やメールに貼るとこの位置で開きます）" onClick={() => void copyLink(`h${i}`, h.text)}>
+                <Icon name={copied === `h${i}` ? "done" : "link"} size={14} />
               </button>
             </div>
           ))}

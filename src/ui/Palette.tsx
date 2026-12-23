@@ -176,7 +176,7 @@ export function Palette({ onClose }: { onClose: () => void }) {
                     </>
                   ) : (
                     <>
-                      <span class="pi-icon">{pins.has(item.page.id) ? <Icon name="star" size={16} filled /> : <Icon name="page" size={16} />}</span>
+                      <span class="pi-icon">{pins.has(item.page.id) ? <Icon name="pin" size={16} filled /> : <Icon name="page" size={16} />}</span>
                       <span class="pi-main">
                         <span class="pi-title">
                           {item.page.title || "無題"}

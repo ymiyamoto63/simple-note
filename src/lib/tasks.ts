@@ -66,4 +66,26 @@ export function setTask(body: string, task: Pick<Task, "line" | "raw">, done: bo
   lines[at] = to;
   return lines.join("\n");
 }
+
+const QUOTE = /^\s*(?:>\s?)+/;
+const CHECK = /^\s*(?:[-*+]|\d+[.)])\s+\[([ xX])\]\s/;
+const LIST_LINE = /^\s*(?:[-*+]|\d+[.)])\s|^\s+\S/;
+
+/** line（0 始まり）のある箇条書きのチェックが、これで全部済んだか。1つだけのチェックは「全部」と数えない */
+export function listDone(body: string, line: number): boolean {
+  const lines = body.split("\n").map((l) => l.replace(QUOTE, ""));
+  const inList = (i: number) => LIST_LINE.test(lines[i] ?? "");
+  if (!inList(line)) return false;
+  // 項目の間の空行はリストの続き。空行の先がリストでなければそこで終わり
+  const edge = (step: 1 | -1) => {
+    let last = line;
+    for (let i = line + step; i >= 0 && i < lines.length; i += step) {
+      if (inList(i)) last = i;
+      else if (lines[i].trim()) break;
+    }
+    return last;
+  };
+  const checks = lines.slice(edge(-1), edge(1) + 1).flatMap((l) => CHECK.exec(l)?.[1] ?? []);
+  return checks.length > 1 && !checks.includes(" ");
+}
 const checkedLine = (raw: string) => raw.replace("[ ]", "[x]");

@@ -41,7 +41,7 @@ describe("/ メニューのショートカット", () => {
   it("表は空行ならその場に、文字のある行なら次の行に入れる", () => {
     const v = view("本文", 1);
     runItem(item("表"), v);
-    expect(v.state.doc.toString()).toBe("本文\n| 項目 | 内容 |\n| --- | --- |\n| | |");
+    expect(v.state.doc.toString()).toBe("本文\n| 項目 | 内容 |\n| --- | --- |\n| | |\n\n");
   });
 
   it("コードは選んだ行を包み、カーソルを言語名の位置に置く", () => {

@@ -6,6 +6,7 @@ import { languages } from "@codemirror/language-data";
 import { HighlightStyle, syntaxHighlighting, foldGutter, foldKeymap, indentOnInput, bracketMatching } from "@codemirror/language";
 import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } from "@codemirror/autocomplete";
 import { closeSearchPanel, searchKeymap, highlightSelectionMatches } from "@codemirror/search";
+import { finishCell } from "./tableEdit";
 import { searchPanel } from "./searchPanel";
 import { tags as t } from "@lezer/highlight";
 import { editorEnv, type EditorEnv } from "./env";
@@ -213,6 +214,7 @@ export async function prepareForPrint(view: EditorView) {
     if (viewState && "printing" in viewState) viewState.printing = on;
     view.requestMeasure();
   };
+  finishCell(view);
   closeSearchPanel(view);
   view.contentDOM.blur(); // カーソルのある行の記号（# など）を隠す
   view.dispatch({ effects: [hideRaw.of(null), setHits.of([])] });
@@ -243,6 +245,7 @@ export function restoreSpot(view: EditorView, s: ScrollSpot) {
   if (s.pos === undefined) return window.scrollTo(0, s.y);
   view.dispatch({ effects: EditorView.scrollIntoView(Math.min(s.pos, view.state.doc.length), { y: "start", yMargin: s.dy ?? TOPBAR }) });
 }
+export { finishCell } from "./tableEdit";
 export { insertFiles } from "./complete";
 export { voiceStatus, installVoice, startVoice, type VoiceStatus } from "./voice";
 export { getPolisher, polishStatus } from "./voiceAuto";

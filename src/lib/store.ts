@@ -605,6 +605,11 @@ export function scheduleFlush(delay = SAVE_DELAY) {
   flushTimer = setTimeout(() => void flushOutbox(), delay);
 }
 
+/** Ctrl/Cmd+S。自動保存を待たずに今すぐ送る */
+export function saveNow() {
+  if ([...state.outbox.values()].some((o) => !o.conflict)) scheduleFlush(0);
+}
+
 async function flushOutbox() {
   flushTimer = null;
   if (!remote || state.needLogin) return;

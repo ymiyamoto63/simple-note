@@ -92,6 +92,12 @@ export function App() {
           return;
         }
       }
+      // 自動保存なので本来は要らないが、つい押す人に「保存できている」と返す（ブラウザの「ページを保存」は出さない）
+      if (mod && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        if (!e.repeat) dispatchEvent(new Event("save-asked"));
+        return;
+      }
       if (mod && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setPalette((v) => !v);
