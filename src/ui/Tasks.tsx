@@ -2,7 +2,8 @@ import { useMemo, useState } from "preact/hooks";
 import type { Page } from "../../shared/types";
 import { openAt } from "../lib/jump";
 import { checkTask, getReferenceTick, people, state, TEMPLATE_FOLDER } from "../lib/store";
-import { isMyTask, type Task, tasksOf } from "../lib/tasks";
+import { burst, strike } from "../lib/feel";
+import { isMyTask, listDone, type Task, tasksOf } from "../lib/tasks";
 import { Icon } from "./icons";
 import { toast } from "./toast";
 import { nameOf } from "./util";
@@ -53,12 +54,16 @@ export function Tasks() {
     return [...byPage.values()].sort((a, b) => at(b.page) - at(a.page));
   }, [all, mine, onlyMine, done]);
 
-  const flip = (page: Page, task: Task) => {
+  const flip = (page: Page, task: Task, box: HTMLElement) => {
     const key = keyOf(page.id, task);
     const wasDone = done.has(key);
     if (!checkTask(page.id, task, !wasDone)) {
       toast("この行はほかの人が書き換えました。ページを開いて確かめてください", { label: "開く", run: () => openAt(page.id, {}) });
       return;
+    }
+    if (!wasDone) {
+      strike(box.parentElement?.querySelector(".task-label"));
+      if (listDone(state.pages.get(page.id)?.body ?? "", task.line)) burst(box.getBoundingClientRect());
     }
     const next = new Map(done);
     if (wasDone) next.delete(key);
@@ -105,9 +110,9 @@ export function Tasks() {
               const checked = done.has(keyOf(page.id, t));
               return (
                 <div class={"task" + (checked ? " is-done" : "")} key={keyOf(page.id, t)}>
-                  <button class={"cm-task" + (checked ? " is-checked" : "")} role="checkbox" aria-checked={checked} aria-label={t.text} onClick={() => flip(page, t)} />
+                  <button class={"cm-task" + (checked ? " is-checked" : "")} role="checkbox" aria-checked={checked} aria-label={t.text} onClick={(e) => flip(page, t, e.currentTarget)} />
                   <button class="task-text" title="このやることが書いてある場所を開く" onClick={() => openAt(page.id, checked ? {} : { line: t.raw })}>
-                    {t.text}
+                    <span class="task-label">{t.text}</span>
                   </button>
                 </div>
               );

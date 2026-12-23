@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useState } from "preact/hooks";
 import { openAt } from "../lib/jump";
 import { navigate, takeRestore, usePath } from "../lib/router";
-import { createPage, login, markNoticesRead, redo, state, undo, unreadCount } from "../lib/store";
+import { createPage, login, markNoticesRead, redo, saveNow, state, undo, unreadCount } from "../lib/store";
 import { useStore } from "../lib/useStore";
 import { Palette } from "./Palette";
 import { PageView } from "./PageView";
@@ -15,7 +15,7 @@ import { isTypingTarget, modKey, nameOf, timeAgo } from "./util";
 import { lazy, memo, Suspense } from "preact/compat";
 import { openCopilot } from "../lib/copilot";
 import { copilotUrl } from "./copilot";
-import type { ToastAction } from "./toast";
+import { toast as showToast, type ToastAction } from "./toast";
 import { newNoteBody } from "../lib/newNote";
 import { getTheme, onThemeChange, setTheme } from "../lib/theme";
 import { Icon } from "./icons";
@@ -90,6 +90,12 @@ export function App() {
           void redo();
           return;
         }
+      }
+      // 自動保存なので本来は要らないが、つい押す人に「保存できている」と返す（ブラウザの「ページを保存」は出さない）
+      if (mod && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        if (!e.repeat) dispatchEvent(new Event("save-asked"));
+        return;
       }
       if (mod && e.key.toLowerCase() === "k") {
         e.preventDefault();
@@ -219,8 +225,45 @@ function ThemeToggle() {
   );
 }
 
+/** Ctrl/Cmd+S のあと、サーバーに届くのを待つ時間。過ぎたら届いていないことを知らせる */
+const SAVE_WAIT = 3000;
+
 function SaveDot() {
   const s = state.saveState;
+  /** Ctrl/Cmd+S への返事。saved になった時だけ ✓ を出す */
+  const [reply, setReply] = useState<{ at: number; done: boolean } | null>(null);
+  useEffect(() => {
+    const ask = () => {
+      if (!state.ready || state.needLogin) return;
+      saveNow();
+      setReply({ at: Date.now(), done: state.saveState === "saved" });
+    };
+    addEventListener("save-asked", ask);
+    return () => removeEventListener("save-asked", ask);
+  }, []);
+  useEffect(() => {
+    if (reply && !reply.done && s === "saved") setReply({ ...reply, done: true });
+  }, [reply, s]);
+  useEffect(() => {
+    if (!reply) return;
+    const t = setTimeout(
+      () => {
+        setReply(null);
+        if (reply.done) return;
+        const conflict = [...state.outbox.values()].some((o) => o.conflict);
+        showToast(conflict ? "ほかの人の変更とぶつかっているページがあります。ページを開いて、残す版を選んでください" : "この端末には保存済みです。サーバーへは、つながり次第送ります");
+      },
+      reply.done ? 1200 : SAVE_WAIT,
+    );
+    return () => clearTimeout(t);
+  }, [reply]);
+  if (reply?.done && s === "saved") {
+    return (
+      <span class="save-dot is-saved is-reply" role="status" title="保存済み" aria-label="保存済み">
+        <Icon name="done" size={16} />
+      </span>
+    );
+  }
   const label = s === "saved" ? "保存済み" : s === "pending" ? "保存中" : s === "offline" ? "オフライン（手元に保存済み・復帰後に送信）" : "保存できていません";
   return <span class={`save-dot is-${s}`} title={label} aria-label={label} />;
 }

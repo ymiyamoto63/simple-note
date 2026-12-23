@@ -1,4 +1,6 @@
 import { WidgetType, type EditorView } from "@codemirror/view";
+import { burst, strike } from "../lib/feel";
+import { listDone } from "../lib/tasks";
 import { editorEnv } from "./env";
 
 /** 相対パスの添付（attachments/…）は env.fileUrl で表示用 URL に解決する */
@@ -20,7 +22,14 @@ export class CheckboxWidget extends WidgetType {
       e.preventDefault();
       // 本文の [ ] / [x] を書き換えるだけ
       const at = this.pos + 1;
+      const rect = box.getBoundingClientRect();
       view.dispatch({ changes: { from: at, to: at + 1, insert: this.checked ? " " : "x" } });
+      if (this.checked) return;
+      // 押した時だけの手応え。描き直した後の行に付ける
+      const { node } = view.domAtPos(at);
+      const line = (node instanceof Element ? node : node.parentElement)?.closest(".cm-line");
+      line?.querySelectorAll(".cm-task-done").forEach(strike);
+      if (listDone(view.state.doc.toString(), view.state.doc.lineAt(at).number - 1)) burst(rect);
     };
     return box;
   }
