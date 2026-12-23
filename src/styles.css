@@ -386,18 +386,19 @@ input:focus-visible, .cm-content:focus-visible { outline: none; }
 .toc-copy { opacity: 0; border: 0; background: none; cursor: pointer; font-size: 12px; padding: 2px 6px; }
 .toc-item:hover .toc-copy { opacity: .8; }
 @media (hover: none) { .toc-copy { opacity: .6; } }
-.toc.is-open { display: block; position: absolute; right: 0; z-index: 40; width: min(320px, 92vw); max-height: 70vh; overflow-y: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); padding: 8px 4px; }
-.page { position: relative; }
-@media (min-width: 1300px) {
-  .toc { display: block; position: fixed; top: 96px; left: calc(50% + 430px); width: 210px; max-height: calc(100vh - 140px); overflow-y: auto; }
-  .toc.is-open { position: fixed; top: 96px; left: calc(50% + 430px); right: auto; width: 210px; box-shadow: none; border: 0; background: none; padding: 0; }
+.page-layout { position: relative; display: flow-root; }
+.toc.is-open { display: block; position: absolute; top: 48px; right: 0; z-index: 40; width: min(320px, 100%); box-sizing: border-box; max-height: 70vh; overflow-y: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); padding: 8px 4px; }
+@container (min-width: 900px) {
+  .main:has(> .page-layout > .toc) { max-width: 1054px; }
+  .page-layout:has(> .toc) { display: grid; grid-template-columns: minmax(0, 1fr) 210px; gap: 24px; align-items: start; }
+  .toc, .toc.is-open { display: block; position: sticky; top: 96px; right: auto; z-index: auto; width: auto; margin-top: 18px; max-height: calc(100vh - 140px); overflow-y: auto; background: none; border: 0; box-shadow: none; padding: 0; }
   .toc-toggle { display: none; }
 }
 .drop-hint { position: fixed; inset: auto 0 24px 0; margin: 0 auto; width: fit-content; z-index: 60; padding: 12px 18px; border-radius: 12px; border: 2px dashed var(--accent); background: var(--accent-soft); color: var(--fg); font-size: 14px; pointer-events: none; }
 
 /* ---- 左メニュー（ワークスペース） ---- */
 .body { display: flex; align-items: flex-start; }
-.main-wrap { flex: 1; min-width: 0; }
+.main-wrap { flex: 1; min-width: 0; container-type: inline-size; }
 .sidebar { position: sticky; top: 56px; flex: none; width: var(--side-width, 260px); height: calc(100vh - 56px); overflow-y: auto; padding: 12px 8px 40px 14px; box-sizing: border-box; font-size: 14px; background: color-mix(in srgb, var(--soft) 42%, var(--bg)); border-right: 1px solid var(--line); scrollbar-width: thin; }
 .app:not(.has-side) .sidebar { display: none; }
 .side-resizer { position: absolute; top: 0; bottom: 0; right: 0; z-index: 30; width: 8px; height: 100%; padding: 0; border: 0; background: transparent; cursor: col-resize; touch-action: none; }
@@ -442,15 +443,6 @@ body.side-resizing, body.side-resizing * { cursor: col-resize !important; user-s
 .side-backdrop { display: none; }
 @media (min-width: 900px) {
   .side-toggle { margin-left: -10px; }
-}
-/* 左メニューの分だけ本文の中心が右にずれるので、右側の目次も合わせてずらす */
-@media (min-width: 1300px) {
-  .app.has-side .toc, .app.has-side .toc.is-open { left: calc(50% + var(--side-width, 260px) / 2 + 430px); }
-}
-@media (min-width: 1300px) and (max-width: 1599px) {
-  .app.has-side .toc { display: none; }
-  .app.has-side .toc.is-open { display: block; position: absolute; top: auto; left: auto; right: 0; width: min(320px, 92vw); max-height: 70vh; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); padding: 8px 4px; }
-  .app.has-side .toc-toggle { display: inline-block; }
 }
 /* 狭い画面では ☰ で左から引き出す */
 @media (max-width: 899px) {

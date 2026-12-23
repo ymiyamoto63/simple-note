@@ -297,7 +297,7 @@ export function PageView({ id }: { id: string }) {
   const conflict = state.outbox.get(id)?.conflict;
   const editors = editorsOf(id);
 
-  return (
+  const content = (
     <article class="page">
       <div class="page-meta">
         <input
@@ -331,7 +331,7 @@ export function PageView({ id }: { id: string }) {
           </button>
         )}
         {headings.length >= 2 && (
-          <button class={"icon toc-toggle" + (tocOpen ? " is-on" : "")} title="目次" onClick={() => setTocOpen(!tocOpen)}>
+          <button class={"icon toc-toggle" + (tocOpen ? " is-on" : "")} title="目次" aria-expanded={tocOpen} aria-controls="page-toc" onClick={() => setTocOpen(!tocOpen)}>
             <Icon name="toc" />
           </button>
         )}
@@ -434,28 +434,6 @@ export function PageView({ id }: { id: string }) {
           ))}
         </div>
       )}
-      {headings.length >= 2 && (
-        <nav class={"toc" + (tocOpen ? " is-open" : "")} aria-label="目次">
-          <div class="toc-head">目次</div>
-          {headings.map((h) => (
-            <div class={`toc-item lv${h.level}`}>
-              <a
-                href={pageUrl(id, h.text)}
-                onClick={(e) => {
-                  e.preventDefault();
-                  goHeading(h.text);
-                  setTocOpen(false);
-                }}
-              >
-                {h.text}
-              </a>
-              <button class="toc-copy" title="この見出しへのリンクをコピー（Teams やメールに貼るとこの位置で開きます）" onClick={() => void copyLink(h.text)}>
-                🔗
-              </button>
-            </div>
-          ))}
-        </nav>
-      )}
       {dragging && <div class="drop-hint">ここに落とすと添付します（PDF・Excel・画像など、100MBまで）</div>}
       <div class="editor-host" ref={host} />
       {(backlinks.length > 0 || mentions.length > 0) && (
@@ -494,6 +472,34 @@ export function PageView({ id }: { id: string }) {
         />
       )}
     </article>
+  );
+
+  return (
+    <div class="page-layout">
+      {content}
+      {headings.length >= 2 && (
+        <nav id="page-toc" class={"toc" + (tocOpen ? " is-open" : "")} aria-label="目次">
+          <div class="toc-head">目次</div>
+          {headings.map((h) => (
+            <div class={`toc-item lv${h.level}`}>
+              <a
+                href={pageUrl(id, h.text)}
+                onClick={(e) => {
+                  e.preventDefault();
+                  goHeading(h.text);
+                  setTocOpen(false);
+                }}
+              >
+                {h.text}
+              </a>
+              <button class="toc-copy" title="この見出しへのリンクをコピー（Teams やメールに貼るとこの位置で開きます）" onClick={() => void copyLink(h.text)}>
+                🔗
+              </button>
+            </div>
+          ))}
+        </nav>
+      )}
+    </div>
   );
 }
 
