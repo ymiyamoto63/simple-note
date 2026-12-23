@@ -1,6 +1,7 @@
 import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
 import { type EditorState, type Range, StateEffect, StateField, type Text, Transaction } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, WidgetType, keymap } from "@codemirror/view";
+import { marksField, marksIn, readMarks } from "./marks";
 import { editorEnv, type SavedToggles, type ToggleOpenMap } from "./env";
 import { getTheme, onThemeChange, type Theme } from "../lib/theme";
 import { formatTable, splitRow } from "../lib/table";
@@ -119,16 +120,22 @@ const cursorPlaced = StateField.define<boolean>({
 /** スマホなど指で触る画面か。summary の文字をタップしたら開閉する */
 const coarsePointer = () => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
 
+/** 中に印（検索で見つかった言葉・変わった行）があるブロックに付けるクラス */
+function markClass(marks: string) {
+  const m = readMarks(marks);
+  return (m.hits.length ? " has-hit" : "") + (m.changed.length || m.removed.length ? " has-changed" : "");
+}
+
 class ToggleWidget extends WidgetType {
-  constructor(readonly t: Toggle, readonly open: boolean) {
+  constructor(readonly t: Toggle, readonly open: boolean, readonly marks = "") {
     super();
   }
   eq(o: ToggleWidget) {
-    return o.open === this.open && o.t.summary === this.t.summary && o.t.index === this.t.index && o.t.from === this.t.from && o.t.depth === this.t.depth;
+    return o.open === this.open && o.marks === this.marks && o.t.summary === this.t.summary && o.t.index === this.t.index && o.t.from === this.t.from && o.t.depth === this.t.depth;
   }
   toDOM(view: EditorView) {
     const el = document.createElement("div");
-    el.className = `cm-toggle depth-${this.t.depth}` + (this.open ? " is-open" : "");
+    el.className = `cm-toggle depth-${this.t.depth}` + (this.open ? " is-open" : "") + markClass(this.marks);
     const arrow = document.createElement("span");
     arrow.className = "cm-toggle-arrow";
     arrow.setAttribute("role", "button");
@@ -174,6 +181,13 @@ class EmptyBlock extends WidgetType {
     el.className = "cm-toggle-end";
     return el;
   }
+}
+
+/** pos が閉じたトグルの中なら、それを開く指示。見せるために開くだけなので、開閉は覚えない */
+export function revealEffects(state: EditorState, pos: number): StateEffect<unknown>[] {
+  return findToggles(state.doc)
+    .filter((t) => pos > t.headerTo && pos < t.to && !isOpen(state, t))
+    .map((t) => setToggle.of({ key: t.key, open: true }));
 }
 
 export function flipToggle(view: EditorView, t: Toggle) {
@@ -251,11 +265,11 @@ function viewStateFor(view: EditorView, key: string): TableViewState {
 }
 
 class TableWidget extends WidgetType {
-  constructor(readonly source: string, readonly from: number, readonly to: number) {
+  constructor(readonly source: string, readonly from: number, readonly to: number, readonly marks = "") {
     super();
   }
   eq(o: TableWidget) {
-    return o.source === this.source && o.from === this.from;
+    return o.source === this.source && o.from === this.from && o.marks === this.marks;
   }
   toDOM(view: EditorView) {
     const { rows, aligns } = parseTable(view.state.doc, this.from, this.to);
@@ -265,6 +279,14 @@ class TableWidget extends WidgetType {
     const infos = Array.from({ length: ncol }, (_, j) => columnInfo(body.map((r) => r.cells), j));
     const numericCols = infos.flatMap((info, j) => (info.numeric ? [j] : []));
     const hasNumeric = numericCols.length > 0;
+    // 印の付いた行・セルを探す（位置は本文の文字位置）
+    const found = readMarks(this.marks);
+    const lineHas = (cells: Cell[], list: number[]) => {
+      const line = cells[0] && view.state.doc.lineAt(cells[0].pos);
+      return !!line && list.some((p) => p + this.from >= line.from && p + this.from <= line.to);
+    };
+    const rowClass = (cells: Cell[]) => [lineHas(cells, found.changed) && "is-changed", lineHas(cells, found.removed) && "is-removed-here"].filter(Boolean).join(" ");
+    const isHit = (c?: Cell) => !!c && found.hits.some((p) => p + this.from >= c.pos && p + this.from < c.pos + c.text.length);
     const st = viewStateFor(view, header.map((h) => h.text).join("|"));
 
     const wrap = document.createElement("div");
@@ -310,6 +332,7 @@ class TableWidget extends WidgetType {
     for (let j = 0; j < ncol; j++) {
       const c = header[j];
       const th = document.createElement("th");
+      if (isHit(c)) th.className = "is-hit";
       th.innerHTML = inlineHtml(c?.text ?? "");
       th.style.textAlign = aligns[j] ?? "left";
       th.dataset.col = String(j);
@@ -326,6 +349,7 @@ class TableWidget extends WidgetType {
       th.title = "クリックで行方向の集計を切り替え";
       htr.appendChild(th);
     }
+    htr.className = rowClass(header);
     thead.appendChild(htr);
     const tbody = document.createElement("tbody");
     const tfoot = document.createElement("tfoot");
@@ -343,9 +367,11 @@ class TableWidget extends WidgetType {
       tbody.textContent = "";
       for (const r of shown) {
         const tr = document.createElement("tr");
+        tr.className = rowClass(r.src);
         for (let j = 0; j < ncol; j++) {
           const c = r.src[j];
           const td = document.createElement("td");
+          if (isHit(c)) td.className = "is-hit";
           td.innerHTML = inlineHtml(c?.text ?? "");
           td.style.textAlign = aligns[j] ?? (infos[j].numeric ? "right" : "left");
           if (c) td.dataset.pos = String(c.pos + c.text.length);
@@ -516,18 +542,18 @@ function drawMermaid(theme: Theme, code: string): Promise<string> {
 const mermaidStop = new WeakMap<HTMLElement, () => void>();
 
 class MermaidWidget extends WidgetType {
-  constructor(readonly code: string, readonly from: number) {
+  constructor(readonly code: string, readonly from: number, readonly marks = "") {
     super();
   }
   eq(o: MermaidWidget) {
-    return o.code === this.code;
+    return o.code === this.code && o.marks === this.marks;
   }
   get estimatedHeight() {
     return svgCache.has(svgKey(getTheme(), this.code)) ? -1 : 120;
   }
   toDOM(view: EditorView) {
     const el = document.createElement("div");
-    el.className = "cm-mermaid";
+    el.className = "cm-mermaid" + markClass(this.marks);
     const draw = () => {
       const theme = getTheme();
       const show = (svg: string) => {
@@ -591,7 +617,7 @@ function compute(state: EditorState): Blocks {
     const open = isOpen(state, t);
     if (!open && !inside(t.from, t.to)) {
       collapsed.push([t.from, t.to]);
-      const d = Decoration.replace({ widget: new ToggleWidget(t, false), block: true });
+      const d = Decoration.replace({ widget: new ToggleWidget(t, false, marksIn(state, t.from, t.to)), block: true });
       out.push(d.range(t.from, t.to));
       atomic.push(d.range(t.from, t.to));
       continue;
@@ -609,7 +635,7 @@ function compute(state: EditorState): Blocks {
         const from = doc.lineAt(node.from).from;
         const to = doc.lineAt(node.to).to;
         if (isCollapsed(from)) return false;
-        if (!inside(from, to)) out.push(Decoration.replace({ widget: new TableWidget(doc.sliceString(from, to), from, to), block: true }).range(from, to));
+        if (!inside(from, to)) out.push(Decoration.replace({ widget: new TableWidget(doc.sliceString(from, to), from, to, marksIn(state, from, to)), block: true }).range(from, to));
         return false;
       }
       if (node.name === "FencedCode") {
@@ -620,7 +646,7 @@ function compute(state: EditorState): Blocks {
         if (isCollapsed(from) || inside(from, to)) return false;
         const textNode = node.node.getChild("CodeText");
         const code = textNode ? doc.sliceString(textNode.from, textNode.to) : "";
-        if (code.trim()) out.push(Decoration.replace({ widget: new MermaidWidget(code, from), block: true }).range(from, to));
+        if (code.trim()) out.push(Decoration.replace({ widget: new MermaidWidget(code, from, marksIn(state, from, to)), block: true }).range(from, to));
         return false;
       }
     },
@@ -631,7 +657,7 @@ function compute(state: EditorState): Blocks {
 export const blocksField = StateField.define<Blocks>({
   create: compute,
   update(v, tr) {
-    if (tr.docChanged || tr.selection || tr.effects.some((e) => e.is(setToggle) || e.is(loadToggleState) || e.is(hideRaw)) || tr.startState.field(cursorPlaced) !== tr.state.field(cursorPlaced) || syntaxTree(tr.startState) !== syntaxTree(tr.state)) return compute(tr.state);
+    if (tr.docChanged || tr.selection || tr.effects.some((e) => e.is(setToggle) || e.is(loadToggleState) || e.is(hideRaw)) || tr.startState.field(marksField) !== tr.state.field(marksField) || tr.startState.field(cursorPlaced) !== tr.state.field(cursorPlaced) || syntaxTree(tr.startState) !== syntaxTree(tr.state)) return compute(tr.state);
     return v;
   },
   provide: (f) => [EditorView.decorations.from(f, (v) => v.deco), EditorView.atomicRanges.of((view) => view.state.field(f).atomic)],
@@ -696,6 +722,7 @@ function tableTab(dir: 1 | -1) {
 }
 
 export const blocks = [
+  marksField,
   toggleOpen,
   cursorPlaced,
   blocksField,

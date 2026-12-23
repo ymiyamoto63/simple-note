@@ -3,6 +3,7 @@ import { Prec } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
 import { editorEnv } from "./env";
 import { fold, fuzzyScore } from "../lib/normalize";
+import { mentionText } from "../lib/people";
 
 type Kind = "prefix" | "block" | "inline";
 /** code は KeyboardEvent.code（配列に依らず同じキー）。表示は keyLabel */
@@ -240,6 +241,22 @@ export function wikiSource(ctx: CompletionContext): CompletionResult | null {
     });
   }
   return { from: m.from, filter: false, options };
+}
+
+/** @ で人の名前。行頭・空白・日本語の後ろで出し、メールアドレスの途中では出さない */
+export function mentionSource(ctx: CompletionContext): CompletionResult | null {
+  const m = ctx.matchBefore(/[@＠][^\s@＠、。（）()]*$/);
+  if (!m || /[A-Za-z0-9._-]/.test(ctx.state.doc.sliceString(m.from - 1, m.from))) return null;
+  const q = fold(m.text.slice(1));
+  const options = ctx.state
+    .facet(editorEnv)
+    .people()
+    .map((name) => ({ name, s: fuzzyScore(q, fold(name).replace(/\s+/g, "")) }))
+    .filter((x) => x.s > 0)
+    .sort((a, b) => b.s - a.s)
+    .slice(0, 20)
+    .map(({ name }, i): Completion => ({ label: name, boost: -i, apply: `${mentionText(name)} ` }));
+  return options.length ? { from: m.from, filter: false, options } : null;
 }
 
 // ---------- 添付の挿入（貼り付け・ドロップ・/メニュー共通） ----------

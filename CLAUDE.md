@@ -47,4 +47,5 @@ Node.js 22.18 以上（TS 直接実行のため）。Docker イメージは Node
 - 変更したら `npm test` と `npm run typecheck` を通す。画面の動きを変えたら `npm run test:e2e` も。
 - 依存: サーバーが実行時に使うものだけ `dependencies`、画面側は Vite でまとめるので `devDependencies`。
 - ワークスペースの実体は `pages.folder`（`/` 区切りで入れ子）だけで、専用の表は無い（`src/lib/workspace.ts`）。タグは廃止済み（DB の `tags` 列は過去の値を残すためだけにある）。
+- ピン留め・見守り・お知らせ・「前に見た時からの変更」は端末ごとの記録で、サーバーには送らない（`src/lib/personal.ts` と `store.ts`）。`pages.pinned` は以前の共通ピンの値を残すためだけにある。
 - M365 連携は実環境で未検証。Graph API の仕様はテストのモックが前提。

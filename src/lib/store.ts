@@ -8,6 +8,9 @@ import { indexDocs, removeDocs } from "./search";
 import { merge3 } from "./merge";
 import { remoteP } from "./remote";
 import type { Remote } from "./remote/types";
+import { mentionLines, peopleOf } from "./people";
+import { personalSet } from "./personal";
+import { setTask, type Task } from "./tasks";
 
 /**
  * ローカル優先のストア。保存先は社内サーバー（Remote で差し替え可能）。
@@ -60,7 +63,8 @@ export async function redo() {
 const SAVE_DELAY = 800;
 const POLL_MS = 60_000; // 合図は WebSocket で即時に届く。これは取りこぼし対策
 
-export type Notice = { pageId: string; by: string; at: number; read: boolean };
+/** kind が mention なら @名前 で呼ばれたお知らせで、line がその行。無ければページの更新 */
+export type Notice = { pageId: string; by: string; at: number; read: boolean; kind?: "mention"; line?: string };
 
 export const state = {
   ready: false,
@@ -74,6 +78,10 @@ export const state = {
   /** 自分が書いたことのあるページ（更新のお知らせの対象）。この端末だけに覚える */
   mine: new Set<string>(),
   notices: [] as Notice[],
+  /** 開いたことのあるページ。「前に見た時からの変更」を控える対象。この端末だけに覚える */
+  opened: new Set<string>(),
+  /** 見ていない間に変わったページ。前に見た時の本文を kv の seen:ID に控えてある */
+  unseen: new Set<string>(),
   saveState: "saved" as SaveState,
   presence: new Map<string, { email: string; at: number }[]>(),
   error: "",
@@ -126,7 +134,7 @@ export function subscribePage(id: string, fn: (p: Page, remote: boolean) => void
 }
 const emitPage = (p: Page, isRemote: boolean) => pageListeners.get(p.id)?.forEach((f) => f(p, isRemote));
 
-const toSearchDoc = (p: Page) => ({ id: p.id, title: p.title, body: p.body, folder: p.folder });
+const toSearchDoc = (p: Page) => ({ id: p.id, title: p.title, body: p.body, folder: p.folder, updatedBy: p.updatedBy, updatedAt: p.updatedAt });
 
 function putPage(p: Page) {
   pageChanged(state.pages.get(p.id), p);
@@ -144,13 +152,15 @@ function dropOutbox(id: string) {
 
 // ---- 起動 ----
 export async function boot() {
-  const [pages, outbox, me, recent, mine, notices] = await Promise.all([
+  const [pages, outbox, me, recent, mine, notices, opened, unseen] = await Promise.all([
     idb.getAll<Page>("pages"),
     idb.getAll<OutboxItem>("outbox"),
     idb.kvGet<string>("me"),
     idb.kvGet<{ id: string; at: number }[]>("recent"),
     idb.kvGet<string[]>("mine"),
     idb.kvGet<Notice[]>("notices"),
+    idb.kvGet<string[]>("opened"),
+    idb.kvGet<string[]>("unseen"),
   ]);
   state.mine = new Set(mine ?? []);
   state.notices = notices ?? [];
@@ -161,6 +171,10 @@ export async function boot() {
   for (const o of outbox) state.outbox.set(o.id, o);
   state.me = me ?? "";
   state.recent = recent ?? [];
+  state.opened = new Set(opened ?? [...state.recent.map((r) => r.id), ...state.mine]);
+  state.unseen = new Set(unseen ?? []);
+  // ピン留めは以前は全員共通だった。使っていた端末では、見えていたピンを自分の分として引き継ぐ
+  pins.seed(pages.filter((p) => p.pinned).map((p) => p.id));
   state.firstSyncDone = pages.length > 0;
   // 手元のデータで先に描く。サーバーとの確認は裏で進める
   state.ready = true;
@@ -239,13 +253,18 @@ export function pull(): Promise<void> {
   return pulling;
 }
 
-function applyRemote(changed: Page[], removed: string[]) {
+function applyRemote(changed: Page[], removed: string[], opts: { quiet?: boolean } = {}) {
   const indexed: Page[] = [];
+  const people = changed.length ? peopleOf([...state.pages.values(), ...changed], state.me) : [];
   for (const p of changed) {
     const local = state.pages.get(p.id);
     if (local && local.etag === p.etag) continue;
     if (state.outbox.has(p.id)) continue; // 自分の未送信の編集を優先。送信時に統合する
-    if (local && state.mine.has(p.id) && p.updatedBy && p.updatedBy !== state.me && local.body !== p.body) addNotice(p);
+    if (p.updatedBy && p.updatedBy !== state.me && local?.body !== p.body) {
+      // 初回の全件取得と、ゴミ箱から戻した時は知らせない
+      if (!opts.quiet && (local || state.firstSyncDone)) noticeChange(local, p, people);
+      if (local && state.opened.has(p.id) && !watchingLive(p.id)) keepSeen(local);
+    }
     putPage(p);
     indexed.push(p);
     emitPage(p, true);
@@ -256,6 +275,7 @@ function applyRemote(changed: Page[], removed: string[]) {
     pageChanged(local, undefined);
     state.pages.delete(id);
     idb.del("pages", id);
+    dropSeen(id);
     emitPage(local, true);
   }
   indexDocs(indexed.map(toSearchDoc));
@@ -263,13 +283,85 @@ function applyRemote(changed: Page[], removed: string[]) {
   notify();
 }
 
-// ---- 更新のお知らせ: 自分が書いたページを誰かが変えたら ----
+// ---- 自分だけの印: ピン留め・見守り（この端末だけ） ----
+export const pins = personalSet("pins", () => notify());
+const watching = personalSet("watching", () => notify());
+/** 自分が書いたページだが、お知らせを止めたもの */
+const muted = personalSet("muted", () => notify());
+/** 更新のお知らせが届くページか。自分が書いたページと、見守ると決めたページ */
+export const isWatched = (id: string) => watching.has(id) || (state.mine.has(id) && !muted.has(id));
+export function setWatched(id: string, on: boolean) {
+  watching.set(id, on);
+  muted.set(id, !on);
+}
+
+// ---- お知らせ: 見守っているページの更新と、@名前 で呼ばれた時 ----
 const MAX_NOTICES = 50;
-function addNotice(p: Page) {
+function noticeChange(before: Page | undefined, p: Page, people: string[]) {
+  const old = mentionLines(before?.body ?? "", state.me, people);
+  const now = mentionLines(p.body, state.me, people);
+  const unread = state.notices.find((n) => n.pageId === p.id && !n.read);
+  const base: Notice = { pageId: p.id, by: p.updatedBy, at: p.updatedAt, read: false };
+  if (now.length > old.length) {
+    // 打っている途中の保存でも届くので、数が増えた時だけ「呼ばれた」とみなす
+    addNotice({ ...base, kind: "mention", line: now.find((l) => !old.includes(l)) ?? now[0] });
+  } else if (unread?.kind === "mention") {
+    // 呼ばれたお知らせが未読のうちは、ただの更新で上書きしない。その行の続きが書かれたら追いかける
+    if (now.length && !now.includes(unread.line ?? "")) addNotice({ ...unread, line: now.find((l) => !old.includes(l)) ?? now[0] });
+  } else if (before && isWatched(p.id)) addNotice(base);
+}
+function addNotice(n: Notice) {
   // 同じページの未読があれば1件にまとめる
-  state.notices = [{ pageId: p.id, by: p.updatedBy, at: p.updatedAt, read: false }, ...state.notices.filter((n) => !(n.pageId === p.id && !n.read))].slice(0, MAX_NOTICES);
+  state.notices = [n, ...state.notices.filter((x) => !(x.pageId === n.pageId && !x.read))].slice(0, MAX_NOTICES);
   idb.kvSet("notices", state.notices);
 }
+
+// ---- 前に見た時からの変更 ----
+// 開いたことのあるページが見ていない間に変わったら、変わる前の本文を1つだけ控える。次に見た時に比べて消す
+const LIVE_AFTER = 5000;
+let viewing: { id: string; since: number } | null = null;
+const seenBodies = new Map<string, string>();
+/** 画面に出して見ているページ。タブが裏にある間は null にする */
+export function setViewing(id: string | null) {
+  if (viewing?.id === id) return;
+  viewing = id ? { id, since: Date.now() } : null;
+  if (!id || state.opened.has(id)) return;
+  state.opened.add(id);
+  idb.kvSet("opened", [...state.opened]);
+}
+/** 目の前で変わったか。開いた直後に届く分は、見ていない間の変更なので含めない */
+const watchingLive = (id: string) => viewing?.id === id && Date.now() - viewing.since > LIVE_AFTER;
+function keepSeen(before: Page) {
+  if (state.unseen.has(before.id)) return; // もっと前に見た時の本文がある
+  state.unseen.add(before.id);
+  seenBodies.set(before.id, before.body);
+  idb.kvSet(`seen:${before.id}`, before.body);
+  idb.kvSet("unseen", [...state.unseen]);
+}
+function dropSeen(id: string) {
+  if (!state.unseen.delete(id)) return;
+  seenBodies.delete(id);
+  idb.del("kv", `seen:${id}`);
+  idb.kvSet("unseen", [...state.unseen]);
+}
+/** 前に見た時の本文を取り出す（見たことにする）。見ていない間に変わっていなければ null */
+export async function takeSeen(id: string): Promise<string | null> {
+  if (!state.unseen.has(id)) return null;
+  const body = seenBodies.get(id) ?? (await idb.kvGet<string>(`seen:${id}`)) ?? null;
+  dropSeen(id);
+  return body;
+}
+
+// ---- やること ----
+/** ほかのページのチェックを付け外しする。ほかの人が行を書き換えていて見つからなければ false */
+export function checkTask(pageId: string, task: Task, done: boolean) {
+  const p = state.pages.get(pageId);
+  const body = p ? setTask(p.body, task, done) : null;
+  if (body === null) return false;
+  editPage(pageId, { body }, { auto: true });
+  return true;
+}
+export const people = () => peopleOf(state.pages.values(), state.me);
 export function markNoticesRead(pageId?: string) {
   if (!state.notices.some((n) => !n.read && (!pageId || n.pageId === pageId))) return;
   state.notices = state.notices.map((n) => (!pageId || n.pageId === pageId ? { ...n, read: true } : n));
@@ -462,7 +554,7 @@ export function copyPages(ids: Iterable<string>, folder: string | null): Page[] 
   return copies;
 }
 
-export function editPage(id: string, patch: Partial<Pick<Page, "title" | "body" | "folder" | "pinned">>, opts: { auto?: boolean } = {}) {
+export function editPage(id: string, patch: Partial<Pick<Page, "title" | "body" | "folder">>, opts: { auto?: boolean } = {}) {
   const cur = state.pages.get(id);
   if (!cur) return;
   if (patch.title !== undefined && patch.title !== cur.title) scheduleRenameFollow(id, cur.title);
@@ -606,6 +698,7 @@ export async function deletePage(id: string) {
   pageChanged(page, undefined);
   state.pages.delete(id);
   idb.del("pages", id);
+  dropSeen(id);
   removeDocs([id]);
   notify();
   if (!page.itemId) {
@@ -622,7 +715,7 @@ export async function deletePage(id: string) {
 export async function restorePage(itemId: string): Promise<string | null> {
   const p = await remote.restore(itemId);
   if (!p) return null;
-  applyRemote([p], []);
+  applyRemote([p], [], { quiet: true });
   remote.relay?.changed(p.id);
   return p.id;
 }

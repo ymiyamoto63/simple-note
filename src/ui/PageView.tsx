@@ -9,7 +9,8 @@ type EditorMod = Awaited<typeof editorP>;
 let editorMod: EditorMod | null = null;
 void editorP.then((m) => (editorMod = m));
 import { exportPage } from "../lib/export";
-import { currentAnchor, navigate, pageUrl, setAnchor, useAnchor } from "../lib/router";
+import { currentAnchor, navigate, pageUrl, setAnchor, setScrollProbe, takeRestore, useAnchor } from "../lib/router";
+import { onJump, takeJump } from "../lib/jump";
 import { findHeading, headingsOf } from "../lib/headings";
 import { copyText } from "../lib/copilot";
 import {
@@ -38,12 +39,19 @@ import {
   getWorkspaceTick,
   getReferenceTick,
   restorePage,
+  pins,
+  people,
+  isWatched,
+  setWatched,
+  setViewing,
+  takeSeen,
 } from "../lib/store";
 import { toast } from "./toast";
 import { isBlankNote, newNoteBody } from "../lib/newNote";
 import { uploadFile } from "../lib/upload";
 import { useStore } from "../lib/useStore";
 import { History } from "./History";
+import { PdfView } from "./PdfView";
 import { isMac, nameOf } from "./util";
 import { lineDiff } from "../lib/merge";
 import { copilotPrompts, copilotUrl, openPromptPage } from "./copilot";
@@ -91,6 +99,10 @@ export function PageView({ id }: { id: string }) {
   const [menu, setMenu] = useState(false);
   const [missingChecked, setMissingChecked] = useState(false);
   const exists = !!page;
+  const [pdf, setPdf] = useState<{ url: string; name: string } | null>(null);
+  /** 前に見た時からの変更。at は次に見せる場所の番号 */
+  const [changes, setChanges] = useState<{ count: number; added: number; removed: number; at: number } | null>(null);
+  const visible = useVisible();
 
   useEffect(() => {
     if (!exists) void pull().then(() => setMissingChecked(true));
@@ -164,6 +176,8 @@ export function PageView({ id }: { id: string }) {
         createPage: (title) => createPage({ title, body: newNoteBody() }),
         upload: (file) => uploadFile(file),
         fileUrl,
+        people,
+        openPdf: (url, name) => setPdf({ url, name }),
         title: () => state.pages.get(id)?.title ?? "",
         copilot: { prompts: copilotPrompts, url: copilotUrl, editPrompts: openPromptPage },
         toggles: { get: () => toggles, save: (v) => saveToggles(id, (toggles = v)) },
@@ -179,19 +193,27 @@ export function PageView({ id }: { id: string }) {
       onFocusTitle: () => titleRef.current?.focus(),
     });
     viewRef.current = view;
+    setScrollProbe(() => mod.scrollSpot(view));
+    const restore = takeRestore();
+    const jump = takeJump(id);
     // トグルの開閉状態は人ごと・端末ごと。読み込みを待たずにエディタを出し、届いたら反映する
     void loadToggles(id).then((v) => {
+      if (viewRef.current !== view) return;
       toggles = v;
       view.dispatch({ effects: loadToggleState.of(v) });
+      // 開閉で高さが変わるので、見せる場所へはその後に移る
+      if (restore) mod.restoreSpot(view, restore);
+      else if (jump) mod.jumpTo(view, jump);
     });
     const p = state.pages.get(id)!;
     const anchor = currentAnchor();
-    if (anchor) requestAnimationFrame(() => goHeading(anchor, false));
+    if (!restore && !jump) scrollTo(0, 0);
+    if (anchor && !restore && !jump) requestAnimationFrame(() => goHeading(anchor, false));
     else if (!p.title && isBlankNote(p.body)) titleRef.current?.focus();
     else {
       // 作成日時だけの新規ノートは日時の下から書き始める
       if (p.body && isBlankNote(p.body)) view.dispatch({ selection: { anchor: view.state.doc.length } });
-      view.focus();
+      view.contentDOM.focus({ preventScroll: true });
     }
     const unsub = subscribePage(id, (np, remote) => {
       if (remote && state.pages.has(id)) applyRemoteDoc(view, np.body);
@@ -201,6 +223,7 @@ export function PageView({ id }: { id: string }) {
       stopVoice.current?.(true);
       stopVoice.current = null;
       setListening(false);
+      setScrollProbe(null);
       unsub();
       unwatch();
       view.destroy();
@@ -220,8 +243,36 @@ export function PageView({ id }: { id: string }) {
   // 同じページ内の見出しリンク（/p/ID#見出し）をたどった時
   const anchorNow = useAnchor();
   useEffect(() => {
-    if (anchorNow) goHeading(anchorNow, false);
+    if (!viewRef.current || !mod) return; // 開いた時の位置はエディタを作る時に決める
+    const restore = takeRestore();
+    if (restore) mod.restoreSpot(viewRef.current, restore);
+    else if (anchorNow) goHeading(anchorNow, false);
   }, [anchorNow]);
+  // 開いているページの中を、検索・お知らせから指した時
+  useEffect(
+    () =>
+      onJump(() => {
+        const jump = viewRef.current && takeJump(id);
+        if (jump) mod?.jumpTo(viewRef.current!, jump);
+      }),
+    [id, mod],
+  );
+
+  // 見ていない間に変わっていたら、変わった行に色を付ける。タブを裏に置いていた間の分も、戻ってきた時に出す
+  useEffect(() => {
+    setViewing(exists && visible ? id : null);
+    return () => setViewing(null);
+  }, [id, exists, visible]);
+  const changedAway = state.unseen.has(id);
+  useEffect(() => {
+    if (!exists || !mod || !visible || !changedAway) return;
+    void takeSeen(id).then((before) => {
+      const v = viewRef.current;
+      if (before === null || !v) return;
+      const c = mod.markChanges(v, before);
+      setChanges(c && { ...c, at: 0 });
+    });
+  }, [id, exists, mod, visible, changedAway]);
   const copyLink = async (heading?: string) => {
     const ok = await copyText(pageUrl(id, heading));
     toast(ok ? (heading ? `「${heading}」へのリンクをコピーしました` : "このページのリンクをコピーしました") : "コピーできませんでした");
@@ -272,7 +323,9 @@ export function PageView({ id }: { id: string }) {
   const backlinks = useMemo(() => backlinksOf(id), [id, references]);
   const mentions = useMemo(() => (page ? mentionsOf(page, new Set(backlinks.map((b) => b.page.id))) : []), [id, references, page?.title]);
   // 開いているページのお知らせは既読にする
-  useEffect(() => markNoticesRead(id), [id, tick]);
+  useEffect(() => {
+    if (visible) markNoticesRead(id);
+  }, [id, tick, visible]);
   const tpls = page && isBlankNote(page.body) && page.folder !== TEMPLATE_FOLDER ? templates() : [];
 
   const folders = useMemo(() => allWorkspaces(state.pages.values()), [getWorkspaceTick()]);
@@ -335,8 +388,8 @@ export function PageView({ id }: { id: string }) {
             <Icon name="toc" />
           </button>
         )}
-        <button class={"icon" + (page.pinned ? " is-on" : "")} title="ピン留め" onClick={() => editPage(id, { pinned: !page.pinned })}>
-          <Icon name="star" filled={page.pinned} />
+        <button class={"icon" + (pins.has(id) ? " is-on" : "")} title="ピン留め（自分だけ）" aria-pressed={pins.has(id)} onClick={() => pins.set(id, !pins.has(id))}>
+          <Icon name="star" filled={pins.has(id)} />
         </button>
         <div class="menu-wrap">
           <button class="icon" title="メニュー" onClick={() => setMenu(!menu)}>
@@ -345,6 +398,16 @@ export function PageView({ id }: { id: string }) {
           {menu && (
             <div class="menu" onMouseLeave={() => setMenu(false)}>
               <button onClick={() => (setShowHistory(true), setMenu(false))}>履歴</button>
+              <button
+                onClick={() => {
+                  const on = !isWatched(id);
+                  setWatched(id, on);
+                  setMenu(false);
+                  toast(on ? "このページが更新されたら 🔔 でお知らせします" : "このページの更新のお知らせを止めました");
+                }}
+              >
+                {isWatched(id) ? "更新のお知らせを止める" : "このページを見守る"}
+              </button>
               <button onClick={() => (void copyLink(), setMenu(false))}>リンクをコピー</button>
               <button
                 onClick={() => {
@@ -416,6 +479,35 @@ export function PageView({ id }: { id: string }) {
         }}
       />
       {conflict && <ConflictPanel id={id} mine={page.body} theirs={conflict.body} who={conflict.updatedBy} />}
+      {changes && (
+        <div class="changes" role="status">
+          <span>
+            前に見た時から<b>{changes.count}か所</b>変わりました
+            <span class="muted">
+              {[changes.added && `追加・変更 ${changes.added}行`, changes.removed && `削除・変更前 ${changes.removed}行`].filter(Boolean).join("、")}
+            </span>
+          </span>
+          <button
+            onClick={() => {
+              if (viewRef.current) mod?.showChange(viewRef.current, changes.at);
+              setChanges({ ...changes, at: changes.at + 1 });
+            }}
+          >
+            {changes.at ? "次の変更へ" : "変更を見る"}
+          </button>
+          <button
+            class="icon"
+            title="色を消す"
+            aria-label="色を消す"
+            onClick={() => {
+              if (viewRef.current) mod?.clearChanges(viewRef.current);
+              setChanges(null);
+            }}
+          >
+            <Icon name="close" size={15} />
+          </button>
+        </div>
+      )}
       {tpls.length > 0 && (
         <div class="templates">
           <span class="muted">テンプレートから始める：</span>
@@ -460,6 +552,7 @@ export function PageView({ id }: { id: string }) {
           )}
         </aside>
       )}
+      {pdf && <PdfView {...pdf} onClose={() => setPdf(null)} />}
       {showHistory && (
         <History
           current={page}
@@ -501,6 +594,17 @@ export function PageView({ id }: { id: string }) {
       )}
     </div>
   );
+}
+
+/** この画面（タブ）が表に出ているか */
+function useVisible() {
+  const [visible, set] = useState(document.visibilityState === "visible");
+  useEffect(() => {
+    const l = () => set(document.visibilityState === "visible");
+    document.addEventListener("visibilitychange", l);
+    return () => document.removeEventListener("visibilitychange", l);
+  }, []);
+  return visible;
 }
 
 function ConflictPanel({ id, mine, theirs, who }: { id: string; mine: string; theirs: string; who: string }) {

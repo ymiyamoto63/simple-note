@@ -27,3 +27,36 @@ export function lineDiff(a: string, b: string): DiffLine[] {
   }
   return out;
 }
+
+/** 変わった場所1か所。line は新しい本文の行番号（1始まり）、lines が 0 なら消えただけ（line の前で消えた） */
+export type Spot = { line: number; lines: number };
+
+/** a から b への変更を、続いている行ごとにまとめる。空行だけの増減は数えない */
+export function changedSpots(a: string, b: string): { spots: Spot[]; added: number; removed: number } {
+  const spots: Spot[] = [];
+  let line = 1;
+  let added = 0;
+  let removed = 0;
+  let cur: (Spot & { real: boolean }) | null = null;
+  const close = () => {
+    if (cur?.real) spots.push({ line: cur.line, lines: cur.lines });
+    cur = null;
+  };
+  for (const d of lineDiff(a, b)) {
+    if (d.kind === "same") {
+      close();
+      line++;
+      continue;
+    }
+    const c: Spot & { real: boolean } = (cur ??= { line, lines: 0, real: false });
+    const real = !!d.text.trim();
+    c.real ||= real;
+    if (d.kind === "add") {
+      c.lines++;
+      line++;
+      if (real) added++;
+    } else if (real) removed++;
+  }
+  close();
+  return { spots, added, removed };
+}
