@@ -2,6 +2,7 @@ import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
 import { type EditorState, type Range, StateEffect, StateField, type Text, Transaction } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, WidgetType, keymap } from "@codemirror/view";
 import { editorEnv, type SavedToggles, type ToggleOpenMap } from "./env";
+import { getTheme, onThemeChange, type Theme } from "../lib/theme";
 import { formatTable, splitRow } from "../lib/table";
 import { AGG_LABEL, AGG_ORDER, type AggKind, aggregate, aggregateAcross, columnInfo, filterRows, formatNum, parseFilter, sortRows } from "../lib/tableView";
 
@@ -490,14 +491,29 @@ function loadMermaid() {
             document.head.appendChild(s);
           })
         : import("mermaid").then((m) => m.default);
-    mermaidP = load.then((m) => {
-      // 画面は常に白地なので図も明るいテーマ
-      m.initialize({ startOnLoad: false, securityLevel: "strict", theme: "default", fontFamily: "inherit" });
-      return m;
-    });
+    mermaidP = load;
   }
   return mermaidP;
 }
+
+const svgKey = (theme: Theme, code: string) => `${theme}\n${code}`;
+/** 配色の指定は Mermaid 全体の設定なので、1枚ずつ順に描いて混ざらないようにする */
+let drawing: Promise<unknown> = Promise.resolve();
+function drawMermaid(theme: Theme, code: string): Promise<string> {
+  const run = drawing.then(async () => {
+    const cached = svgCache.get(svgKey(theme, code));
+    if (cached) return cached;
+    const m = await loadMermaid();
+    m.initialize({ startOnLoad: false, securityLevel: "strict", theme: theme === "dark" ? "dark" : "default", fontFamily: "inherit" });
+    const { svg } = await m.render(`mmd-${++mermaidSeq}`, code);
+    svgCache.set(svgKey(theme, code), svg);
+    return svg;
+  });
+  drawing = run.catch(() => {});
+  return run;
+}
+/** 表示中の図 → 配色の切り替えを聞くのをやめる関数 */
+const mermaidStop = new WeakMap<HTMLElement, () => void>();
 
 class MermaidWidget extends WidgetType {
   constructor(readonly code: string, readonly from: number) {
@@ -507,22 +523,28 @@ class MermaidWidget extends WidgetType {
     return o.code === this.code;
   }
   get estimatedHeight() {
-    return svgCache.has(this.code) ? -1 : 120;
+    return svgCache.has(svgKey(getTheme(), this.code)) ? -1 : 120;
   }
   toDOM(view: EditorView) {
     const el = document.createElement("div");
     el.className = "cm-mermaid";
-    const cached = svgCache.get(this.code);
-    if (cached) el.innerHTML = cached;
-    else {
-      el.classList.add("is-loading");
-      el.textContent = "図を描画中…";
-      void loadMermaid()
-        .then((m) => m.render(`mmd-${++mermaidSeq}`, this.code))
-        .then(({ svg }) => {
-          svgCache.set(this.code, svg);
-          el.classList.remove("is-loading");
-          el.innerHTML = svg;
+    const draw = () => {
+      const theme = getTheme();
+      const show = (svg: string) => {
+        el.classList.remove("is-loading", "is-error");
+        el.innerHTML = svg;
+      };
+      const cached = svgCache.get(svgKey(theme, this.code));
+      if (cached) return show(cached);
+      // 配色を切り替えた時は、新しい図ができるまで前の図を出しておく
+      if (!el.firstElementChild) {
+        el.classList.add("is-loading");
+        el.textContent = "図を描画中…";
+      }
+      drawMermaid(theme, this.code)
+        .then((svg) => {
+          if (theme !== getTheme()) return; // 描いている間に切り替わった（新しい配色の分が別に描かれる）
+          show(svg);
           view.requestMeasure();
         })
         .catch((err) => {
@@ -531,13 +553,18 @@ class MermaidWidget extends WidgetType {
           el.textContent = err instanceof Event ? "図の描画部品を読み込めませんでした（オフライン？）" : "Mermaid の記述に誤りがあります: " + String(err?.message ?? err).split("\n")[0];
           document.querySelectorAll(`[id^="dmmd-"]`).forEach((n) => n.remove());
         });
-    }
+    };
+    draw();
+    mermaidStop.set(el, onThemeChange(draw));
     el.onmousedown = (e) => {
       e.preventDefault();
       view.dispatch({ selection: { anchor: this.from + 1 } });
       view.focus();
     };
     return el;
+  }
+  destroy(dom: HTMLElement) {
+    mermaidStop.get(dom)?.();
   }
   ignoreEvent() {
     return true;

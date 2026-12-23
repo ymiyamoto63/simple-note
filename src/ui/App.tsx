@@ -13,6 +13,7 @@ import { openCopilot } from "../lib/copilot";
 import { copilotUrl } from "./copilot";
 import type { ToastAction } from "./toast";
 import { newNoteBody } from "../lib/newNote";
+import { getTheme, onThemeChange, setTheme } from "../lib/theme";
 import { Icon } from "./icons";
 
 const DemoBar = import.meta.env.VITE_DEMO === "1" ? lazy(() => import("../demo/DemoBar").then((m) => ({ default: m.DemoBar }))) : null;
@@ -139,6 +140,7 @@ export function App() {
           <Icon name="sparkle" size={16} />
           <span class="copilot-label">Copilot</span>
         </button>
+        <ThemeToggle />
         <Notices />
         <SaveDot />
       </header>
@@ -191,6 +193,18 @@ export function App() {
         </div>
       )}
     </div>
+  );
+}
+
+function ThemeToggle() {
+  const [theme, set] = useState(getTheme);
+  useEffect(() => onThemeChange(() => set(getTheme())), []);
+  const next = theme === "dark" ? "light" : "dark";
+  const label = next === "dark" ? "ダークモードにする" : "ライトモードにする";
+  return (
+    <button class="icon theme-toggle" title={label} aria-label={label} onClick={() => setTheme(next)}>
+      <Icon name={next === "dark" ? "moon" : "sun"} />
+    </button>
   );
 }
 

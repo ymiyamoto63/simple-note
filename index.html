@@ -5,6 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light" />
     <title>ノート</title>
+    <script>
+      // 暗い配色は描画の前に当てる（白い画面を一瞬出さない）。切り替えは src/lib/theme.ts
+      try {
+        if (localStorage.getItem("theme") === "dark") {
+          document.documentElement.dataset.theme = "dark";
+          document.querySelector('meta[name="color-scheme"]').content = "dark";
+        }
+      } catch {}
+    </script>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23f2b84b'/><path d='M9 9h14M9 15h14M9 21h9' stroke='%23332' stroke-width='3' stroke-linecap='round'/></svg>" />
   </head>
   <body>

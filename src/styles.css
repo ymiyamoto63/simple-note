@@ -1,5 +1,5 @@
 :root {
-  /* 白地にニュートラルな濃淡、差し色はオレンジ1色。OS がダークモードでも白地のまま */
+  /* 白地にニュートラルな濃淡、差し色はオレンジ1色。既定は OS がダークモードでも白地（切り替えは src/lib/theme.ts） */
   color-scheme: light;
   --bg: #ffffff;
   --panel: #ffffff;
@@ -14,10 +14,55 @@
   --warn: #d9534f;
   --code-bg: #f6f5f2;
   --sel: #ffe7bf;
+  --banner-fg: #76501d;
+  --field-line: #dad8d2;
+  --field-line-hover: #c7c3ba;
+  --placeholder: #a0a3aa;
+  --edge: #c9c4ba;
+  --backdrop: rgba(29, 32, 38, .3);
+  --on-toast: var(--accent);
+  --tok-keyword: #b25ad8;
+  --tok-string: #3a9a5b;
+  --tok-number: #d77a1f;
+  --tok-fn: #2f78c4;
+  --tok-type: #b5831a;
   --shadow: 0 20px 56px rgba(30, 34, 40, 0.14), 0 3px 12px rgba(30, 34, 40, 0.06);
   --font: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic UI", Meiryo, sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Noto Sans Mono CJK JP", monospace;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* ダークモード。色は変数だけで替える。印刷は紙に合わせて明るい配色のまま */
+@media screen {
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #191a1d;
+    --panel: #212327;
+    --fg: #e4e5e8;
+    --muted: #9a9ea8;
+    --line: #34373d;
+    --soft: #2a2c31;
+    --accent: #e59d3f;
+    --accent-soft: #3a2d1b;
+    --link: #82b1ea;
+    --ok: #4cbd7a;
+    --warn: #ec7470;
+    --code-bg: #26282d;
+    --sel: #5c4520;
+    --banner-fg: #f0c98d;
+    --field-line: #44484f;
+    --field-line-hover: #5b6069;
+    --placeholder: #868a94;
+    --edge: #555a63;
+    --backdrop: rgba(0, 0, 0, .5);
+    --on-toast: #8a4f0a;
+    --tok-keyword: #cf94ea;
+    --tok-string: #7cc796;
+    --tok-number: #eba45c;
+    --tok-fn: #7fb4ec;
+    --tok-type: #dcb45a;
+    --shadow: 0 20px 56px rgba(0, 0, 0, .5), 0 3px 12px rgba(0, 0, 0, .3);
+  }
 }
 
 * { box-sizing: border-box; }
@@ -41,7 +86,7 @@ kbd { font-family: var(--font); font-size: 11px; padding: 2px 6px; border: 1px s
 .save-dot.is-pending { opacity: .9; background: var(--accent); transition: opacity .1s; }
 .save-dot.is-saved { opacity: 0; }
 .save-dot.is-error, .save-dot.is-offline { opacity: 1; background: var(--warn); }
-.banner { padding: 9px 20px; background: var(--accent-soft); color: #76501d; font-size: 14px; text-align: center; }
+.banner { padding: 9px 20px; background: var(--accent-soft); color: var(--banner-fg); font-size: 14px; text-align: center; }
 .main { max-width: 820px; margin: 0 auto; padding: 22px 24px 40vh; }
 
 /* ---- ボタン ---- */
@@ -90,9 +135,9 @@ input:focus-visible, .cm-content:focus-visible { outline: none; }
 .name-field { display: block; width: min(390px, 100%); margin: 0 auto; text-align: left; }
 .name-field > span:first-child { display: block; margin-bottom: 7px; color: var(--muted); font-size: 12px; font-weight: 650; }
 .name-row { display: flex; gap: 8px; }
-.name-input { flex: 1; min-width: 0; height: 46px; padding: 0 13px; border: 1px solid #dad8d2; border-radius: 10px; background: var(--panel); color: var(--fg); font: 15px var(--font); box-shadow: 0 1px 2px rgba(30, 34, 40, .04); transition: border-color .15s, box-shadow .15s; }
-.name-input::placeholder { color: #a0a3aa; }
-.name-input:hover { border-color: #c7c3ba; }
+.name-input { flex: 1; min-width: 0; height: 46px; padding: 0 13px; border: 1px solid var(--field-line); border-radius: 10px; background: var(--panel); color: var(--fg); font: 15px var(--font); box-shadow: 0 1px 2px rgba(30, 34, 40, .04); transition: border-color .15s, box-shadow .15s; }
+.name-input::placeholder { color: var(--placeholder); }
+.name-input:hover { border-color: var(--field-line-hover); }
 .name-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .login-submit { flex: none; height: 46px; padding-inline: 18px; border-radius: 10px; }
 .login-storage { margin: 12px 0 0; color: var(--muted); font-size: 12px; }
@@ -145,8 +190,8 @@ input:focus-visible, .cm-content:focus-visible { outline: none; }
 @keyframes slide-in { from { transform: translateX(24px); opacity: 0; } }
 
 /* ---- Cmd+K ---- */
-.palette-backdrop { position: fixed; inset: 0; z-index: 50; display: flex; justify-content: center; align-items: flex-start; padding-top: 12vh; background: rgba(29, 32, 38, .3); backdrop-filter: blur(3px); animation: fade-in .1s; }
-.palette { width: min(640px, 92vw); overflow: hidden; border: 1px solid color-mix(in srgb, var(--line) 75%, #c9c4ba); border-radius: 16px; background: var(--panel); box-shadow: var(--shadow); animation: pop .12s var(--ease); }
+.palette-backdrop { position: fixed; inset: 0; z-index: 50; display: flex; justify-content: center; align-items: flex-start; padding-top: 12vh; background: var(--backdrop); backdrop-filter: blur(3px); animation: fade-in .1s; }
+.palette { width: min(640px, 92vw); overflow: hidden; border: 1px solid color-mix(in srgb, var(--line) 75%, var(--edge)); border-radius: 16px; background: var(--panel); box-shadow: var(--shadow); animation: pop .12s var(--ease); }
 .palette-input { width: 100%; padding: 17px 19px; border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--fg); font: 17px var(--font); outline: none; }
 .palette-list { max-height: 56vh; overflow: auto; padding: 6px; }
 .palette-section { padding: 10px 12px 4px; font-size: 11px; font-weight: 600; color: var(--muted); letter-spacing: .04em; }
@@ -267,12 +312,12 @@ input:focus-visible, .cm-content:focus-visible { outline: none; }
 .tok-link { color: var(--link); }
 .tok-url { color: var(--muted); }
 .tok-mono { font-family: var(--mono); }
-.tok-keyword { color: #b25ad8; }
-.tok-string { color: #3a9a5b; }
+.tok-keyword { color: var(--tok-keyword); }
+.tok-string { color: var(--tok-string); }
 .tok-comment { color: var(--muted); font-style: italic; }
-.tok-number { color: #d77a1f; }
-.tok-fn { color: #2f78c4; }
-.tok-type { color: #b5831a; }
+.tok-number { color: var(--tok-number); }
+.tok-fn { color: var(--tok-fn); }
+.tok-type { color: var(--tok-type); }
 .tok-meta { color: var(--muted); }
 
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
@@ -371,7 +416,7 @@ input:focus-visible, .cm-content:focus-visible { outline: none; }
 @media (hover: none) { .cm-table-tools { opacity: 1; } }
 
 .toast { display: flex; align-items: center; gap: 14px; }
-.toast-action { border: 0; background: none; color: var(--accent); font: inherit; font-weight: 700; cursor: pointer; padding: 0; }
+.toast-action { border: 0; background: none; color: var(--on-toast); font: inherit; font-weight: 700; cursor: pointer; padding: 0; }
 /* 添付ファイルのリンク */
 .cm-link[data-href^="/f/"]::before, .cm-link[data-href^="data:"]::before { content: "📎"; margin-right: 2px; font-size: .9em; }
 
