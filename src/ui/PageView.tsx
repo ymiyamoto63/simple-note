@@ -229,6 +229,7 @@ export function PageView({ id }: { id: string }) {
       stopVoice.current?.(true);
       stopVoice.current = null;
       setListening(false);
+      mod.finishCell(view); // 書きかけの表のセルを捨てない
       setScrollProbe(null);
       unsub();
       unwatch();

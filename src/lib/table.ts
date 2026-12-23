@@ -119,3 +119,86 @@ export function formatTable(text: string): string {
   const fill = (r: string[]) => Array.from({ length: cols }, (_, i) => r[i] ?? "");
   return formatRows(fill(header), body.map(fill), fill(aligns).map((a) => a || "---"));
 }
+
+// ---------- 表をその場で編集する時の、Markdown の書き換え ----------
+// セル1つの変更ではその場所だけを書き換え、ほかの行やセルには触らない（同時編集の統合でぶつかりにくくするため）
+
+/** 本文のセル ↔ 入力欄の文字。<br> は改行、\| は | として見せる */
+export const cellToText = (raw: string) => raw.replace(/<br\s*\/?>/gi, "\n").replace(/\\\|/g, "|");
+export const textToCell = escapeCell;
+
+/** 行の中の、各セルの範囲（区切りの | は含まない） */
+export function cellSpans(line: string): { from: number; to: number }[] {
+  const bars: number[] = [];
+  for (let i = 0; i < line.length; i++) {
+    if (line[i] === "\\") i++;
+    else if (line[i] === "|") bars.push(i);
+  }
+  const start = line.length - line.trimStart().length;
+  const end = line.trimEnd().length;
+  const edges = [...(bars[0] === start ? [] : [start - 1]), ...bars, ...(bars.length && bars[bars.length - 1] === end - 1 ? [] : [end])];
+  return edges.slice(1).map((to, i) => ({ from: edges[i] + 1, to }));
+}
+
+/** 1つのセルを書き換えた行。元の幅に収まるなら桁をそろえたままにする */
+export function setCell(line: string, col: number, text: string): string {
+  const value = textToCell(text);
+  const spans = cellSpans(line);
+  if (col < spans.length) {
+    const { from, to } = spans[col];
+    const pad = Math.max(0, width(line.slice(from, to)) - width(value) - 2);
+    return line.slice(0, from) + ` ${value}${" ".repeat(pad)} ` + line.slice(to);
+  }
+  // 列が足りない行は、足りない分のセルを足す
+  const base = line.trimEnd().replace(/([^|\\])$/, "$1 |");
+  return base + Array.from({ length: col - spans.length }, () => "  |").join("") + ` ${value} |`;
+}
+
+type Grid = { indent: string; header: string[]; aligns: string[]; body: string[][] };
+function parseGrid(source: string): Grid {
+  const lines = source.split("\n");
+  const header = splitRow(lines[0]);
+  const body = lines.slice(2).map(splitRow);
+  const cols = Math.max(header.length, ...body.map((r) => r.length));
+  const fill = (r: string[], blank = "") => Array.from({ length: cols }, (_, i) => r[i] || blank);
+  return { indent: /^\s*/.exec(lines[0])![0], header: fill(header), aligns: fill(splitRow(lines[1] ?? "").map((a) => a.replace(/\s/g, "")), "---"), body: body.map((r) => fill(r)) };
+}
+const buildGrid = (g: Grid) =>
+  formatRows(g.header, g.body, g.aligns)
+    .split("\n")
+    .map((l) => g.indent + l)
+    .join("\n");
+
+/** row は 0 が見出し、1 からが中身の行 */
+export type TableOp = { kind: "insertRow"; row: number } | { kind: "deleteRow"; row: number } | { kind: "insertCol"; col: number } | { kind: "deleteCol"; col: number } | { kind: "paste"; row: number; col: number; cells: string[][] };
+
+/** 行・列の追加と削除、Excel の範囲の貼り付け。できない操作（見出しや最後の列の削除）なら元のまま返す */
+export function editTable(source: string, op: TableOp): string {
+  const lines = source.split("\n");
+  const g = parseGrid(source);
+  const cols = g.header.length;
+  if (op.kind === "insertRow" || op.kind === "deleteRow") {
+    // 見出しの下の区切り線があるので、中身の1行目は lines[2]
+    if (op.row < 1) return source;
+    if (op.kind === "insertRow") lines.splice(op.row + 1, 0, `${g.indent}|${"  |".repeat(cols)}`);
+    else lines.splice(op.row + 1, 1);
+    return lines.join("\n");
+  }
+  if (op.kind === "insertCol") {
+    g.aligns.splice(op.col, 0, "---");
+    for (const r of [g.header, ...g.body]) r.splice(op.col, 0, "");
+    return buildGrid(g);
+  }
+  if (op.kind === "deleteCol") {
+    if (cols < 2) return source;
+    for (const r of [g.aligns, g.header, ...g.body]) r.splice(op.col, 1);
+    return buildGrid(g);
+  }
+  const rows = [g.header, ...g.body];
+  const width = Math.max(cols, op.col + Math.max(...op.cells.map((r) => r.length)));
+  while (rows.length < op.row + op.cells.length) rows.push([]);
+  for (const r of rows) while (r.length < width) r.push("");
+  while (g.aligns.length < width) g.aligns.push("---");
+  op.cells.forEach((r, i) => r.forEach((c, j) => (rows[op.row + i][op.col + j] = textToCell(c))));
+  return buildGrid({ ...g, body: rows.slice(1) });
+}
