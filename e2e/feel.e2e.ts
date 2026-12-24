@@ -150,11 +150,14 @@ test("ドラッグすると札が浮いて付いてきて、移すと消え、�
   await login(page);
   const ws = uniqueTitle("行き先");
   const title = uniqueTitle("つかむ");
+  // ページを見ながら作ると同じワークスペースに入るので、未分類のページを先に作っておく
+  await createFromPalette(page, title);
   await createFromPalette(page, uniqueTitle("先客"));
   await page.locator(".folder-input").fill(ws);
   await page.locator(".folder-input").press("Enter");
-  await createFromPalette(page, title);
   const row = page.locator(".ws-page-row", { hasText: title });
+  await row.locator(".ws-page").click();
+  await expect(page.locator(".title-input")).toHaveValue(title);
   const target = page.locator(`.ws-row[data-ws="${ws}"]`);
   const grab = async () => {
     await row.locator(".ws-page").hover();
