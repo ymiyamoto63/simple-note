@@ -66,16 +66,26 @@ export function pageOwners(body: string, find: ReturnType<typeof ownerFinder>) {
  * 見つからなければ null（ほかの人が書き換えた）。
  */
 export function setTask(body: string, task: Pick<Task, "line" | "raw">, done: boolean): string | null {
-  const from = done ? task.raw : checkedLine(task.raw);
-  const to = done ? checkedLine(task.raw) : task.raw;
+  return replaceLine(body, task.line, done ? task.raw : checkedLine(task.raw), done ? checkedLine(task.raw) : task.raw);
+}
+
+/** from と同じ中身の、line（0 始まり）に一番近い行を to に置き換える。無ければ null */
+export function replaceLine(body: string, line: number, from: string, to: string): string | null {
   const lines = body.split("\n");
   let at = -1;
   lines.forEach((l, i) => {
-    if (l === from && (at < 0 || Math.abs(i - task.line) < Math.abs(at - task.line))) at = i;
+    if (l === from && (at < 0 || Math.abs(i - line) < Math.abs(at - line))) at = i;
   });
   if (at < 0) return null;
   lines[at] = to;
   return lines.join("\n");
+}
+
+/** ページの最後にやることを1つ足す。最後がチェックリストなら、その続きにする */
+export function appendTask(body: string, text: string) {
+  const end = body.trimEnd();
+  const last = end.slice(end.lastIndexOf("\n") + 1);
+  return `${end}${!end ? "" : CHECK.test(last) ? "\n" : "\n\n"}- [ ] ${text.replace(/\s+/g, " ").trim()}\n`;
 }
 
 const QUOTE = /^\s*(?:>\s?)+/;

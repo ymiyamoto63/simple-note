@@ -63,3 +63,57 @@ export function decisionsOf(page: Page): Decision[] {
   if (!d) cache.set(page, (d = parseDecisions(page.body)));
   return d;
 }
+
+const indentOf = (raw: string) => /^[\s>]*/.exec(raw)![0].length;
+const ITEM = /^([\s>]*)(?:(?:[-*+]|\d+[.)])\s+|・)?(?:\[[ xX]\]\s*)?(.*)$/;
+
+/** その場で決定にできる行か（表の中の行は、列の意味が分からないので移せない） */
+export const canDecide = (d: Decision) => d.kind === "open" && !/^\s*\|/.test(d.raw);
+
+/**
+ * 未決の1行を、同じページの「決定事項」の最後へ「- 項目 → 結論」として移した本文を返す。下に字下げした補足も一緒に移す。
+ * 「決定事項」が無ければ、未決の見出しの前に同じ形で作る。その行が見つからなければ null（ほかの人が書き換えた）
+ */
+export function decide(body: string, raw: string, conclusion: string): string | null {
+  const start = readOkf(body)?.end ?? 0;
+  const lines = body.slice(start).split("\n");
+  const inFence = fenceScanner();
+  const heads: { at: number; level: number; kind: Decision["kind"] | null }[] = [];
+  const fenced = lines.map((l, i) => {
+    if (inFence(l)) return true;
+    const h = HEADING.exec(l);
+    if (h || LABEL.test(l)) heads.push({ at: i, level: h ? h[1].length : 7, kind: kindOf(h ? h[2] : l) });
+    return false;
+  });
+  /** 見出しの下が終わる行（次の同じ段か上の段の見出し、または決定・未決の見出し） */
+  const endOf = (h: (typeof heads)[number]) => heads.find((x) => x.at > h.at && (x.level <= h.level || x.kind))?.at ?? lines.length;
+  const open = heads.find((h) => h.kind === "open" && lines.slice(h.at + 1, endOf(h)).some((l, i) => l === raw && !fenced[h.at + 1 + i]));
+  if (!open) return null;
+  const from = lines.findIndex((l, i) => i > open.at && l === raw && !fenced[i]);
+  const end = endOf(open);
+  const indent = indentOf(raw);
+  let to = from + 1;
+  while (to < end && lines[to].trim() && indentOf(lines[to]) > indent) to++;
+
+  const text = ITEM.exec(raw)![2].trim();
+  const answer = conclusion.replace(/\s+/g, " ").trim();
+  const moved = [`- ${text}${answer ? ` → ${answer}` : ""}`, ...lines.slice(from + 1, to).map((l) => l.slice(indent))];
+  const rest = [...lines.slice(open.at + 1, from), ...lines.slice(to, end)];
+  const after = rest.some((l) => l.trim()) ? [...lines.slice(0, from), ...lines.slice(to)] : [...lines.slice(0, from), "- なし", ...lines.slice(to)];
+
+  const decided = heads.find((h) => h.kind === "decided");
+  if (!decided) {
+    const title = lines[open.at].replace(/未決定事項|未決事項|未決|未定事項|決まっていないこと|保留事項|保留/, "決定事項");
+    after.splice(open.at, 0, title, ...moved, "");
+  } else {
+    // 未決より後ろにある時は、行が減った（「- なし」を足した）分だけずれている
+    const shift = decided.at > open.at ? after.length - lines.length : 0;
+    let at = endOf(decided) + shift;
+    while (at > decided.at + shift + 1 && !after[at - 1].trim()) at--;
+    const last = after[at - 1];
+    // 「なし」とだけ書いてあれば置き換える
+    const none = at - 1 > decided.at + shift && NONE.test(plainText(ITEM.exec(last)![2]));
+    after.splice(none ? at - 1 : at, none ? 1 : 0, ...moved);
+  }
+  return body.slice(0, start) + after.join("\n");
+}
