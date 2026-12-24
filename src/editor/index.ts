@@ -18,6 +18,7 @@ import { locate, type Jump } from "../lib/find";
 import { changedSpots } from "../lib/merge";
 import type { ScrollSpot } from "../lib/router";
 import { codeLangSource, codeLanguages } from "./codeLang";
+import { diagramSource } from "./diagrams";
 import { pasteHandlers } from "./paste";
 import { copilotMenu } from "./copilotMenu";
 import { isAttachment } from "./widgets";
@@ -104,7 +105,7 @@ export function createEditor(opts: { parent: HTMLElement; doc: string; env: Edit
     livePreview,
     marks,
     blocks,
-    autocompletion({ override: [slashSource, wikiSource, mentionSource, dueSource, codeLangSource], icons: false, closeOnBlur: true, defaultKeymap: true, optionClass: (c) => (c.type === "slash" ? "cm-slash-item" : "") }),
+    autocompletion({ override: [slashSource, wikiSource, mentionSource, dueSource, codeLangSource, diagramSource], icons: false, closeOnBlur: true, defaultKeymap: true, optionClass: (c) => (c.type === "slash" ? "cm-slash-item" : "") }),
     slashKeys,
     pasteHandlers,
     copilotMenu,

@@ -19,6 +19,8 @@ export type EditorEnv = {
   people: () => string[];
   /** 画像を大きく出す */
   openImage: (url: string, alt: string) => void;
+  /** 図（SVG）を大きく出す */
+  openDiagram: (svg: string) => void;
   /** 添付の PDF を画面の中で開く */
   openPdf: (url: string, name: string) => void;
   copilot: { prompts: () => CopilotPrompt[]; url: () => string; editPrompts: () => void };
