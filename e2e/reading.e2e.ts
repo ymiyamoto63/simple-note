@@ -110,7 +110,7 @@ test("呼ばれるとお知らせが届き、やること一覧の自分の分�
   await expect(page.locator(".cm-hit")).toHaveText(`@${me}`);
   await expect(page.locator(".notice-btn .badge")).toHaveCount(0);
 
-  await page.getByRole("link", { name: "やること" }).click();
+  await page.locator('.side-tasks[href="/tasks"]').click();
   await expect(page.getByRole("button", { name: /自分の分/ })).toHaveAttribute("aria-pressed", "true");
   const task = page.getByRole("checkbox", { name: /資料を送る/ });
   await task.click();

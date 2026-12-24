@@ -1,9 +1,11 @@
-import { useMemo, useState } from "preact/hooks";
+import { useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { Page } from "../../../shared/types";
-import { type Decision, decisionsOf } from "./domain/decisions";
+import { canDecide, decide, type Decision, decisionsOf } from "./domain/decisions";
 import { openAt } from "../../store/jump";
 import { searchFold } from "../../note/normalize";
-import { getReferenceTick, state, TEMPLATE_FOLDER } from "../../store";
+import { getReferenceTick, reviseBody, state, TEMPLATE_FOLDER } from "../../store";
+import { toast } from "../../kit/toast";
+import { isImeKey } from "../../kit/ime";
 import { timeAgo } from "../../kit/util";
 
 const SHOW = 200;
@@ -13,6 +15,8 @@ export function Decisions() {
   const tick = getReferenceTick("");
   const [kind, setKind] = useState<Decision["kind"]>("decided");
   const [q, setQ] = useState("");
+  /** 結論を書いている未決。ページと行で覚える */
+  const [deciding, setDeciding] = useState<string | null>(null);
   const [limit, setLimit] = useState(SHOW);
   const all = useMemo(() => {
     const out: { page: Page; items: Decision[] }[] = [];
@@ -72,13 +76,23 @@ export function Decisions() {
               {page.folder && <span class="row-folder">{page.folder}</span>}
               <span class="row-meta">{timeAgo(page.createdAt)}</span>
             </h2>
-            {shown.map((d, i) => (
-              <div key={i} class={"task" + (d.sub ? " is-sub" : "")}>
-                <button class="task-text" title="書いてある場所を開く" onClick={() => openAt(page.id, { line: d.raw })}>
-                  {d.text}
-                </button>
-              </div>
-            ))}
+            {shown.map((d, i) => {
+              const key = `${page.id}:${d.raw}`;
+              return (
+                <div key={i} class={"task" + (d.sub ? " is-sub" : "")}>
+                  <button class="task-text" title="書いてある場所を開く" onClick={() => openAt(page.id, { line: d.raw })}>
+                    {d.text}
+                  </button>
+                  {/* 字下げした補足は、上の項目と一緒に移る */}
+                  {canDecide(d) && !d.sub && deciding !== key && (
+                    <button class="ghost small decide" aria-label={`「${d.text}」を決定にする`} onClick={() => setDeciding(key)}>
+                      決まった
+                    </button>
+                  )}
+                  {deciding === key && <Conclusion what={d.text} onCancel={() => setDeciding(null)} onDone={(answer) => (setDeciding(null), settle(page, d, answer))} />}
+                </div>
+              );
+            })}
           </section>
         );
       })}
@@ -91,5 +105,45 @@ export function Decisions() {
         <p class="muted tasks-empty">{q.trim() ? "合うものはありません。" : `本文に「${kind === "decided" ? "決定事項" : "未決事項"}」という見出しを作ると、その下に書いたことがここに集まります。`}</p>
       )}
     </div>
+  );
+}
+
+/** 未決を、結論を付けて同じページの「決定事項」へ移す */
+function settle(page: Page, d: Decision, answer: string) {
+  const body = decide(state.pages.get(page.id)?.body ?? "", d.raw, answer);
+  if (body === null) return toast("この行はほかの人が書き換えました。ページを開いて確かめてください", { label: "開く", run: () => openAt(page.id, {}) });
+  const undo = reviseBody(page.id, body);
+  toast(`「${page.title || "無題"}」の決定事項に移しました`, { label: "元に戻す", run: () => undo() || toast("その後に書き換わっているので、戻せませんでした") });
+}
+
+function Conclusion({ what, onDone, onCancel }: { what: string; onDone: (answer: string) => void; onCancel: () => void }) {
+  const [text, setText] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+  // 押してすぐ打った文字を落とさないよう、表示と同時に
+  useLayoutEffect(() => input.current?.focus(), []);
+  return (
+    <form
+      class="conclusion"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onDone(text);
+      }}
+    >
+      <input
+        value={text}
+        ref={input}
+        placeholder="結論（書かなくても移せます）"
+        aria-label={`「${what}」の結論`}
+        onInput={(e) => setText(e.currentTarget.value)}
+        onKeyDown={(e) => {
+          if (isImeKey(e)) return void (e.key === "Enter" && e.preventDefault());
+          if (e.key === "Escape") onCancel();
+        }}
+      />
+      <button class="primary small">決定にする</button>
+      <button type="button" class="ghost small" onClick={onCancel}>
+        やめる
+      </button>
+    </form>
   );
 }

@@ -220,6 +220,10 @@ input:focus-visible, .cm-content:focus-visible { outline: none; }
 .menu { position: absolute; right: 0; top: 34px; z-index: 20; display: flex; flex-direction: column; width: max-content; max-width: calc(100vw - 32px); min-width: 200px; padding: 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); box-shadow: var(--shadow); animation: pop .12s var(--ease); }
 .menu button { width: 100%; white-space: nowrap; text-align: left; border: 0; background: none; padding: 8px 10px; border-radius: 6px; font-size: 14px; }
 .menu button:hover { background: var(--soft); }
+.page-menu { max-height: calc(100dvh - 140px); overflow-y: auto; }
+.menu-group { display: flex; flex-direction: column; }
+.menu-group + .menu-group { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--line); }
+.menu-head { padding: 5px 10px 3px; color: var(--muted); font-size: 12px; }
 .menu .danger, .ghost.danger { color: var(--warn); }
 .title-input { display: block; width: 100%; margin: 6px 0 0; padding: 0; resize: none; overflow: hidden; field-sizing: content; overflow-wrap: anywhere; letter-spacing: -.025em; border: 0; background: none; color: var(--fg); font: 700 36px/1.3 var(--font); outline: none; }
 .last-edit { display: block; width: fit-content; margin: 2px 0 10px -6px; padding: 2px 6px; border: 0; border-radius: 6px; background: none; color: var(--muted); font-size: 12px; }
@@ -419,6 +423,7 @@ input:focus-visible, .cm-content:focus-visible { outline: none; }
 .cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected] { background: var(--accent-soft); color: var(--fg); }
 /* / メニュー: スクロールせずに全項目が見えるよう、項目が多いときは縦に流して列に並べる。右にショートカット */
 .cm-tooltip.cm-tooltip-autocomplete > ul:has(> li.cm-slash-item:nth-child(9)) { display: grid; grid-auto-flow: column; grid-template-rows: repeat(8, auto); column-gap: 2px; max-height: none; }
+.cm-tooltip.cm-tooltip-autocomplete > ul:has(> li.cm-slash-item:nth-child(17)) { grid-template-rows: repeat(9, auto); }
 .cm-tooltip.cm-tooltip-autocomplete > ul > li.cm-slash-item { display: flex; align-items: baseline; gap: 16px; }
 .cm-slash-item .cm-completionLabel { flex: 1; }
 .cm-slash-item .cm-completionDetail { margin-left: 0; font-style: normal; font-size: 12px; color: var(--muted); font-family: var(--mono); }
@@ -975,3 +980,51 @@ body.side-resizing, body.side-resizing * { cursor: col-resize !important; user-s
   .review-row a { flex-basis: 100%; }
 }
 @media print { .read-bar { display: none; } .embed { break-inside: avoid; } }
+
+/* ---- その場で直す（期限・追加・結論） ---- */
+.due-wrap { position: relative; flex: none; display: inline-flex; }
+button.task-due { border: 1px solid transparent; font-family: inherit; line-height: inherit; }
+button.task-due:hover, button.task-due[aria-expanded="true"] { border-color: var(--line); }
+.task-due.is-none { color: var(--muted); background: none; opacity: 0; }
+.task:hover .task-due.is-none, .task-due.is-none:focus-visible, .task-due.is-none[aria-expanded="true"], .task-add .task-due.is-none { opacity: 1; }
+@media (hover: none) { .task-due.is-none { opacity: .7; } }
+.due-menu button { display: flex; justify-content: space-between; gap: 20px; white-space: normal; }
+.due-menu .muted { flex: none; }
+.due-menu label { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 4px; padding: 8px 10px; border-top: 1px solid var(--line); font-size: 14px; }
+.due-menu input, .task-add input, .task-add select, .conclusion input { height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); color: var(--fg); font: 14px var(--font); }
+.due-menu input:focus, .task-add input:focus, .conclusion input:focus { border-color: var(--accent); outline: none; }
+.task-add { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.task-add-text { flex: 1 1 260px; min-width: 0; }
+.task-add-more { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.task-add-more select { min-width: 0; max-width: 220px; }
+.task-add .task-due { margin-top: 0; }
+.decide { flex: none; margin-top: 3px; }
+.decisions .task { flex-wrap: wrap; }
+.conclusion { display: flex; flex-wrap: wrap; flex: 1 0 100%; min-width: 0; max-width: 100%; gap: 6px; padding: 2px 8px 8px; }
+.conclusion input { flex: 1 1 220px; min-width: 0; }
+
+/* ---- ワークスペースのまとめ ---- */
+.overview-path { min-height: 20px; margin-top: 16px; font-size: 13px; }
+.overview-path a { margin-right: 6px; color: var(--muted); }
+.overview-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.overview-head .ghost { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.overview-head h1 { margin: 0; font-size: 26px; letter-spacing: -.02em; overflow-wrap: anywhere; }
+.overview-children { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; }
+.overview h2 .count { margin-left: 6px; color: var(--muted); font-weight: 400; }
+.overview-row { display: flex; align-items: center; gap: 10px; width: calc(100% + 20px); margin: 0 -10px; padding: 7px 10px; border: 0; border-radius: 8px; background: none; color: var(--fg); text-align: left; }
+.overview-row:hover { background: var(--soft); }
+.overview-row .task-due { margin-top: 0; }
+.overview-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.overview-row .row-meta { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.overview section > .ghost { margin-left: -8px; }
+@media (max-width: 640px) { .overview-row { flex-wrap: wrap; gap: 2px 10px; } .overview-text { flex: 1 0 100%; white-space: normal; overflow-wrap: anywhere; } .overview-row .row-meta { max-width: 70%; } }
+@media (pointer: coarse) { .due-menu button, .overview-row { min-height: 40px; } .due-menu input, .task-add input, .task-add select, .conclusion input { height: 40px; font-size: 16px; } button.task-due { min-height: 30px; } }
+
+/* ---- 使い方（場面で探す） ---- */
+.help-search { width: 100%; height: 40px; font-size: 14px; }
+.help-scenes { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; }
+.help-scenes button { padding: 8px 14px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); color: var(--fg); font-size: 14px; }
+.help-scenes button:hover { background: var(--soft); }
+.help-scenes button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+.help h3 { margin: 16px 0 6px; font-size: 14px; }
+@media (pointer: coarse) { .help-scenes button { min-height: 40px; } .help-search { font-size: 16px; } }

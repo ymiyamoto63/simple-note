@@ -7,7 +7,7 @@ test("ブラウザのタブにページ名が出る", async ({ page }) => {
   const title = uniqueTitle("タブ");
   await createFromPalette(page, title);
   await expect(page).toHaveTitle(`${title} - ノート`);
-  await page.getByRole("link", { name: "やること" }).click();
+  await page.locator('.side-tasks[href="/tasks"]').click();
   await expect(page).toHaveTitle("やること - ノート");
 });
 
@@ -109,5 +109,5 @@ test("期限を候補から入れると、やることが期限順に並ぶ", as
   await page.locator('.tasks-link[href="/tasks"]').click();
   await expect(page.locator(".tasks h2").first()).toHaveText("期限切れ");
   await expect(page.locator(".task-text")).toHaveText([/^遅れ/, /^急ぎ/, /^期限なし/]);
-  await expect(page.locator(".task-due")).toHaveText([/3日超過/, "今日"]);
+  await expect(page.locator(".task-due:not(.is-none)")).toHaveText([/3日超過/, "今日"]);
 });

@@ -2,15 +2,18 @@ import type * as preact from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { Page } from "../../../shared/types";
 import { openAt } from "../../store/jump";
-import { checkTask, getReferenceTick, people, state, TEMPLATE_FOLDER } from "../../store";
+import { checkTask, getReferenceTick, people, reviseBody, state, TEMPLATE_FOLDER } from "../../store";
 import { byText } from "../../../shared/collate";
 import { ownerFinder, sameName } from "../../note/people";
-import { daysLeft, type Due, dueLabel, dueOf, withoutDue } from "./domain/due";
+import { daysLeft, type Due, dueLabel, dueOf, withDue, withoutDue } from "./domain/due";
 import { breakCombo, canMove, cheer, strike } from "../../kit/feel";
-import { isMyTask, listDone, pageOwners, type Task, tasksOf } from "./domain/tasks";
+import { isMyTask, listDone, pageOwners, replaceLine, type Task, tasksOf } from "./domain/tasks";
 import { runSource } from "../runs/domain/runs";
+import { DueMenu } from "./DueMenu";
+import { TaskAdd } from "./TaskAdd";
 import { DayArt } from "./DayArt";
 import { TaskCalendar } from "./TaskCalendar";
+import { navigate } from "../../kit/router";
 import { toast } from "../../kit/toast";
 import { nameOf } from "../../kit/util";
 
@@ -74,12 +77,20 @@ export const countTasks = (groups: Group[]) => groups.reduce((n, g) => n + g.tas
 /** 自分の分を全部終えた日（この端末だけ）。同じ日に開き直しても、その日の一枚を見られる */
 /** 一覧とカレンダーのどちらで見るか（この端末だけ） */
 const VIEW_KEY = "tasks-view";
+const VIEW_EVENT = "tasks-view";
 const ZERO_KEY = "tasks-zero";
 const today = () => new Date().toDateString();
 
 /** 一度に並べる件数。会議の宿題がたまっていても描画を軽く保つ */
 const SHOW = 200;
 const keyOf = (pageId: string, t: Task) => `${pageId}:${t.line}:${t.raw}`;
+
+/** カレンダーの見え方で開く（検索欄から） */
+export function openCalendar() {
+  localStorage.setItem(VIEW_KEY, "calendar");
+  navigate("/tasks");
+  dispatchEvent(new Event(VIEW_EVENT)); // もう開いている時
+}
 
 /** やること一覧。本文の「- [ ]」を集めて見せるだけで、別のデータは持たない */
 export function Tasks() {
@@ -94,6 +105,11 @@ export function Tasks() {
     localStorage.setItem(VIEW_KEY, cal ? "calendar" : "list");
     setCalendar(cal);
   };
+  useEffect(() => {
+    const on = () => setCalendar(true);
+    addEventListener(VIEW_EVENT, on);
+    return () => removeEventListener(VIEW_EVENT, on);
+  }, []);
   const [limit, setLimit] = useState(SHOW);
   /** ここで完了にした分。押し間違えてもその場で戻せるよう、画面を離れるまで残す */
   const [done, setDone] = useState(new Map<string, { pageId: string; task: Task; mine: boolean; owners: string[] }>());
@@ -114,13 +130,18 @@ export function Tasks() {
     return [...byPage.values()].sort((a, b) => at(b.page) - at(a.page));
   }, [all, mine, of, who, done]);
 
+  const gone = (page: Page) => toast("この行はほかの人が書き換えました。ページを開いて確かめてください", { label: "開く", run: () => openAt(page.id, {}) });
+  const changeDue = (page: Page, task: Task, at: Date | null) => {
+    const body = replaceLine(state.pages.get(page.id)?.body ?? "", task.line, task.raw, withDue(task.raw, at));
+    if (body === null) return gone(page);
+    const undo = reviseBody(page.id, body, { auto: true });
+    toast(at ? `期限を${dueLabel(at)}にしました` : "期限をなくしました", { label: "元に戻す", run: () => undo() || toast("その後に書き換わっているので、戻せませんでした") });
+  };
+
   const flip = (page: Page, task: Task, box: HTMLElement) => {
     const key = keyOf(page.id, task);
     const wasDone = done.has(key);
-    if (!checkTask(page.id, task, !wasDone)) {
-      toast("この行はほかの人が書き換えました。ページを開いて確かめてください", { label: "開く", run: () => openAt(page.id, {}) });
-      return;
-    }
+    if (!checkTask(page.id, task, !wasDone)) return gone(page);
     if (!wasDone) {
       strike(box.parentElement?.querySelector(".task-label"));
       cheer(box.getBoundingClientRect(), listDone(state.pages.get(page.id)?.body ?? "", task.line));
@@ -195,7 +216,7 @@ export function Tasks() {
           <span class="task-label">{text}</span>
           {byDue && <span class="task-page">{page.title || "無題"}</span>}
         </button>
-        {due && <span class={"task-due" + (checked ? "" : daysLeft(due, now) < 0 ? " is-over" : daysLeft(due, now) <= 1 ? " is-soon" : "")}>{dueLabel(due, now)}</span>}
+        {checked ? due && <span class="task-due">{dueLabel(due, now)}</span> : <DueMenu due={due} what={text} onPick={(at) => changeDue(page, t, at)} />}
       </div>
     );
   };
@@ -238,6 +259,7 @@ export function Tasks() {
           )}
         </div>
       </div>
+      <TaskAdd owner={who === NOBODY ? "" : who === ME || who === ALL ? state.me : who} />
       {art && (
         <div class="tasks-zero" role="status">
           <DayArt date={now} />

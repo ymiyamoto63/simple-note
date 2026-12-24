@@ -23,6 +23,17 @@ export function checkTask(pageId: string, task: Task, done: boolean) {
   return true;
 }
 
+/** 画面の一覧から、ページの本文を1か所だけ書き換える。返すのは元へ戻す関数で、その後に本文が変わっていたら戻さず false */
+export function reviseBody(id: string, body: string, opts: { auto?: boolean } = {}): () => boolean {
+  const before = state.pages.get(id)?.body;
+  editPage(id, { body }, opts);
+  return () => {
+    if (before === undefined || state.pages.get(id)?.body !== body) return false;
+    editPage(id, { body: before }, opts);
+    return true;
+  };
+}
+
 export const people = () => peopleOf(state.pages.values(), state.me);
 
 // リンクの中身は [表示名](/p/ID) で ID を指すので切れることはない。表示名が古いままになるのを直す。

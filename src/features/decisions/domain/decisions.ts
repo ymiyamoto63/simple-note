@@ -64,8 +64,9 @@ export function decisionsOf(page: Page): Decision[] {
   return d;
 }
 
-const indentOf = (raw: string) => /^[\s>]*/.exec(raw)![0].length;
-const ITEM = /^([\s>]*)(?:(?:[-*+]|\d+[.)])\s+|・)?(?:\[[ xX]\]\s*)?(.*)$/;
+const indentOf = (raw: string) => raw.length - raw.replace(/^[\s>]*/, "").length;
+/** 行頭の字下げ・箇条書きの記号・チェックを外した中身 */
+const contentOf = (raw: string) => raw.replace(/^[\s>]*(?:(?:[-*+]|\d+[.)])\s+|・)?(?:\[[ xX]\]\s*)?/, "");
 
 /** その場で決定にできる行か（表の中の行は、列の意味が分からないので移せない） */
 export const canDecide = (d: Decision) => d.kind === "open" && !/^\s*\|/.test(d.raw);
@@ -82,7 +83,7 @@ export function decide(body: string, raw: string, conclusion: string): string | 
   const fenced = lines.map((l, i) => {
     if (inFence(l)) return true;
     const h = HEADING.exec(l);
-    if (h || LABEL.test(l)) heads.push({ at: i, level: h ? h[1].length : 7, kind: kindOf(h ? h[2] : l) });
+    if (h || LABEL.test(l)) heads.push({ at: i, level: h?.[1]?.length ?? 7, kind: kindOf(h?.[2] ?? l) });
     return false;
   });
   /** 見出しの下が終わる行（次の同じ段か上の段の見出し、または決定・未決の見出し） */
@@ -93,9 +94,9 @@ export function decide(body: string, raw: string, conclusion: string): string | 
   const end = endOf(open);
   const indent = indentOf(raw);
   let to = from + 1;
-  while (to < end && lines[to].trim() && indentOf(lines[to]) > indent) to++;
+  for (let l = lines[to]; to < end && l?.trim() && indentOf(l) > indent; l = lines[to]) to++;
 
-  const text = ITEM.exec(raw)![2].trim();
+  const text = contentOf(raw).trim();
   const answer = conclusion.replace(/\s+/g, " ").trim();
   const moved = [`- ${text}${answer ? ` → ${answer}` : ""}`, ...lines.slice(from + 1, to).map((l) => l.slice(indent))];
   const rest = [...lines.slice(open.at + 1, from), ...lines.slice(to, end)];
@@ -103,16 +104,16 @@ export function decide(body: string, raw: string, conclusion: string): string | 
 
   const decided = heads.find((h) => h.kind === "decided");
   if (!decided) {
-    const title = lines[open.at].replace(/未決定事項|未決事項|未決|未定事項|決まっていないこと|保留事項|保留/, "決定事項");
+    const title = (lines[open.at] ?? "").replace(/未決定事項|未決事項|未決|未定事項|決まっていないこと|保留事項|保留/, "決定事項");
     after.splice(open.at, 0, title, ...moved, "");
   } else {
     // 未決より後ろにある時は、行が減った（「- なし」を足した）分だけずれている
     const shift = decided.at > open.at ? after.length - lines.length : 0;
     let at = endOf(decided) + shift;
-    while (at > decided.at + shift + 1 && !after[at - 1].trim()) at--;
-    const last = after[at - 1];
+    while (at > decided.at + shift + 1 && !after[at - 1]?.trim()) at--;
+    const last = after[at - 1] ?? "";
     // 「なし」とだけ書いてあれば置き換える
-    const none = at - 1 > decided.at + shift && NONE.test(plainText(ITEM.exec(last)![2]));
+    const none = at - 1 > decided.at + shift && NONE.test(plainText(contentOf(last)));
     after.splice(none ? at - 1 : at, none ? 1 : 0, ...moved);
   }
   return body.slice(0, start) + after.join("\n");

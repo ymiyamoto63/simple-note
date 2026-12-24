@@ -7,6 +7,8 @@ import { finder } from "../../note/loose";
 import { fold, fuzzyScore, searchFold } from "../../note/normalize";
 import { navigate } from "../../kit/router";
 import { openAt } from "../../store/jump";
+import { allCommands, type Command } from "../../kit/commands";
+import { findCommands } from "./domain/commands";
 import { hasFilter, matcher } from "./domain/query";
 import { parseQuery, searchBodies } from "../../store/search";
 import type { Jump } from "../../note/find";
@@ -18,6 +20,7 @@ import { modKey, nameOf, timeAgo } from "../../kit/util";
 
 type Item =
   | { kind: "create"; title: string; folder: string | null }
+  | { kind: "command"; command: Command }
   | { kind: "page"; page: Page; hint?: string; section?: string; jump?: Jump }
   | { kind: "hit"; page: Page; hit: SearchHit };
 
@@ -113,10 +116,12 @@ export function Palette({ onClose }: { onClose: () => void }) {
       .slice(0, 20);
     const exact = pages.some((p) => fold(p.title) === fold(parsed.text));
     const create: Item[] = parsed.text && !exact ? [{ kind: "create", title: parsed.text, folder: parsed.folder ?? currentFolder() }] : [];
-    return [...create, ...titleItems, ...hitItems];
+    const commands: Item[] = hasFilter(parsed) ? [] : findCommands(parsed.text, allCommands()).map((command) => ({ kind: "command", command }));
+    // 題名の一致が多くても、操作が画面の外へ出ないように
+    return [...create, ...titleItems.slice(0, 5), ...commands, ...titleItems.slice(5), ...hitItems];
   }, [q, parsed, hits]);
 
-  // 既定の選択: 題名か本文に一致するページがあればそれ、なければ「新規作成」。
+  // 既定の選択: 題名に一致するページ、操作、本文に一致するページの順で、あればそれ。なければ「新規作成」。
   // 描いた後に選び直すと、その隙の Enter が新規作成になるので、一覧と同時に決める
   const picked = pick.of === items;
   const sel = picked ? pick.i : items[0]?.kind === "create" && items.length > 1 ? 1 : 0;
@@ -131,7 +136,10 @@ export function Palette({ onClose }: { onClose: () => void }) {
       newPage(parsed.text, parsed.folder ?? currentFolder());
     } else if (!item) return;
     else if (item.kind === "create") newPage(item.title, item.folder);
-    else if (item.kind === "hit") openAt(item.page.id, { terms: parsed.terms });
+    else if (item.kind === "command") {
+      // 検索欄が消えてから動かす（印刷に写り込んだり、本文に置いたカーソルを奪ったりしないように）
+      setTimeout(item.command.run);
+    } else if (item.kind === "hit") openAt(item.page.id, { terms: parsed.terms });
     else if (item.jump) openAt(item.page.id, item.jump);
     else navigate(`/p/${item.page.id}`);
     onClose();
@@ -150,7 +158,7 @@ export function Palette({ onClose }: { onClose: () => void }) {
       const force = e.metaKey || e.ctrlKey;
       const item = items[sel];
       // 本文の検索がまだ終わっていない時に、早打ちの Enter で新しいページを作ったり、1つ前の結果を開いたりしない
-      if (!force && !picked && of !== parsed && item?.kind !== "page") {
+      if (!force && !picked && of !== parsed && item?.kind !== "page" && item?.kind !== "command") {
         if (waiting.current) return;
         waiting.current = true;
         void searchBodies(parsed, 1).then(([h]) => {
@@ -176,13 +184,13 @@ export function Palette({ onClose }: { onClose: () => void }) {
           ref={input}
           class="palette-input"
           value={q}
-          placeholder="ページ名・本文を検索、なければ作成"
+          placeholder="ページ名・本文・操作を検索、なければ作成"
           onInput={(e) => setQ((e.target as HTMLInputElement).value)}
           onKeyDown={onKey}
         />
         <div class="palette-list" ref={list}>
           {items.map((item, i) => {
-            const section = item.kind === "hit" ? "本文に含む" : item.kind === "page" ? (q.trim() ? "ページ" : (item.section ?? "")) : "";
+            const section = item.kind === "hit" ? "本文に含む" : item.kind === "command" ? "操作" : item.kind === "page" ? (q.trim() ? "ページ" : (item.section ?? "")) : "";
             const header = section && section !== lastSection ? <div class="palette-section">{section}</div> : null;
             lastSection = section || lastSection;
             return (
@@ -206,6 +214,14 @@ export function Palette({ onClose }: { onClose: () => void }) {
                         {item.folder && <span class="pi-folder">{item.folder}</span>}
                       </span>
                       <kbd>{i === sel ? "Enter" : `${modKey}Enter`}</kbd>
+                    </>
+                  ) : item.kind === "command" ? (
+                    <>
+                      <span class="pi-icon"><Icon name="run" size={16} /></span>
+                      <span class="pi-title">
+                        {item.command.label}
+                        {item.command.hint && <span class="pi-folder">{item.command.hint}</span>}
+                      </span>
                     </>
                   ) : (
                     <>

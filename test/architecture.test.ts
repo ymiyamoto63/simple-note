@@ -44,6 +44,7 @@ const PACKAGES: Record<Layer, string[]> = {
 const FEATURE_USES: Record<string, string[]> = {
   home: ["page", "reads", "review", "tasks", "transfer"],
   notices: ["reads"],
+  overview: ["page", "tasks", "teams"],
   page: ["copilot", "diagrams", "files", "history", "reads", "slides", "teams", "transfer", "voice", "workspace"],
   search: ["notices", "page"],
   transfer: ["files"],
