@@ -501,7 +501,6 @@ input:focus-visible, .cm-content:focus-visible { outline: none; }
   .cm-table-wrap:not(.is-active):not(.is-filtering):not(.is-schedule) > .cm-table-tools:not(.cm-table-edit),
   .cm-table-wrap.is-editing > .cm-table-edit { position: absolute; right: 0; bottom: 100%; z-index: 3; margin: 0 0 2px; padding: 2px 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); box-shadow: 0 2px 8px rgba(0, 0, 0, .06); }
   .cm-table-wrap:not(.is-active):not(.is-filtering):not(.is-schedule) > .cm-table-tools:not(.cm-table-edit) .cm-table-spacer { display: none; }
-  .cm-table-wrap:not(:hover):not(:focus-within):not(.is-active):not(.is-filtering):not(.is-schedule) > .cm-table-tools { pointer-events: none; }
 }
 
 .toast { display: flex; align-items: center; gap: 14px; }
