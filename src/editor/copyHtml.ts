@@ -96,8 +96,12 @@ export function markdownToHtml(text: string, origin = ""): string | null {
         return table(n);
       case "HTMLBlock": {
         // トグルの見出しと、手で書いた HTML。タグは外して文字だけにする
-        const s = slice(n).replace(/<!--[^]*?-->/g, "").replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]*>/g, "").trim();
-        return s && `<p>${/<summary/i.test(slice(n)) ? `<strong>${plain(s)}</strong>` : plain(s)}</p>`;
+        const s = slice(n)
+          .split(/(<!--[^]*?-->|<[^>]*>)/)
+          .map((t, i) => (i % 2 ? (/^<br/i.test(t) ? "<br>" : "") : plain(t)))
+          .join("")
+          .replace(/^(?:\s|<br>)+|(?:\s|<br>)+$/g, "");
+        return s && `<p>${/<summary/i.test(slice(n)) ? `<strong>${s}</strong>` : s}</p>`;
       }
       default:
         return MARKS.has(n.name) || n.name === "LinkReference" ? "" : blocks(n);

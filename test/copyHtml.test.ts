@@ -30,5 +30,6 @@ describe("コピーに付ける書式", () => {
   });
   it("本文に書いたタグは、動く HTML にならない", () => {
     expect(html("- <img src=x onerror=alert(1)>あ\n- a & b")).toBe("<ul><li>あ</li><li>a &amp; b</li></ul>");
+    expect(html("<div>\n<!-<!-- x -->- a --><scr<script>ipt>b\n</div>")).not.toMatch(/<(?!\/?p>|br>)/);
   });
 });
