@@ -24,9 +24,12 @@ export function parse(text: string): Parsed {
   };
 }
 
+/** 長さを切り詰める。絵文字などの途中で切れて半端になった文字は捨てる（URL にできず、書き出しが止まるため） */
+const cut = (s: string, n: number) => s.slice(0, n).replace(/\p{Surrogate}/gu, "");
+
 /** OneDrive のファイル名に使えない文字を除いたタイトル */
 const baseName = (title: string) =>
-  (title || "無題").replace(/[\\/:*?"<>|#%\u0000-\u001f]/g, "_").replace(/^[\s.~]+|[\s.]+$/g, "").slice(0, 120) || "無題";
+  cut((title || "無題").replace(/[\\/:*?"<>|#%\u0000-\u001f]/g, "_").replace(/^[\s.~]+|[\s.]+$/g, ""), 120) || "無題";
 export function fileNameFor(title: string) {
   const base = baseName(title);
   // index.md と log.md は OKF で使い道が決まっている名前なので、ページには使わない
@@ -40,7 +43,7 @@ export function normalizeWorkspace(s: string | null | undefined): string | null 
     .split("/")
     .map((x) => x.trim())
     .filter(Boolean);
-  return parts.length ? parts.join("/").slice(0, 100) : null;
+  return parts.length ? cut(parts.join("/"), 100).replace(/[\s/]+$/, "") : null;
 }
 
 /** ワークスペースをファイルの置き場所にする: 「開発/設計」→「開発/設計/」。各段はファイル名に使える文字だけにする */

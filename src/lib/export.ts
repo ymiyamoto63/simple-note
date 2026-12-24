@@ -1,5 +1,6 @@
 import { zipSync, strToU8 } from "fflate";
 import type { Page } from "../../shared/types";
+import { stampOf } from "./newNote";
 import { dirFor, fileNameFor, serialize } from "../../shared/frontmatter";
 import { okfDescription, okfIndex } from "../../shared/okf";
 
@@ -26,7 +27,7 @@ export function bundle(pages: Iterable<Page>) {
 export function exportZip(pages: Iterable<Page>) {
   const files = bundle(pages);
   const zip = zipSync(files, { level: 6 });
-  download(new Blob([zip as BlobPart], { type: "application/zip" }), `notes-${new Date().toISOString().slice(0, 10)}.zip`);
+  download(new Blob([zip as BlobPart], { type: "application/zip" }), `notes-${stampOf().slice(0, 10)}.zip`);
 }
 
 export function exportPage(p: Page) {

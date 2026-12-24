@@ -59,6 +59,19 @@ export function Settings() {
                   </dd>
                 </>
               )}
+              {status.skipped?.length > 0 && (
+                <>
+                  <dt>SharePoint に未コピー</dt>
+                  <dd>
+                    {status.skipped.slice(0, 20).map((s) => (
+                      <div key={s.title} title={s.error}>
+                        {s.title}
+                      </div>
+                    ))}
+                    {status.skipped.length > 20 && <div>ほか {status.skipped.length - 20} 件</div>}
+                  </dd>
+                </>
+              )}
               <dt>サーバーのディスク</dt>
               <dd>{space(status.dataDisk)}</dd>
               {b && (
