@@ -9,19 +9,41 @@ import { stampOf } from "./newNote";
 const WEEK = "日月火水木金土";
 const NEXT = "（次回）";
 /** 前後に数字や / - が続くもの（版番号や分数の列）は日付とみなさない */
+const MONTH_DAY = /(?<![\d./-])()()(\d{1,2})([/月])(\d{1,2})(日?)(?![\d/-])/; // 12/24、12月24日
 const FORMS = [
   /(?<![\d./-])(20\d\d)([-/.年])(\d{1,2})([-/.月])(\d{1,2})(日?)(?![\d/-])/, // 2026-12-24、2026年12月24日
   /(?<!\d)(20\d\d)()(\d\d)()(\d\d)()(?!\d)/, // 20261224
-  /(?<![\d./-])()()(\d{1,2})([/月])(\d{1,2})(日?)(?![\d/-])/, // 12/24、12月24日
+  MONTH_DAY,
   /(?<![\d./-])(20\d\d)([-/年])(\d{1,2})(月?)()()(?![\d/-])/, // 2026-12、2026年12月
   /(?<!\d)()()(\d{1,2})(月)()()/, // 12月
 ];
 const WEEKDAY = /^(\s*[（(])[日月火水木金土](?=[)）])/;
 
-/** 文字の中の最初の日付を、書き方はそのままに今日にする。日付が無ければ null */
-export function withToday(text: string, now: Date): string | null {
+/** 「フェーズ2/3」のように、月/日ではなく何分の何かを表す時の前の言葉 */
+const PART_BEFORE = /(?:フェーズ|フェイズ|phase|ステップ|step|パート|part|ステージ|stage|第)\s*$/i;
+/** 「3/4 完了」。日付のこともある（「12/24 完了報告会」）ので、日付として遠い時だけ外す */
+const PART_AFTER = /^(?:\s*(?:完了|済)|(?:版|枚|人|名|件|個|冊|巻|ページ)(?!\p{sc=Han}))/u;
+const FAR_DAYS = 31;
+const DAY = 86400_000;
+
+/** 年の無い「月/日」は分数のこともある。違うものを除き、残りが複数なら near（前回のページを作った日）に一番近いもの */
+function pickDay(form: RegExp, text: string, near: Date): RegExpExecArray | null {
+  let best: { m: RegExpExecArray; far: number } | null = null;
+  for (const m of text.matchAll(new RegExp(form, "g"))) {
+    const [all, , , month, sep, day] = m;
+    if (+month < 1 || +month > 12 || +day < 1 || +day > 31) continue;
+    const far = Math.min(...[-1, 0, 1].map((y) => Math.abs(+new Date(near.getFullYear() + y, +month - 1, +day) - +near) / DAY));
+    const after = text.slice(m.index + all.length);
+    if (sep === "/" && (PART_BEFORE.test(text.slice(0, m.index)) || /^[期章](?!\p{sc=Han})/u.test(after) || (far > FAR_DAYS && PART_AFTER.test(after)))) continue;
+    if (!best || far < best.far) best = { m, far };
+  }
+  return best && best.m;
+}
+
+/** 文字の中の日付を、書き方はそのままに今日にする。日付が無ければ null */
+export function withToday(text: string, now: Date, near = now): string | null {
   for (const form of FORMS) {
-    const m = form.exec(text);
+    const m = form === MONTH_DAY ? pickDay(form, text, near) : form.exec(text);
     if (!m) continue;
     const [all, y, sep1, month, sep2, day, end] = m;
     if (+month < 1 || +month > 12 || (day && (+day < 1 || +day > 31))) continue;
@@ -35,9 +57,10 @@ export function withToday(text: string, now: Date): string | null {
   return null;
 }
 
-export function nextTitle(title: string, now = new Date()): string {
+/** made は前回のページを作った日 */
+export function nextTitle(title: string, now = new Date(), made = now): string {
   const base = title.endsWith(NEXT) ? title.slice(0, -NEXT.length) : title;
-  const dated = withToday(base, now);
+  const dated = withToday(base, now, made);
   // 「第13回」は1つ進める
   const next = (dated ?? base).replace(/\d+(?=回)/, (n) => String(+n + 1).padStart(n.length, "0"));
   if (dated === null && next === base) return `${base} ${stampOf(now).slice(0, 10)}`.trim();
@@ -53,6 +76,8 @@ const SAME = /参加|出席|欠席|メンバー|体制|役割|日時|日程|場�
 /** 「参加者：佐藤、田中」のように、名前と中身を1行に書いた所 */
 const KEYED = /^[\s\-*+]*([^\s\-*+：:][^：:]{0,12})[：:]\**\s*\S/;
 const DATE_LINE = /^[\s\-*+|>]*(?:開催|会議|実施)?(?:日時|日付|日程|開催日|実施日|会議日)/;
+/** 「次回：1/7 14:00」。前回のページに書いた「次回」は今日のことなので、日付を空けて書き直してもらう */
+const NEXT_LINE = /^([\s\-*+>]*\**次回(?:の)?(?:開催|会議|打ち合わせ|打合せ|定例|予定|日時|日程|日)*\**[：:]\**)\s*(?=.*\d)\S.*$/;
 const ITEM = /^(\s*)(?:[-*+]|\d+[.)])\s+(?:\[([ xX])\]\s)?/;
 const TOGGLE = /^\s*<\/?(?:details|summary)\b/i;
 const STAMP = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/;
@@ -107,6 +132,7 @@ export function nextBody(body: string, now = new Date()): string {
       if (STAMP.test(line.trim())) line = stampOf(now);
     }
     if (DATE_LINE.test(line)) line = withToday(line, now) ?? line;
+    line = line.replace(NEXT_LINE, "$1");
     // 中身を落とした所の空行は1つにまとめる
     if (!line.trim() && i > start && !out.at(-1)?.trim() && (!keep[i - 1] || lines[i - 1].trim())) continue;
     out.push(line);

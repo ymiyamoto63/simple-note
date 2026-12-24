@@ -353,7 +353,9 @@ input:focus-visible, .cm-content:focus-visible { outline: none; }
 /* 行ごとに別の要素なので、ブロックのどの行に載せても出るよう、続く行もたどる */
 .cm-code-first:hover .cm-code-copy, .cm-code-first:has(~ .cm-code:hover) .cm-code-copy, .cm-code-copy:focus-visible { opacity: 1; }
 @media (hover: none) { .cm-code-copy { opacity: .85; } }
-@media (pointer: coarse) { .cm-code-copy { min-height: 32px; } }
+/* 見た目は小さいまま、指で押せる範囲だけ 40px に広げる（下のコードにかぶせない） */
+@media (pointer: coarse) { .cm-code-copy { top: 2px; min-height: 0; }
+  .cm-code-copy::after { content: ""; position: absolute; inset: -9px -6px; } }
 .link-preview { position: fixed; z-index: 45; width: max-content; max-width: min(420px, calc(100vw - 16px)); max-height: 300px; overflow: hidden; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); box-shadow: var(--shadow); font-size: 13px; line-height: 1.6; pointer-events: none; overflow-wrap: anywhere; animation: fade-in .1s; }
 .link-preview-folder, .link-preview-empty { color: var(--muted); font-size: 12px; }
 .link-preview-title { margin-bottom: 4px; font-size: 14px; font-weight: 700; }
@@ -546,7 +548,7 @@ input:focus-visible, .cm-content:focus-visible { outline: none; }
 }
 
 .toast { display: flex; align-items: center; gap: 14px; }
-.toast-action { border: 0; background: none; color: var(--on-toast); font: inherit; font-weight: 700; cursor: pointer; padding: 0; }
+.toast-action { border: 0; background: none; color: var(--on-toast); font: inherit; font-weight: 700; cursor: pointer; padding: 0; white-space: nowrap; }
 /* 添付ファイルのリンク */
 .cm-link[data-href^="/f/"]::before, .cm-link[data-href^="data:"]::before { content: "📎"; margin-right: 2px; font-size: .9em; }
 
