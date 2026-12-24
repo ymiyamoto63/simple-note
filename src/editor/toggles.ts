@@ -21,7 +21,16 @@ export type Toggle = {
 const OPEN_RE = /^\s*<details(\s+open)?\s*>\s*(?:<summary>(.*?)<\/summary>\s*)?$/i;
 const SUMMARY_RE = /^\s*<summary>(.*?)<\/summary>\s*$/i;
 const CLOSE_RE = /^\s*<\/details>\s*$/i;
-const stripTags = (s: string) => s.replace(/<[^>]+>/g, "").trim();
+const TAG = /<[^>]+>/g;
+/** 画面に出す文字と、開閉の名前に使う。外した後に残りがまたタグの形になっても、残さない */
+function stripTags(s: string): string {
+  let out = s;
+  for (let before = ""; before !== out; ) {
+    before = out;
+    out = out.replace(TAG, "");
+  }
+  return out.trim();
+}
 
 export function findToggles(doc: Text): Toggle[] {
   const out: Toggle[] = [];
