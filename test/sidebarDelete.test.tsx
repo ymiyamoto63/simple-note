@@ -76,10 +76,18 @@ describe("左メニューからの削除", () => {
     act(() => button!.click());
   };
 
+  /** ワークスペースの ⋯ メニューから選ぶ。メニューは画面の一番外側に出る */
+  const choose = (ws: string, label: string) => {
+    click(`ワークスペース「${ws}」のメニュー`);
+    const item = [...document.querySelectorAll<HTMLButtonElement>(".ws-menu button")].find((b) => b.textContent === label)!;
+    act(() => item.click());
+    expect(document.querySelector(".ws-menu")).toBeNull();
+  };
+
   it("キャンセルしたページやワークスペースは削除しない", () => {
     confirm.mockReturnValue(false);
     click("「表示中」を削除");
-    click("ワークスペース「開発/設計」を削除");
+    choose("開発/設計", "ワークスペースを削除");
     expect(confirm).toHaveBeenCalledTimes(2);
     expect(mocks.deletePage).not.toHaveBeenCalled();
     expect(mocks.deleteWorkspace).not.toHaveBeenCalled();
@@ -183,7 +191,7 @@ describe("左メニューからの削除", () => {
 
   it("子ワークスペースは内容を残して削除することを確認する", () => {
     confirm.mockReturnValue(true);
-    click("ワークスペース「開発/設計」を削除");
+    choose("開発/設計", "ワークスペースを削除");
     expect(confirm).toHaveBeenCalledWith(expect.stringContaining("子ワークスペースは残り"));
     expect(mocks.deleteWorkspace).toHaveBeenCalledWith("開発/設計");
     expect(mocks.deletePage).not.toHaveBeenCalled();
@@ -231,10 +239,10 @@ describe("左メニューからの削除", () => {
   it("ワークスペース名の編集中や操作ボタン上では Delete キーで削除しない", () => {
     const workspace = host.querySelector<HTMLButtonElement>('button[aria-label="ワークスペース「開発/設計」"]')!;
     const row = workspace.parentElement!;
-    const action = row.querySelector<HTMLButtonElement>('button[title="名前を変える"]')!;
+    const action = row.querySelector<HTMLButtonElement>(".ws-more-act")!;
     action.focus();
     act(() => action.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true })));
-    act(() => action.click());
+    choose("開発/設計", "名前を変える");
     const input = host.querySelector<HTMLInputElement>(".ws-input")!;
     input.focus();
     act(() => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true })));

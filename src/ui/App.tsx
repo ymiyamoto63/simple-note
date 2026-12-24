@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useState } from "preact/hooks";
 import { openAt } from "../lib/jump";
-import { navigate, takeRestore, usePath } from "../lib/router";
+import { currentPath, navigate, takeRestore, usePath } from "../lib/router";
 import { createPage, markNoticesRead, redo, state, undo, unreadCount } from "../lib/store";
 import { useStore } from "../lib/useStore";
+import { useDismiss } from "./useDismiss";
 import { Palette } from "./Palette";
 import { PageView } from "./PageView";
 import { Home } from "./Home";
@@ -23,13 +24,20 @@ import { openCopilot } from "../lib/copilot";
 import { copilotUrl } from "./copilot";
 import { toast as showToast, type ToastAction } from "./toast";
 import { newNoteBody } from "../lib/newNote";
-import { getTheme, onThemeChange, setTheme } from "../lib/theme";
+import { setTheme } from "../lib/theme";
+import { useTheme } from "./useTheme";
 import { Icon } from "./icons";
 
 const DemoBar = import.meta.env.VITE_DEMO === "1" ? lazy(() => import("../demo/DemoBar").then((m) => ({ default: m.DemoBar }))) : null;
 const Help = lazy(() => import("./Help").then((m) => ({ default: m.Help })));
 const SCREEN_TITLES: Record<string, string> = { "/tasks": "やること", "/trash": "ゴミ箱", "/settings": "設定", "/help": "使い方" };
 const MemoSidebar = memo(Sidebar);
+
+/** 今見ているページのワークスペース。新しいページはここに作る（ページを見ていなければ未分類） */
+export function currentFolder(): string | null {
+  const path = currentPath();
+  return (path.startsWith("/p/") && state.pages.get(path.slice(3))?.folder) || null;
+}
 
 export function newPage(title = "", folder: string | null = null) {
   const p = createPage({ title, folder, body: newNoteBody() });
@@ -123,7 +131,7 @@ export function App() {
       // エディタの外で c 一打で新規作成（Cmd+N はブラウザに奪われるため）
       if (!mod && !e.altKey && e.key === "c" && !isTypingTarget(e.target) && !palette) {
         e.preventDefault();
-        newPage();
+        newPage("", currentFolder());
       }
       if (!mod && !e.altKey && e.key === "?" && !isTypingTarget(e.target) && !palette) {
         e.preventDefault();
@@ -168,7 +176,21 @@ export function App() {
           <span class="search-label">ページを開く・作る</span>
           <kbd>{modKey}K</kbd>
         </button>
-        <button class="copilot-trigger" title="Copilot を画面の右に開く。本文を右クリックすると、選んだ部分を Copilot に頼めます" onClick={() => openCopilot(copilotUrl())}>
+        {state.ready && !state.needLogin && (
+          <button
+            class="new-page"
+            title="新しいページ（入力欄の外で C）。ページを見ている時は、同じワークスペースに作ります"
+            aria-label="新しいページ"
+            onClick={() => {
+              setDrawer(false);
+              newPage("", currentFolder());
+            }}
+          >
+            <Icon name="plus" size={16} />
+            <span class="new-label">新規</span>
+          </button>
+        )}
+        <button class="copilot-trigger" title="Copilot を画面の右に開く。本文の右クリックから、選んだ部分を Copilot に頼めます" onClick={() => openCopilot(copilotUrl())}>
           <Icon name="sparkle" size={16} />
           <span class="copilot-label">Copilot</span>
         </button>
@@ -266,8 +288,7 @@ function UpdateBar() {
 }
 
 function ThemeToggle() {
-  const [theme, set] = useState(getTheme);
-  useEffect(() => onThemeChange(() => set(getTheme())), []);
+  const theme = useTheme();
   const next = theme === "dark" ? "light" : "dark";
   const label = next === "dark" ? "ダークモードにする" : "ライトモードにする";
   return (
@@ -298,16 +319,17 @@ function Login() {
 /** 更新のお知らせ: 自分が書いたページを誰かが変えた時。この端末だけで数える（サーバーには何も足さない） */
 function Notices() {
   const [open, setOpen] = useState(false);
+  useDismiss(open, () => setOpen(false), ".notice-wrap");
   const n = unreadCount();
   const list = state.notices.filter((x) => state.pages.has(x.pageId)).slice(0, 20);
   return (
     <div class="notice-wrap">
-      <button class="notice-btn" title="お知らせ" aria-label={`お知らせ ${n}件`} onClick={() => setOpen(!open)}>
+      <button class="notice-btn" title="お知らせ" aria-label={`お知らせ ${n}件`} aria-expanded={open} onClick={() => setOpen(!open)}>
         <Icon name="bell" />
         {n > 0 && <span class="badge">{n > 9 ? "9+" : n}</span>}
       </button>
       {open && (
-        <div class="notice-pop" onMouseLeave={() => setOpen(false)}>
+        <div class="notice-pop">
           <h4>
             お知らせ
             {n > 0 && <button onClick={() => markNoticesRead()}>すべて既読</button>}

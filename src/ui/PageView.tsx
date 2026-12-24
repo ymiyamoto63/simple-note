@@ -61,7 +61,9 @@ import { History } from "./History";
 import { PdfView } from "./PdfView";
 import { ImageView } from "./ImageView";
 import { lightForNow } from "../lib/theme";
-import { isMac, nameOf } from "./util";
+import { FormatBar } from "./FormatBar";
+import { useDismiss } from "./useDismiss";
+import { isMac, isTypingTarget, nameOf } from "./util";
 import { lineDiff } from "../lib/merge";
 import { copilotPrompts, copilotUrl, openPromptPage } from "./copilot";
 
@@ -106,6 +108,8 @@ export function PageView({ id }: { id: string }) {
   const viewRef = useRef<EditorView | null>(null);
   const [showHistory, setShowHistory] = useState(false);
   const [menu, setMenu] = useState(false);
+  useDismiss(menu, () => setMenu(false), ".page-meta .menu-wrap");
+  const article = useRef<HTMLElement>(null);
   const [missingChecked, setMissingChecked] = useState(false);
   const exists = !!page;
   const [pdf, setPdf] = useState<{ url: string; name: string } | null>(null);
@@ -186,7 +190,7 @@ export function PageView({ id }: { id: string }) {
         pageId: id,
         pages: () => state.pages.values(),
         navigate,
-        createPage: (title) => createPage({ title, body: newNoteBody() }),
+        createPage: (title) => createPage({ title, body: newNoteBody(), folder: state.pages.get(id)?.folder }),
         upload: (file) =>
           uploadFile(file).catch((e) => {
             const why = errorText(e);
@@ -230,11 +234,14 @@ export function PageView({ id }: { id: string }) {
     if (!restore && !jump) scrollTo(0, 0);
     if (anchor && !restore && !jump) requestAnimationFrame(() => goHeading(anchor, false));
     else if (!p.title && isBlankNote(p.body)) titleRef.current?.focus();
-    else {
+    else if (isBlankNote(p.body)) {
       // 作成日時だけの新規ノートは日時の下から書き始める
-      if (p.body && isBlankNote(p.body)) view.dispatch({ selection: { anchor: view.state.doc.length } });
+      if (p.body) view.dispatch({ selection: { anchor: view.state.doc.length } });
       view.contentDOM.focus({ preventScroll: true });
     }
+    // 中身のあるページは読む状態で開く。うっかり押したキーが本文に入って全員に届くのを防ぎ、スマホでキーボードも出さない。
+    // 左メニューなど、押した所に残ったフォーカスはページへ移す（矢印やスペースで画面が動く）
+    else article.current?.focus({ preventScroll: true });
     const unsub = subscribePage(id, (np, remote) => {
       if (remote && state.pages.has(id)) applyRemoteDoc(view, np.body);
     });
@@ -274,6 +281,25 @@ export function PageView({ id }: { id: string }) {
       if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== "p" || !viewRef.current) return;
       e.preventDefault();
       if (!e.repeat) void print();
+    };
+    addEventListener("keydown", onKey);
+    return () => removeEventListener("keydown", onKey);
+  });
+
+  // 読んでいる時（本文にカーソルが無い時）のキー。Enter で書き始め、Ctrl/Cmd+F は本文全体を探せるアプリの検索を開く
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const v = viewRef.current;
+      if (!v || !mod || e.isComposing || e.defaultPrevented || e.shiftKey || e.altKey || isTypingTarget(e.target)) return;
+      if (document.querySelector(".palette-backdrop, .drawer-backdrop, .image-view, .notice-pop, .menu")) return;
+      const cmd = e.metaKey || e.ctrlKey;
+      if (cmd && e.key.toLowerCase() === "f") {
+        e.preventDefault();
+        mod.openFind(v);
+      } else if (!cmd && e.key === "Enter" && !e.repeat && (e.target === document.body || e.target === article.current)) {
+        e.preventDefault();
+        mod.startWriting(v);
+      } else if (e.key === "Escape") mod.clearHits(v);
     };
     addEventListener("keydown", onKey);
     return () => removeEventListener("keydown", onKey);
@@ -330,6 +356,7 @@ export function PageView({ id }: { id: string }) {
     return ok;
   };
   const [tocOpen, setTocOpen] = useState(false);
+  useDismiss(tocOpen, () => setTocOpen(false), ".toc, .toc-toggle");
   const headings = useMemo(() => (page ? headingsOf(page.body) : []), [page?.body]);
 
   // ページのどこにファイルを落としても添付できるように（エディタの外に落とすとブラウザがファイルを開いてしまうため）
@@ -403,7 +430,7 @@ export function PageView({ id }: { id: string }) {
   const editors = editorsOf(id);
 
   const content = (
-    <article class="page">
+    <article class="page" ref={article} tabIndex={-1}>
       <div class="page-meta">
         <input
           class="folder-input"
@@ -452,11 +479,11 @@ export function PageView({ id }: { id: string }) {
           <Icon name="pin" filled={pins.has(id)} />
         </button>
         <div class="menu-wrap">
-          <button class="icon" title="メニュー" onClick={() => setMenu(!menu)}>
+          <button class="icon" title="メニュー" aria-expanded={menu} onClick={() => setMenu(!menu)}>
             <Icon name="more" />
           </button>
           {menu && (
-            <div class="menu" onMouseLeave={() => setMenu(false)}>
+            <div class="menu">
               <button onClick={() => (setShowHistory(true), setMenu(false))}>履歴</button>
               <button
                 onClick={() => {
@@ -599,6 +626,7 @@ export function PageView({ id }: { id: string }) {
       )}
       {dragging && <div class="drop-hint">ここに落とすと添付します（PDF・Excel・画像など、100MBまで）</div>}
       <div class="editor-host" ref={host} />
+      {mod && <FormatBar view={() => viewRef.current} formats={mod.FORMATS} />}
       {(backlinks.length > 0 || mentions.length > 0) && (
         <aside class="backlinks">
           {backlinks.length > 0 && <h3>このページへのリンク（{backlinks.length}）</h3>}

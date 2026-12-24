@@ -9,7 +9,7 @@ import { parseQuery, searchBodies } from "../lib/search";
 import type { Jump } from "../lib/find";
 import type { SearchHit } from "../lib/search.worker";
 import { pins, state } from "../lib/store";
-import { newPage } from "./App";
+import { currentFolder, newPage } from "./App";
 import { noticeJump, noticeText } from "./notice";
 import { modKey, nameOf, timeAgo } from "./util";
 
@@ -25,21 +25,27 @@ type Item =
 export function Palette({ onClose }: { onClose: () => void }) {
   const [q, setQ] = useState("");
   const [sel, setSel] = useState(0);
-  const [hits, setHits] = useState<SearchHit[]>([]);
+  /** 本文の一致。of はどの検索の結果か（打っている間は、1つ前の結果を出したまま次を待つ） */
+  const [{ hits, of }, setHits] = useState<{ hits: SearchHit[]; of: unknown }>({ hits: [], of: null });
+  /** 矢印やマウスで自分で選んだか。選んでいなければ Enter は一番合うものを開く */
+  const picked = useRef(false);
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => input.current?.focus(), []);
 
   const parsed = useMemo(() => parseQuery(q), [q]);
+  const latest = useRef(parsed);
+  latest.current = parsed;
+  const waiting = useRef(false);
 
   useEffect(() => {
     let alive = true;
     if (!parsed.terms.length) {
-      setHits([]);
+      setHits({ hits: [], of: parsed });
       return;
     }
-    void searchBodies(parsed, 30).then((h) => alive && setHits(h));
+    void searchBodies(parsed, 30).then((h) => alive && setHits({ hits: h, of: parsed }));
     return () => {
       alive = false;
     };
@@ -95,15 +101,14 @@ export function Palette({ onClose }: { onClose: () => void }) {
       .slice(0, 20)
       .map((hit) => ({ kind: "hit", page: state.pages.get(hit.id)!, hit }));
     const exact = pages.some((p) => fold(p.title) === fq);
-    const create: Item[] = parsed.text && !exact ? [{ kind: "create", title: parsed.text, folder: parsed.folder }] : [];
+    const create: Item[] = parsed.text && !exact ? [{ kind: "create", title: parsed.text, folder: parsed.folder ?? currentFolder() }] : [];
     return [...create, ...titleItems, ...hitItems];
   }, [q, parsed, hits]);
 
-  // 既定の選択: 一致するページがあればそれ、なければ「新規作成」
+  // 既定の選択: 題名か本文に一致するページがあればそれ、なければ「新規作成」
   useEffect(() => {
-    const firstPage = items.findIndex((i) => i.kind !== "create");
-    const topIsCreate = items[0]?.kind === "create";
-    setSel(topIsCreate && firstPage > 0 && items[firstPage].kind === "page" ? firstPage : 0);
+    picked.current = false;
+    setSel(items[0]?.kind === "create" && items.length > 1 ? 1 : 0);
   }, [items]);
 
   useEffect(() => {
@@ -112,7 +117,7 @@ export function Palette({ onClose }: { onClose: () => void }) {
 
   const open = (item: Item | undefined, forceCreate = false) => {
     if (forceCreate && parsed.text) {
-      newPage(parsed.text, parsed.folder);
+      newPage(parsed.text, parsed.folder ?? currentFolder());
     } else if (!item) return;
     else if (item.kind === "create") newPage(item.title, item.folder);
     else if (item.kind === "hit") openAt(item.page.id, { terms: parsed.terms });
@@ -124,13 +129,29 @@ export function Palette({ onClose }: { onClose: () => void }) {
   const onKey = (e: KeyboardEvent) => {
     if (e.key === "ArrowDown" || (e.ctrlKey && e.key === "n")) {
       e.preventDefault();
+      picked.current = true;
       setSel((s) => Math.min(items.length - 1, s + 1));
     } else if (e.key === "ArrowUp" || (e.ctrlKey && e.key === "p")) {
       e.preventDefault();
+      picked.current = true;
       setSel((s) => Math.max(0, s - 1));
     } else if (e.key === "Enter" && !e.isComposing) {
       e.preventDefault();
-      open(items[sel], e.metaKey || e.ctrlKey);
+      const force = e.metaKey || e.ctrlKey;
+      const item = items[sel];
+      // 本文の検索がまだ終わっていない時に、早打ちの Enter で新しいページを作ったり、1つ前の結果を開いたりしない
+      if (!force && !picked.current && of !== parsed && item?.kind !== "page") {
+        if (waiting.current) return;
+        waiting.current = true;
+        void searchBodies(parsed, 1).then(([h]) => {
+          waiting.current = false;
+          if (!input.current || latest.current !== parsed) return; // 閉じたか、続きを打った
+          const page = h && state.pages.get(h.id);
+          open(page ? { kind: "hit", page, hit: h } : items.find((i) => i.kind === "create"));
+        });
+        return;
+      }
+      open(item, force);
     } else if (e.key === "Escape") {
       e.preventDefault();
       onClose();
@@ -145,7 +166,7 @@ export function Palette({ onClose }: { onClose: () => void }) {
           ref={input}
           class="palette-input"
           value={q}
-          placeholder="ページ名・本文を検索、なければ Enter で作成"
+          placeholder="ページ名・本文を検索、なければ作成"
           onInput={(e) => setQ((e.target as HTMLInputElement).value)}
           onKeyDown={onKey}
         />
@@ -159,7 +180,11 @@ export function Palette({ onClose }: { onClose: () => void }) {
                 {header}
                 <div
                   class={`palette-item kind-${item.kind}` + (i === sel ? " is-selected" : "")}
-                  onMouseMove={() => i !== sel && setSel(i)}
+                  onMouseMove={() => {
+                    if (i === sel) return;
+                    picked.current = true;
+                    setSel(i);
+                  }}
                   onMouseDown={(e) => {
                     e.preventDefault();
                     open(item);
