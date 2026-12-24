@@ -1,9 +1,39 @@
 import { EditorView } from "@codemirror/view";
 import { editorEnv } from "./env";
-import { openCopilot, sendToCopilot } from "../lib/copilot";
+import { copyText, openCopilot, sendToCopilot } from "../lib/copilot";
+import { toast } from "../ui/toast";
+import { isMac } from "../ui/util";
+
+/** ブラウザ標準のメニューの代わり。貼り付けは、Ctrl+V と同じ処理（表や書式の変換・画像の添付）に渡す */
+async function pasteInto(view: EditorView) {
+  view.focus();
+  const dt = new DataTransfer();
+  try {
+    for (const item of await navigator.clipboard.read())
+      for (const type of item.types) {
+        const blob = await item.getType(type);
+        if (type.startsWith("text/")) dt.setData(type, await blob.text());
+        else if (type.startsWith("image/")) dt.items.add(new File([blob], `image.${type.slice(6)}`, { type }));
+      }
+  } catch {
+    // http で開いている時や、クリップボードを読む許可が無い時
+    toast(`ここからは貼り付けられませんでした。${isMac ? "⌘V" : "Ctrl+V"} で貼り付けてください`);
+    return;
+  }
+  if (dt.types.length && view.dom.isConnected) view.contentDOM.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
+}
+
+async function copyFrom(view: EditorView, cut: boolean) {
+  const { from, to } = view.state.selection.main;
+  const text = view.state.sliceDoc(from, to);
+  if (!(await copyText(text))) return toast("コピーできませんでした");
+  view.focus();
+  // 待っている間に本文が変わっていたら消さない
+  if (cut && view.state.sliceDoc(from, to) === text) view.dispatch({ changes: { from, to }, userEvent: "delete.cut", scrollIntoView: true });
+}
 
 /**
- * エディタの右クリックで出す Copilot メニュー。Shift+右クリックはブラウザ標準のメニュー。
+ * エディタの右クリックで出すメニュー。上に切り取り・コピー・貼り付け、下に Copilot。Shift+右クリックはブラウザ標準のメニュー。
  * 選択していればその部分、していなければページ全体をプロンプトに差し込む。
  */
 
@@ -25,13 +55,16 @@ function showMenu(view: EditorView, x: number, y: number) {
   const el = document.createElement("div");
   el.className = "menu ctx-menu";
   el.setAttribute("role", "menu");
+  const edit = document.createElement("div");
+  edit.className = "ctx-edit";
+  el.append(edit, document.createElement("hr"));
   const head = document.createElement("div");
   head.className = "ctx-head";
   head.textContent = sel.empty ? "Copilot（ページ全体）" : "Copilot（選択した部分）";
   el.appendChild(head);
 
   const items: HTMLButtonElement[] = [];
-  const add = (label: string, run: () => void, cls = "") => {
+  const add = (label: string, run: () => void, cls = "", to: HTMLElement = el) => {
     const b = document.createElement("button");
     b.type = "button";
     b.textContent = label;
@@ -43,9 +76,14 @@ function showMenu(view: EditorView, x: number, y: number) {
       closeMenu();
       run();
     });
-    el.appendChild(b);
-    items.push(b);
+    to.appendChild(b);
+    if (cls === "is-off") b.disabled = true;
+    else items.push(b);
   };
+  const off = sel.empty ? "is-off" : "";
+  add("切り取り", () => void copyFrom(view, true), off, edit);
+  add("コピー", () => void copyFrom(view, false), off, edit);
+  add("貼り付け", () => void pasteInto(view), "", edit);
   for (const p of prompts) add(p.label, () => void sendToCopilot(p, { selection, title }, url));
   const sep = document.createElement("hr");
   el.appendChild(sep);
@@ -68,10 +106,10 @@ function showMenu(view: EditorView, x: number, y: number) {
       e.preventDefault();
       closeMenu();
       view.focus();
-    } else if (e.key === "ArrowDown") {
+    } else if (e.key === "ArrowDown" || e.key === "ArrowRight") {
       e.preventDefault();
       focusAt(idx + 1);
-    } else if (e.key === "ArrowUp") {
+    } else if (e.key === "ArrowUp" || e.key === "ArrowLeft") {
       e.preventDefault();
       focusAt(idx - 1);
     }

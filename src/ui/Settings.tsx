@@ -2,7 +2,9 @@ import { useEffect, useState } from "preact/hooks";
 import type { DiskSpace, ServerStatus } from "../../shared/types";
 import { errorText } from "../lib/errorText";
 import { serverStatus, state } from "../lib/store";
+import { setTheme } from "../lib/theme";
 import { NameForm } from "./NameForm";
+import { useTheme } from "./useTheme";
 import { timeAgo } from "./util";
 
 const size = (n: number) => (n >= 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(1)} GB` : n >= 1024 ** 2 ? `${Math.round(n / 1024 ** 2)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
@@ -16,6 +18,7 @@ export function Settings() {
   useEffect(() => {
     serverStatus().then(setStatus, (e) => setErr(errorText(e)));
   }, []);
+  const theme = useTheme();
   const b = status?.backup;
   return (
     <div class="home settings">
@@ -24,6 +27,17 @@ export function Settings() {
         <h2>名前</h2>
         <NameForm key={state.me} submit="変更する" />
         <p class="muted">これから書く分に付きます。過去に書いたページの名前は変わりません。「@前の名前」と書かれたお知らせとやることは、新しい名前には届かなくなります。</p>
+      </section>
+      <section>
+        <h2>画面の明るさ</h2>
+        <div class="seg">
+          <button class={theme === "dark" ? "" : "is-on"} aria-pressed={theme !== "dark"} onClick={() => setTheme("light")}>
+            ライト
+          </button>
+          <button class={theme === "dark" ? "is-on" : ""} aria-pressed={theme === "dark"} onClick={() => setTheme("dark")}>
+            ダーク
+          </button>
+        </div>
       </section>
       {(err || status !== null) && (
         <section>
