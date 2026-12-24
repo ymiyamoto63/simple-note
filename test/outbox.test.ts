@@ -29,6 +29,8 @@ afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 let db: Db;
 let down = false;
+/** サーバーには届くが、返事が返ってこない */
+let mute = false;
 let store: typeof import("../src/lib/store");
 let uploads: typeof import("../src/lib/uploads");
 const settled = () => vi.waitFor(() => expect(store.state.saveState).not.toBe("pending"), { timeout: 4000, interval: 20 });
@@ -45,12 +47,14 @@ beforeEach(async () => {
   saved.pages = [];
   saved.outbox = [];
   toasts.length = 0;
-  down = false;
+  down = mute = false;
   db = new Db(":memory:");
   const app = createApp(db, { broadcast() {} }, dir, null);
   vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
     if (down) throw new TypeError("Failed to fetch");
-    return app.request(`http://x${path}`, init);
+    const res = await app.request(`http://x${path}`, init);
+    if (mute && init.method === "PUT") throw new TypeError("Failed to fetch");
+    return res;
   });
   await start();
 });
@@ -170,5 +174,100 @@ describe("送信の失敗から立ち直る", () => {
     expect(db.page(purged.id)).toBeNull();
     expect(db.page(fresh.id)?.body).toBe("助けたい");
     expect(toasts.join()).toContain("1ページを送り直します");
+  });
+});
+
+describe("他の人の変更との行き違い", () => {
+  const other = (id: string, patch: Partial<{ title: string; body: string; folder: string | null }>) => {
+    const p = db.page(id)!;
+    expect(db.save({ ...p, ...patch }, p.etag, "鈴木").ok).toBe(true);
+  };
+
+  it("書いている間に他の人が移したワークスペースを、元に戻さない", async () => {
+    const p = store.createPage({ title: "a", body: "x", folder: "前" });
+    await sent();
+    other(p.id, { folder: "新" });
+    store.editPage(p.id, { body: "x\ny" });
+    await sent();
+    expect(db.page(p.id)).toMatchObject({ body: "x\ny", folder: "新" });
+    // 自分が移した時は、自分の方を残す
+    other(p.id, { body: "x\ny\nz" });
+    store.editPage(p.id, { folder: "自分" });
+    await sent();
+    expect(db.page(p.id)).toMatchObject({ body: "x\ny\nz", folder: "自分" });
+  });
+
+  it("返事だけが届かなかった保存を、自分とのぶつかり合いにしない", async () => {
+    const p = store.createPage({ title: "a", body: "1行目" });
+    await sent();
+    mute = true;
+    store.editPage(p.id, { body: "1行目を書きかけ" });
+    store.saveNow();
+    await vi.waitFor(() => expect(db.page(p.id)!.body).toBe("1行目を書きかけ"));
+    await vi.waitFor(() => expect(store.state.outbox.get(p.id)?.lost).toHaveLength(2));
+    mute = false;
+    store.editPage(p.id, { body: "1行目を書きかけて、続きも書いた" });
+    await sent();
+    expect(db.page(p.id)!.body).toBe("1行目を書きかけて、続きも書いた");
+  });
+
+  it("つながらない時に相手の版を選んでも、自分の版を捨てない", async () => {
+    const p = store.createPage({ title: "a", body: "元" });
+    await sent();
+    other(p.id, { body: "相手" });
+    store.editPage(p.id, { body: "自分" });
+    await vi.waitFor(() => expect(store.state.outbox.get(p.id)?.conflict).toBeTruthy(), { timeout: 4000 });
+    down = true;
+    await store.chooseVersion(p.id, "theirs");
+    expect(store.state.pages.get(p.id)!.body).toBe("自分");
+    expect(store.state.outbox.get(p.id)?.conflict).toBeTruthy();
+    // 選ぶまでの間に相手がさらに書いていたら、新しい方になる
+    down = false;
+    other(p.id, { body: "相手の続き" });
+    await store.chooseVersion(p.id, "theirs");
+    await sent();
+    expect(db.page(p.id)!.body).toBe("相手の続き");
+    expect(db.versions(p.id).map((v) => db.version(p.id, v.id)!.body)).toContain("自分");
+  });
+
+  it("続けて履歴から戻しても、戻す前の版が履歴に残る", async () => {
+    const p = store.createPage({ title: "a", body: "1" });
+    await sent();
+    for (const body of ["2", "1"]) {
+      store.restoreFromHistory(p.id, "a", body);
+      await sent();
+    }
+    expect(db.versions(p.id).map((v) => db.version(p.id, v.id)!.body).sort()).toEqual(["1", "2"]);
+  });
+
+  it("保存と行き違いに届いた古い版で、書いた内容を戻さない", async () => {
+    const p = store.createPage({ title: "a", body: "1" });
+    await sent();
+    other(p.id, { title: "b" });
+    // 取り込みの返事が、保存より後に届く
+    const real = fetch;
+    let release = () => {};
+    vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
+      const res = await real(path, init);
+      if (path.startsWith("/api/pages?")) await new Promise<void>((r) => (release = r));
+      return res;
+    });
+    const pulling = store.pull();
+    store.editPage(p.id, { body: "1\n2" });
+    await sent();
+    release();
+    await pulling;
+    expect(store.state.pages.get(p.id)).toMatchObject({ title: "b", body: "1\n2" });
+  });
+
+  it("できなかった「元に戻す」は、つながってからやり直せる", async () => {
+    let ok = false;
+    const done = vi.fn();
+    store.recordUndo({ undo: () => (ok ? done() : Promise.reject(new TypeError("Failed to fetch"))), redo() {} });
+    expect(await store.undo()).toBe(false);
+    expect(toasts.join()).toContain("できませんでした");
+    ok = true;
+    expect(await store.undo()).toBe(true);
+    expect(done).toHaveBeenCalledOnce();
   });
 });

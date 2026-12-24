@@ -3,6 +3,8 @@
  * 画面に依存しないのでテストしやすいようにここに分けている。
  */
 
+import { stripMarks } from "./plain";
+
 export type AggKind = "sum" | "avg";
 export const AGG_LABEL: Record<AggKind, string> = {
   sum: "合計",
@@ -11,11 +13,7 @@ export const AGG_LABEL: Record<AggKind, string> = {
 export const AGG_ORDER: AggKind[] = ["sum", "avg"];
 
 /** セルの文字から書式（**太字**・`コード`・リンク）を落とす */
-export const plain = (s: string) =>
-  s
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/[*_`~]/g, "")
-    .trim();
+export const plain = stripMarks;
 
 export type Num = { value: number; prefix: string; suffix: string; decimals: number };
 
@@ -23,7 +21,7 @@ export type Num = { value: number; prefix: string; suffix: string; decimals: num
  * 「1,234」「¥1,200」「1200円」「12.5%」「－３」「▲300」（会計の負号）などを数として読む。数でなければ null
  */
 export function parseNum(raw: string): Num | null {
-  let s = plain(raw).normalize("NFKC").replace(/\s/g, "");
+  let s = plain(raw).normalize("NFKC").replace(/[\s*_`~]/g, "");
   if (!s) return null;
   let neg = false;
   if (/^[▲△]/.test(s)) {

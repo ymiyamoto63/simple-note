@@ -52,4 +52,32 @@ describe("SharePoint への自動コピー", () => {
     expect(log).toEqual(["PUT 会議/定例/新しい名前.md", "DELETE 新しい名前.md"]);
     expect(bodies.get("会議/定例/新しい名前.md")).toContain(`![](../../attachments/${"a".repeat(32)}.png)`);
   });
+
+  it("同名のページを保存し直しても名前を変えず、大文字小文字だけの改名で消さない", async () => {
+    const db = new Db(":memory:");
+    const log: string[] = [];
+    const graph = {
+      json: async (path: string) => (path.includes("drives") ? { value: [{ id: "d1", name: "n" }] } : { id: "s" }),
+      async raw(path: string, init: RequestInit) {
+        log.push(`${init.method} ${decodeURIComponent(path.replace(/^\/drives\/d1\/root:\//, "").replace(/:\/content$/, ""))}`);
+        return new Response(null, { status: 200 });
+      },
+    } as unknown as Graph;
+    const sp = sharepointCopy(db, graph, { site: "x", library: "n" }, dir, { info() {} } as unknown as Console);
+    const base = { folder: null, pinned: false, createdAt: 0 };
+    db.save({ ...base, id: "A".repeat(26), title: "memo", body: "" }, null, "x");
+    db.save({ ...base, id: "B".repeat(26), title: "memo", body: "" }, null, "x");
+    await sp.run();
+    log.length = 0;
+    db.save({ ...base, id: "B".repeat(26), title: "memo", body: "続き" }, "1", "x");
+    await sp.run();
+    expect(log).toEqual(["PUT memo (2).md"]);
+    log.length = 0;
+    db.save({ ...base, id: "A".repeat(26), title: "MEMO", body: "" }, "1", "x");
+    await sp.run();
+    expect(log).toEqual(["PUT MEMO.md"]);
+    // 切り詰めた所が絵文字の途中でも止まらない
+    db.save({ ...base, id: "C".repeat(26), title: "あ".repeat(119) + "😀", body: "" }, null, "x");
+    expect(await sp.run()).toMatchObject({ pages: 1 });
+  });
 });

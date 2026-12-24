@@ -78,4 +78,23 @@ describe("社内サーバー API", () => {
     expect(got.headers.get("content-disposition")).toBe("attachment");
     expect((await app.request("/f/../../etc/passwd")).status).toBe(404);
   });
+
+  it("ファイル名が長くても、添付の拡張子を残す", async () => {
+    const { app } = setup();
+    const up = (name: string) => app.request("/api/files", { method: "POST", headers: { "x-filename": encodeURIComponent(name) }, body: name });
+    expect((await (await up(`${"長い名前".repeat(15)}.png`)).json()).url).toMatch(/^\/f\/[0-9a-f]{32}\.png$/);
+  });
+
+  it("完全に消したページも、長く開いていなかった端末に伝える", async () => {
+    const { db, put } = setup();
+    await put(ID, { title: "a", body: "x", baseEtag: null });
+    const seen = db.seq;
+    db.trash(ID, "佐藤", 0);
+    expect(db.purge()).toBe(1);
+    expect(db.changes(seen).removed).toEqual([ID]);
+    expect(db.changes(0).removed).toEqual([]);
+    // 書き残しが後から届いて作り直されたら、消えたとは伝えない
+    await put(ID, { title: "a", body: "y", baseEtag: "1" });
+    expect(db.changes(seen)).toMatchObject({ removed: [], pages: [{ body: "y" }] });
+  });
 });

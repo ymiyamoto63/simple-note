@@ -30,7 +30,8 @@ export interface Remote {
   login(name?: string): Promise<void>;
   /** 前回からの変更（delta）。初回は全件 */
   pull(): Promise<PullResult>;
-  save(p: Page, baseEtag: string | null, savedTitle: string | null): Promise<SaveResult>;
+  /** keep なら、置き換える前の版を必ず履歴に残す */
+  save(p: Page, baseEtag: string | null, savedTitle: string | null, keep?: boolean): Promise<SaveResult>;
   trash(p: Page): Promise<void>;
   restore(itemId: string): Promise<Page | null>;
   listTrash(): Promise<TrashItem[]>;

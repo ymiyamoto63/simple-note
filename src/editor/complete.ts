@@ -4,6 +4,7 @@ import { EditorView, keymap } from "@codemirror/view";
 import { editorEnv } from "./env";
 import { diagramCode, findDiagrams, type Diagram } from "./diagrams";
 import { openCell } from "./tableEdit";
+import { endsInFence } from "../lib/fence";
 import { fold, fuzzyScore } from "../lib/normalize";
 import { scheduleTable } from "../lib/schedule";
 import { dueChoices } from "../lib/due";
@@ -206,8 +207,7 @@ export function slashSource(ctx: CompletionContext): CompletionResult | null {
   const slashAt = m.from + (m.text.startsWith("/") ? 0 : 1);
   const line = ctx.state.doc.lineAt(ctx.pos);
   // コードブロックの中では出さない
-  const before = ctx.state.doc.sliceString(0, line.from);
-  if ((before.match(/^```/gm) ?? []).length % 2 === 1) return null;
+  if (endsInFence(ctx.state.doc.sliceString(0, line.from))) return null;
   const q = fold(ctx.state.doc.sliceString(slashAt + 1, ctx.pos));
   const items = ITEMS.map((it) => ({ it, s: q ? Math.max(fuzzyScore(q, fold(it.label)), fuzzyScore(q, fold(it.keys))) : 1 }))
     .filter((x) => x.s > 0);

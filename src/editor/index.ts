@@ -131,7 +131,7 @@ export function createEditor(opts: { parent: HTMLElement; doc: string; env: Edit
           return false;
         },
       },
-      ...defaultKeymap,
+      ...defaultKeymap.filter((k) => k.key !== "Mod-[" && k.key !== "Mod-]"), // 戻る・進む（App）に使う。字下げは Tab
       indentWithTab,
     ]),
     EditorView.updateListener.of((u) => {

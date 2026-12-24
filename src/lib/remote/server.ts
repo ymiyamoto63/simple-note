@@ -22,6 +22,8 @@ const headers = (extra: Record<string, string> = {}) => ({ "x-user": encodeURICo
 
 /** 返事が来ないまま送信が止まり続けないように、保存と削除は待つ時間を区切る */
 const SEND_TIMEOUT = 30_000;
+/** 取り込みは初回の全件もあるので長めに待つ。区切らないと、返事が来ない1回のせいで以後ずっと同期が止まる */
+const PULL_TIMEOUT = 120_000;
 
 async function api(path: string, init: RequestInit = {}) {
   const res = await fetch(path, { ...init, headers: headers(init.headers as Record<string, string>) });
@@ -30,7 +32,7 @@ async function api(path: string, init: RequestInit = {}) {
 }
 
 async function changes(since: number) {
-  const res = await api(`/api/pages?since=${since}`);
+  const res = await api(`/api/pages?since=${since}`, { signal: AbortSignal.timeout(PULL_TIMEOUT) });
   noteVersion(res.headers.get("x-app-version"));
   return (await res.json()) as { pages: Page[]; removed: string[]; seq: number; epoch?: { id: string; at: number } };
 }
@@ -78,12 +80,12 @@ export const serverRemote: Remote = {
     idb.kvSet(EPOCH_KEY, epoch);
     return { changed: j.pages, removed: j.removed, reset };
   },
-  async save(p, baseEtag): Promise<SaveResult> {
+  async save(p, baseEtag, _savedTitle, keep): Promise<SaveResult> {
     const res = await api(`/api/pages/${p.id}`, {
       method: "PUT",
       signal: AbortSignal.timeout(SEND_TIMEOUT),
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ title: p.title, body: p.body, folder: p.folder, pinned: p.pinned, createdAt: p.createdAt, baseEtag }),
+      body: JSON.stringify({ title: p.title, body: p.body, folder: p.folder, pinned: p.pinned, createdAt: p.createdAt, baseEtag, keep }),
     });
     const j = await res.json();
     if (res.status === 409) return { ok: false, current: j.current as Page | null };

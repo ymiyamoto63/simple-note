@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, existsSync, writeFileSync, statSync } from "node:fs";
+import { mkdirSync, readFileSync, existsSync, renameSync, rmSync, writeFileSync, statSync } from "node:fs";
 import { join, extname, resolve, sep } from "node:path";
 import { Hono } from "hono";
 import type { Db } from "./db.ts";
@@ -13,14 +13,16 @@ const MAX_FILE = 100 * 1024 * 1024;
 const MAX_BODY = 2 * 1024 * 1024;
 const SAFE_EXT = /^\.[a-z0-9]{1,8}$/;
 
-/** 認証は無い。誰が書いたかは、各自がブラウザで入れた名前をそのまま信じる */
-export const who = (h: string | undefined) => {
+const decoded = (h: string | undefined) => {
   try {
-    return decodeURIComponent(h ?? "").trim().slice(0, 40) || "名無し";
+    return decodeURIComponent(h ?? "");
   } catch {
-    return "名無し";
+    return "";
   }
 };
+export const userName = (s: string) => s.trim().slice(0, 40) || "名無し";
+/** 認証は無い。誰が書いたかは、各自がブラウザで入れた名前をそのまま信じる */
+export const who = (h: string | undefined) => userName(decoded(h));
 
 /** HTTPS の情報。httpsPort は利用者がつなぐ番号（http の画面がここへ移る）、caCert はローカル CA の証明書（配布用） */
 export type TlsInfo = { httpsPort: number; caCert: string | null };
@@ -57,7 +59,7 @@ export function createApp(db: Db, hub: Hub, dataDir: string, staticDir: string |
     const id = c.req.param("id");
     const text = await c.req.text();
     if (text.length > MAX_BODY) return c.json({ error: "too large" }, 413);
-    const b = JSON.parse(text) as { title?: unknown; body?: unknown; folder?: unknown; pinned?: unknown; createdAt?: unknown; baseEtag?: unknown };
+    const b = JSON.parse(text) as { title?: unknown; body?: unknown; folder?: unknown; pinned?: unknown; createdAt?: unknown; baseEtag?: unknown; keep?: unknown };
     if (!/^[0-9A-Za-z]{10,40}$/.test(id) || typeof b.title !== "string" || typeof b.body !== "string") return c.json({ error: "bad request" }, 400);
     const res = db.save(
       {
@@ -70,6 +72,8 @@ export function createApp(db: Db, hub: Hub, dataDir: string, staticDir: string |
       },
       typeof b.baseEtag === "string" ? b.baseEtag : null,
       who(c.req.header("x-user")),
+      Date.now(),
+      b.keep === true,
     );
     if (!res.ok) return c.json({ current: res.current }, 409);
     hub.broadcast({ type: "changed", pageId: id }, c.req.header("x-client"));
@@ -100,11 +104,21 @@ export function createApp(db: Db, hub: Hub, dataDir: string, staticDir: string |
   app.post("/api/files", async (c) => {
     const buf = Buffer.from(await c.req.arrayBuffer());
     if (!buf.length || buf.length > MAX_FILE) return c.json({ error: "size" }, 413);
-    let ext = extname(who(c.req.header("x-filename"))).toLowerCase();
+    let ext = extname(decoded(c.req.header("x-filename")).trim()).toLowerCase();
     if (!SAFE_EXT.test(ext)) ext = "";
     const name = createHash("sha256").update(buf).digest("hex").slice(0, 32) + ext;
     const path = join(filesDir, name);
-    if (!existsSync(path)) writeFileSync(path, buf);
+    if (!existsSync(path)) {
+      // ディスクがいっぱいで途中までしか書けなかった物が、次から「保存済み」に見えないよう、書き終えてから名前を付ける
+      const tmp = join(dataDir, `upload-${name}.tmp`);
+      try {
+        writeFileSync(tmp, buf);
+        renameSync(tmp, path);
+      } catch (e) {
+        rmSync(tmp, { force: true });
+        throw e;
+      }
+    }
     db.addFile(name, buf.length);
     return c.json({ url: `/f/${name}` });
   });

@@ -68,15 +68,16 @@ export function sharepointCopy(db: Db, graph: Graph, cfg: CopyConfig, dataDir: s
         }
         const dir = dirFor(r.folder); // ワークスペースの入れ子はそのままフォルダの入れ子にする
         let path = dir + fileNameFor(r.title);
-        // 同じ名前のページが別にあれば (2) を付ける
+        // 同じ名前のページが別にあれば (2) を付ける。SharePoint は大文字小文字を区別しない
+        const isOld = (x: string) => x.toLowerCase() === old?.toLowerCase();
         if (path !== old) {
-          for (let n = 2; taken.has(path.toLowerCase()); n++) path = `${dir}${fileNameFor(r.title).replace(/\.md$/, "")} (${n}).md`;
+          for (let n = 2; taken.has(path.toLowerCase()) && !isOld(path); n++) path = `${dir}${fileNameFor(r.title).replace(/\.md$/, "")} (${n}).md`;
         }
         const text = serialize({ id: r.id, title: r.title, body: r.body, folder: r.folder, pinned: !!r.pinned, createdAt: r.created_at });
         // 本文中の /f/… は SharePoint 上の attachments/… を指すように書き換える
         const rel = "../".repeat(dir.split("/").length - 1) + "attachments/";
         await put(driveId, path, relativeAttachmentLinks(text, rel), "text/markdown; charset=utf-8");
-        if (old && old !== path) {
+        if (old && !isOld(path)) {
           await remove(driveId, old);
           taken.delete(old.toLowerCase());
         }
