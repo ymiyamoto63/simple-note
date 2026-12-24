@@ -64,6 +64,7 @@ import { WorkspaceInput } from "./WorkspaceInput";
 import { uploadFile } from "../lib/upload";
 import { useStore } from "../lib/useStore";
 import { History } from "./History";
+import { Attachments } from "./Attachments";
 import { PdfView } from "./PdfView";
 import type { DevTemplate } from "../lib/devTemplates";
 import { ImageView } from "./ImageView";
@@ -115,6 +116,7 @@ export function PageView({ id }: { id: string }) {
   useLayoutEffect(() => fitHeight(titleRef.current), [page?.title]);
   const viewRef = useRef<EditorView | null>(null);
   const [showHistory, setShowHistory] = useState(false);
+  const [showFiles, setShowFiles] = useState(false);
   const [menu, setMenu] = useState(false);
   useDismiss(menu, () => setMenu(false), ".page-meta .menu-wrap");
   const article = useRef<HTMLElement>(null);
@@ -502,6 +504,7 @@ export function PageView({ id }: { id: string }) {
           {menu && (
             <div class="menu">
               <button onClick={() => (setShowHistory(true), setMenu(false))}>履歴</button>
+              {import.meta.env.VITE_DEMO !== "1" && <button onClick={() => (setShowFiles(true), setMenu(false))}>添付ファイル</button>}
               <button
                 onClick={() => {
                   const on = !isWatched(id);
@@ -690,6 +693,7 @@ export function PageView({ id }: { id: string }) {
       {diagram && <DiagramView svg={diagram} onClose={() => setDiagram(null)} />}
       {image && <ImageView {...image} onClose={() => setImage(null)} />}
       {pdf && <PdfView {...pdf} onClose={() => setPdf(null)} />}
+      {showFiles && <Attachments page={page} onClose={() => setShowFiles(false)} />}
       {showHistory && (
         <History
           current={page}

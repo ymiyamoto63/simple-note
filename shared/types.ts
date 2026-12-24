@@ -20,6 +20,8 @@ export type ServerStatus = {
   backup: { last: { at: number; name: string; size: number; pages: number } | null; error: { at: number; message: string } | null; keepDays: number } | null;
   dataDisk: DiskSpace;
   backupDisk: DiskSpace;
+  /** バックアップ先が本体と同じディスクにある（故障すると両方失う） */
+  sameDisk: boolean;
   /** SharePoint にコピーできずに飛ばした物。次の回にまた試す */
   skipped: { title: string; error: string }[];
   /** 管理者に知らせてほしいこと。無ければ空 */
@@ -27,4 +29,6 @@ export type ServerStatus = {
 };
 
 export type VersionMeta = { id: string; author: string; createdAt: number; count: number };
+/** ページ（履歴も含む）で使っている添付。current は今の本文にあるか、others は同じ物を使っているほかのページの数 */
+export type PageFile = { name: string; label: string; size: number; current: boolean; others: number };
 export type TrashItem = { itemId: string; title: string; deletedAt: number; deletedBy: string };

@@ -69,6 +69,11 @@ export function folderCopy(db: Db, dir: string, dataDir: string, log: Pick<Conso
         files++;
       }
 
+      for (const name of attachments) {
+        // 人が置いたファイルには触らない。アプリで完全に消した添付だけを消す
+        if (db.isRemovedFile(name)) await rm(join(attachmentsDir, name), { force: true });
+      }
+
       const target = db.seq;
       const rows = db.sql.prepare("SELECT id, seq FROM pages WHERE deleted_at IS NULL").all() as { id: string; seq: number }[];
       let pages = 0;
