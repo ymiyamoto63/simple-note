@@ -17,3 +17,11 @@ export function isTypingTarget(el: EventTarget | null) {
   const e = el as HTMLElement | null;
   return !!e && (e.isContentEditable || e.tagName === "INPUT" || e.tagName === "TEXTAREA" || !!e.closest?.(".cm-editor"));
 }
+
+/** textarea の高さを中身に合わせる。field-sizing: content が効くブラウザ（Chrome 系）では CSS だけで済むので何もしない */
+const autoField = typeof CSS !== "undefined" && CSS.supports?.("field-sizing", "content");
+export function fitHeight(el: HTMLTextAreaElement | null) {
+  if (!el || autoField) return;
+  el.style.height = "auto";
+  el.style.height = el.scrollHeight + "px";
+}

@@ -1,7 +1,7 @@
 import type { Page } from "../../shared/types";
 import { withoutDue } from "./due";
 import { fenceScanner } from "./fence";
-import { mentions, sameName } from "./people";
+import { mentions, type ownerFinder, sameName } from "./people";
 
 /** 本文の未完了チェック（- [ ]）。line は 0 始まりの行番号、raw はその行そのもの */
 export type Task = { line: number; raw: string; text: string };
@@ -36,12 +36,29 @@ export function tasksOf(page: Page): Task[] {
   return t;
 }
 
+/** 末尾の「（担当者名）」。「送る（佐藤）〆12/25」のように後ろに期限が付いていてもよい */
+const tailName = (raw: string) => /[（(]([^（()）]+)[)）]\s*$/.exec(withoutDue(raw))?.[1];
+
 /** 自分の分か。@名前 のほか、Teams の議事録の宿題（末尾の「（担当者名）」）も拾う */
 export function isMyTask(raw: string, me: string, people: Iterable<string>) {
   if (!me) return false;
-  // 「送る（佐藤）〆12/25」のように後ろに期限が付いていても担当者とみなす
-  const owner = /[（(]([^（()）]+)[)）]\s*$/.exec(withoutDue(raw))?.[1];
+  const owner = tailName(raw);
   return (!!owner && sameName(owner, me)) || mentions(raw, me, people);
+}
+
+/** 参加者を書いた所（「参加者：佐藤、田中」や「## 参加者」の下）。その中の名前なら、末尾の「（田中）」を人とみなせる */
+const ATTENDEES = /^.*(?:参加|出席).*(?:\n(?!\s*#).*){0,20}/gm;
+
+/** ページのやることの担当者を、行ごとに返す関数を作る（find は ownerFinder の結果） */
+export function pageOwners(body: string, find: ReturnType<typeof ownerFinder>) {
+  let listed: string | undefined;
+  return (raw: string): string[] => {
+    const name = tailName(raw);
+    if (!name) return /[@＠]/.test(raw) ? find(raw) : [];
+    // 「## 宿題」のあるページは、Teams の議事録の形（末尾がいつも担当者名）
+    listed ??= /^## 宿題$/m.test(body) ? body : (body.match(ATTENDEES) ?? []).filter((s) => !TASK.test(s)).join("\n");
+    return find(raw, { name, trusted: listed.includes(name) });
+  };
 }
 
 /**

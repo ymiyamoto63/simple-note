@@ -1,3 +1,4 @@
+import { byText } from "../../shared/collate";
 import { Icon } from "./icons";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { Page } from "../../shared/types";
@@ -56,7 +57,7 @@ export function Palette({ onClose }: { onClose: () => void }) {
     const pages = [...state.pages.values()];
     const recentRank = new Map(state.recent.map((r, i) => [r.id, i]));
     if (!q.trim()) {
-      const pinned = pages.filter((p) => pins.has(p.id)).sort((a, b) => a.title.localeCompare(b.title, "ja"));
+      const pinned = pages.filter((p) => pins.has(p.id)).sort((a, b) => byText(a.title, b.title));
       const recent = state.recent
         .map((r) => state.pages.get(r.id))
         .filter((p): p is Page => !!p && !pins.has(p.id))

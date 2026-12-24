@@ -52,3 +52,10 @@ describe("ワークスペース", () => {
     expect(folderAfterWorkspaceDeletion("総務", "開発")).toBeUndefined();
   });
 });
+
+it("数字は数の順に並べる（第2回は第10回より前）", () => {
+  const page = (title: string, folder: string | null = null) => ({ id: title, title, folder }) as Page;
+  const titles = ["見積 11回", "見積 2回", "第10回", "第2回", "第１回"].map((t) => page(t));
+  expect(buildTree(titles).loose.map((p) => p.title)).toEqual(["見積 2回", "見積 11回", "第１回", "第2回", "第10回"]);
+  expect(allWorkspaces([page("a", "10月"), page("b", "9月")])).toEqual(["9月", "10月"]);
+});

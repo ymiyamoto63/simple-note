@@ -1,7 +1,7 @@
 import { Autolink, InlineContext, type MarkdownConfig } from "@lezer/markdown";
 
 /**
- * Markdown の決まりは単語を空白で区切る言葉が前提なので、空白を挟まない日本語でも働くように2か所だけゆるめる。
+ * Markdown の決まりは単語を空白で区切る言葉が前提なので、空白を挟まない日本語でも働くように少しだけゆるめる。
  * 本文は書き換えない（読み方だけを変える）。
  */
 
@@ -24,6 +24,18 @@ const strike = { resolve: "Strikethrough", mark: "StrikethroughMark" };
 const autolink = Autolink.parseInline![0];
 const urlStart = /^(?:https?:\/\/|www\.)/;
 const urlStop = new RegExp(`[${JA}\\s]`, "g");
+
+/** 「http://サーバー名:8080/…」。標準の読み方は、ドットの無いホスト名をリンクにしない */
+const localUrl = new RegExp(`https?://[A-Za-z0-9][\\w-]*(?::\\d+)?(?:[/?#][^\\s<${JA}]*)?(?![\\w.:@-])`, "y");
+function localUrlEnd(text: string, at: number) {
+  if (at && /\w/.test(text[at - 1])) return -1;
+  localUrl.lastIndex = at;
+  let url = localUrl.exec(text)?.[0];
+  if (!url) return -1;
+  // 文の終わりの記号と、対になっていないかっこは含めない
+  while (/[?!.,:*_~]$/.test(url) || (url.endsWith(")") && url.split(")").length > url.split("(").length)) url = url.slice(0, -1);
+  return at + url.length;
+}
 
 /** 標準の読み方と同じ名前で渡すと、置き換わる */
 export const cjkMarkdown: MarkdownConfig = {
@@ -55,6 +67,9 @@ export const cjkMarkdown: MarkdownConfig = {
         const at = pos - cx.offset;
         if (next !== 104 /* h */ && next !== 119 /* w */) return autolink.parse(cx, next, pos);
         if (!urlStart.test(cx.text.slice(at, at + 8))) return autolink.parse(cx, next, pos);
+        const local = localUrlEnd(cx.text, at);
+        // [名前](URL) の名前の中では、標準の読み方と同じくかっこの扱いが難しいので任せる
+        if (local > 0 && !cx.hasOpenLink) return cx.addElement(cx.elt("URL", pos, local + cx.offset));
         urlStop.lastIndex = at;
         const stop = urlStop.exec(cx.text);
         if (!stop || !ja.test(stop[0])) return autolink.parse(cx, next, pos);

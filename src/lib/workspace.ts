@@ -1,3 +1,4 @@
+import { byText } from "../../shared/collate";
 import { normalizeWorkspace } from "../../shared/frontmatter";
 import type { Page } from "../../shared/types";
 
@@ -17,7 +18,7 @@ export function ancestors(path: string | null): string[] {
   return parts.map((_, i) => parts.slice(0, i + 1).join("/"));
 }
 
-const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, "ja");
+const byName = (a: { name: string }, b: { name: string }) => byText(a.name, b.name);
 
 /** ページの一覧からワークスペースの木を作る。未分類のページは別に返す */
 export function buildTree(pages: Iterable<Page>): { roots: WsNode[]; loose: Page[] } {
@@ -42,7 +43,7 @@ export function buildTree(pages: Iterable<Page>): { roots: WsNode[]; loose: Page
     nodeOf(p.folder).pages.push(p);
     for (const a of ancestors(p.folder)) nodes.get(a)!.total++;
   }
-  const title = (a: Page, b: Page) => (a.title || "無題").localeCompare(b.title || "無題", "ja");
+  const title = (a: Page, b: Page) => byText(a.title || "無題", b.title || "無題");
   for (const n of nodes.values()) {
     n.children.sort(byName);
     n.pages.sort(title);
@@ -56,7 +57,7 @@ export function buildTree(pages: Iterable<Page>): { roots: WsNode[]; loose: Page
 export function allWorkspaces(pages: Iterable<Page>): string[] {
   const set = new Set<string>();
   for (const p of pages) for (const a of ancestors(p.folder)) set.add(a);
-  return [...set].sort((a, b) => a.localeCompare(b, "ja"));
+  return [...set].sort(byText);
 }
 
 /** ワークスペースの名前を変えた時の、ページの新しい置き場所。配下の入れ子も一緒に移る。対象外なら undefined */

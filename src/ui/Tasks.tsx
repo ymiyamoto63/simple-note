@@ -3,9 +3,11 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { Page } from "../../shared/types";
 import { openAt } from "../lib/jump";
 import { checkTask, getReferenceTick, people, state, TEMPLATE_FOLDER } from "../lib/store";
+import { byText } from "../../shared/collate";
+import { ownerFinder, sameName } from "../lib/people";
 import { daysLeft, dueLabel, dueOf, withoutDue } from "../lib/due";
 import { breakCombo, canMove, cheer, strike } from "../lib/feel";
-import { isMyTask, listDone, type Task, tasksOf } from "../lib/tasks";
+import { isMyTask, listDone, pageOwners, type Task, tasksOf } from "../lib/tasks";
 import { DayArt } from "./DayArt";
 import { toast } from "./toast";
 import { nameOf } from "./util";
@@ -24,6 +26,34 @@ export function openTasks(mine: boolean): Group[] {
   }
   return out;
 }
+/** 誰の分を見るか。ほかは人の名前（名前は空白だけ・制御文字入りにはならない） */
+const ME = "\u0001me";
+const ALL = "";
+const NOBODY = "\u0001nobody";
+type Who = string;
+const isOwned = (owners: string[], who: Who) => (who === NOBODY ? !owners.length : owners.some((o) => sameName(o, who)));
+
+/** やることを担当者ごとに分ける。people は残りのある人（自分は「自分の分」で見られるので除く）と、最後に「担当なし」 */
+function byOwner(all: Group[]) {
+  const find = ownerFinder(people());
+  const owners = new Map<Task, string[]>();
+  const count = new Map<string, number>();
+  for (const { page, tasks } of all) {
+    const ofLine = pageOwners(page.body, find);
+    for (const t of tasks) {
+      const names = ofLine(t.raw);
+      owners.set(t, names);
+      for (const n of names.length ? names : [NOBODY]) if (n === NOBODY || !sameName(n, state.me)) count.set(n, (count.get(n) ?? 0) + 1);
+    }
+  }
+  const named = [...count.keys()].filter((n) => n !== NOBODY).sort(byText);
+  return {
+    // 名前の書かれたやることが1つも無ければ、絞り込みは出さない
+    people: (named.length && count.has(NOBODY) ? [...named, NOBODY] : named).map((name) => ({ name, n: count.get(name)! })),
+    of: (who: Who): Group[] => all.map((g) => ({ page: g.page, tasks: g.tasks.filter((t) => isOwned(owners.get(t) ?? [], who)) })).filter((g) => g.tasks.length),
+  };
+}
+
 /** 期限を過ぎた件数 */
 export const countOver = (groups: Group[]) => groups.reduce((n, g) => n + g.tasks.filter((t) => (dueOf(t.text) ? daysLeft(dueOf(t.text)!.at) < 0 : false)).length, 0);
 export const countTasks = (groups: Group[]) => groups.reduce((n, g) => n + g.tasks.length, 0);
@@ -41,18 +71,20 @@ export function Tasks() {
   const tick = getReferenceTick("");
   const all = useMemo(() => openTasks(false), [tick]);
   const mine = useMemo(() => openTasks(true), [tick]);
-  const [onlyMine, setOnlyMine] = useState(() => countTasks(mine) > 0);
+  const [who, setWho] = useState<Who>(() => (countTasks(mine) > 0 ? ME : ALL));
+  const onlyMine = who === ME;
+  const { people: others, of } = useMemo(() => byOwner(all), [all]);
   const [limit, setLimit] = useState(SHOW);
   /** ここで完了にした分。押し間違えてもその場で戻せるよう、画面を離れるまで残す */
-  const [done, setDone] = useState(new Map<string, { pageId: string; task: Task; mine: boolean }>());
+  const [done, setDone] = useState(new Map<string, { pageId: string; task: Task; mine: boolean; owners: string[] }>());
   // 完了にするとページの更新日時が変わるので、並びは開いた時のまま動かさない
   const [order] = useState(() => new Map([...state.pages.values()].map((p) => [p.id, p.updatedAt])));
 
   const groups = useMemo(() => {
-    const byPage = new Map((onlyMine ? mine : all).map((g) => [g.page.id, { page: g.page, tasks: [...g.tasks] }]));
+    const byPage = new Map((onlyMine ? mine : who === ALL ? all : of(who)).map((g) => [g.page.id, { page: g.page, tasks: [...g.tasks] }]));
     for (const d of done.values()) {
       const page = state.pages.get(d.pageId);
-      if (!page || (onlyMine && !d.mine)) continue;
+      if (!page || !(onlyMine ? d.mine : who === ALL || isOwned(d.owners, who))) continue;
       const g = byPage.get(d.pageId) ?? { page, tasks: [] };
       if (!g.tasks.some((t) => keyOf(page.id, t) === keyOf(page.id, d.task))) g.tasks.push(d.task);
       byPage.set(d.pageId, g);
@@ -60,7 +92,7 @@ export function Tasks() {
     for (const g of byPage.values()) g.tasks.sort((a, b) => a.line - b.line);
     const at = (p: Page) => order.get(p.id) ?? p.updatedAt;
     return [...byPage.values()].sort((a, b) => at(b.page) - at(a.page));
-  }, [all, mine, onlyMine, done]);
+  }, [all, mine, of, who, done]);
 
   const flip = (page: Page, task: Task, box: HTMLElement) => {
     const key = keyOf(page.id, task);
@@ -75,7 +107,7 @@ export function Tasks() {
     } else breakCombo();
     const next = new Map(done);
     if (wasDone) next.delete(key);
-    else next.set(key, { pageId: page.id, task, mine: isMyTask(task.raw, state.me, people()) });
+    else next.set(key, { pageId: page.id, task, mine: isMyTask(task.raw, state.me, people()), owners: pageOwners(page.body, ownerFinder(people()))(task.raw) });
     setDone(next);
   };
 
@@ -135,8 +167,8 @@ export function Tasks() {
 
   let left = limit;
   const total = items.length;
-  const tab = (value: boolean, label: string, n: number) => (
-    <button class={onlyMine === value ? "is-on" : ""} aria-pressed={onlyMine === value} onClick={() => setOnlyMine(value)}>
+  const tab = (value: Who, label: string, n: number) => (
+    <button class={who === value ? "is-on" : ""} aria-pressed={who === value} onClick={() => setWho(value)}>
       {label}
       <span class="count">{n}</span>
     </button>
@@ -145,9 +177,22 @@ export function Tasks() {
     <div class="home tasks">
       <div class="tasks-head">
         <h1>やること</h1>
-        <div class="seg" role="group" aria-label="表示する範囲">
-          {tab(true, "自分の分", countTasks(mine))}
-          {tab(false, "すべて", countTasks(all))}
+        <div class="tasks-filter">
+          <div class="seg" role="group" aria-label="表示する範囲">
+            {tab(ME, "自分の分", countTasks(mine))}
+            {tab(ALL, "すべて", countTasks(all))}
+          </div>
+          {(others.length > 0 || (who !== ME && who !== ALL)) && (
+            <select class={"who" + (who === ME || who === ALL ? "" : " is-on")} aria-label="人で絞る" value={who === ME ? ALL : who} onChange={(e) => setWho(e.currentTarget.value)}>
+              <option value={ALL}>人で絞る</option>
+              {who !== ME && who !== ALL && !others.some((o) => o.name === who) && <option value={who}>{who === NOBODY ? "担当なし" : who}（0）</option>}
+              {others.map((o) => (
+                <option key={o.name} value={o.name}>
+                  {o.name === NOBODY ? "担当なし" : nameOf(o.name)}（{o.n}）
+                </option>
+              ))}
+            </select>
+          )}
         </div>
       </div>
       {art && (
@@ -199,7 +244,9 @@ export function Tasks() {
         <p class="muted tasks-empty">
           {onlyMine
             ? `自分の分はありません。本文のチェックリストに「@${state.me ? nameOf(state.me).replace(/\s+/g, "") : "名前"}」と書くと、ここに出ます。`
-            : "未完了のチェックはありません。本文に「- [ ] 」で書いた項目がここに集まります。"}
+            : who !== ALL
+              ? `${who === NOBODY ? "担当の決まっていない" : `${nameOf(who)}さんの`}やることは残っていません。`
+              : "未完了のチェックはありません。本文に「- [ ] 」で書いた項目がここに集まります。"}
         </p>
       )}
     </div>

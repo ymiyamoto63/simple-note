@@ -26,6 +26,13 @@ async function pasteInto(view: EditorView) {
 async function copyFrom(view: EditorView, cut: boolean) {
   const { from, to } = view.state.selection.main;
   const text = view.state.sliceDoc(from, to);
+  // Ctrl+C と同じ道を通し、書式も一緒に入れる
+  view.focus();
+  try {
+    if (document.execCommand(cut ? "cut" : "copy")) return;
+  } catch {
+    /* 下の方法で試す */
+  }
   if (!(await copyText(text))) return toast("コピーできませんでした");
   view.focus();
   // 待っている間に本文が変わっていたら消さない

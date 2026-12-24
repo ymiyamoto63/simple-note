@@ -46,6 +46,15 @@ describe("日本語に続く URL", () => {
     ["www.example.com　全角空白", "www.example.com"],
     ["連絡先 sato@example.com まで", "sato@example.com"],
   ])("%s", (text, want) => expect(nodes(text, "URL")).toEqual([want]));
+  it.each([
+    ["http://note-server:8080/p/abc を見る", "http://note-server:8080/p/abc"],
+    ["（http://localhost:8790/a）", "http://localhost:8790/a"],
+    ["http://note-serverを開く", "http://note-server"],
+    ["見て (http://srv/a_(1)).", "http://srv/a_(1)"],
+    ["http://srv/a/b.html?x=1#y。", "http://srv/a/b.html?x=1#y"],
+    ["http://example.com:80/a", "http://example.com:80/a"],
+  ])("社内のサーバー名: %s", (text, want) => expect(nodes(text, "URL")).toEqual([want]));
+  it.each(["http://", "http://user:pass", "xhttp://srv/a"])("URL ではない: %s", (text) => expect(nodes(text, "URL")).toEqual([]));
   it("[名前](URL) の URL は変えない", () => expect(nodes("[資料](https://example.com/資料)", "URL")).toEqual(["https://example.com/資料"]));
 });
 
