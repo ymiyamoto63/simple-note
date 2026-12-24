@@ -61,5 +61,5 @@ Node.js 22.18 以上（TS 直接実行のため）。Docker イメージは Node
 - 添付を消すのは `server/files/remove.ts` の `removeFile` だけ。バックアップ・SharePoint・書き出し先からは `removed_files` 表を見て後から消す。
 - `.md` を書き出す所はすべて `shared/okf.ts` の OKF v0.3 を通す。ページごとのメタデータ（type・description・status など）は本文の先頭の `---` の中にあり、DB の列は増やさない。知らない項目を落とさず、必ず YAML として読める形で書く。
 - ほかのページから集めて見せる物（やること・決定事項・用語集・見直し・差し込み）は、本文を読むだけで専用の表を持たない。例外は「読んだ確認」（`read_asks`・`read_marks`）で、押すたびにページの版や更新日時が動かないよう本文と分ける。
-- 操作を足したら、使い方の画面（`src/app/Help.tsx`）も直す。
+- 操作を足したら、使い方の文（`src/app/helpTopics.ts`）も直す。ページや画面の操作は、検索欄（Ctrl+K）からも名前で呼べるようにする（`src/kit/commands.ts`。消す操作は出さない）。
 - M365 連携は実環境で未検証。Graph API の仕様はテストのモックが前提。

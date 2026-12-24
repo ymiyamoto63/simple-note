@@ -8,8 +8,10 @@ async function write(page: Page, title: string, body: string) {
   await page.keyboard.insertText(body);
   await waitSaved(page);
 }
-const bodyOf = (page: Page, title: string) =>
-  page.evaluate<string>(`fetch("/api/pages").then((r) => r.json()).then((d) => d.pages.find((p) => p.title === ${JSON.stringify(title)})?.body)`);
+async function bodyOf(page: Page, title: string) {
+  const { pages } = (await (await page.request.get("/api/pages")).json()) as { pages: { title: string; body: string }[] };
+  return pages.find((p) => p.title === title)?.body;
+}
 const search = async (page: Page, text: string) => {
   await page.keyboard.press("Control+k");
   await page.locator(".palette-input").fill(text);
