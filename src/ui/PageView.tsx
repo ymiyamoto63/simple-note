@@ -7,7 +7,10 @@ import type { SavedToggles } from "../editor/env";
 const editorP = import("../editor");
 type EditorMod = Awaited<typeof editorP>;
 let editorMod: EditorMod | null = null;
-void editorP.then((m) => (editorMod = m));
+editorP.then(
+  (m) => (editorMod = m),
+  () => {}, // 失敗は PageView が画面に出す
+);
 import { exportPage } from "../lib/export";
 import { currentAnchor, navigate, pageUrl, setAnchor, setScrollProbe, takeRestore, useAnchor } from "../lib/router";
 import { onJump, takeJump } from "../lib/jump";
@@ -48,6 +51,7 @@ import {
   takeSeen,
 } from "../lib/store";
 import { flashWorkspace, shrinkPageRow, stick } from "../lib/feel";
+import { errorText } from "../lib/errorText";
 import { toast } from "./toast";
 import { useDone } from "./useDone";
 import { isBlankNote, newNoteBody } from "../lib/newNote";
@@ -118,8 +122,11 @@ export function PageView({ id }: { id: string }) {
   }, [exists]);
 
   const [mod, setMod] = useState<EditorMod | null>(editorMod);
+  // エディタの部品を読み込めない時は、真っ白のままにせずエラーの画面（Crash）に任せる
+  const [modError, setModError] = useState<unknown>(null);
+  if (modError) throw modError;
   useEffect(() => {
-    if (!mod) void editorP.then(setMod);
+    if (!mod) editorP.then(setMod, (e) => setModError(e));
   }, []);
 
   // 音声入力（端末内で認識できるときだけボタンを出す）
@@ -183,7 +190,12 @@ export function PageView({ id }: { id: string }) {
         pages: () => state.pages.values(),
         navigate,
         createPage: (title) => createPage({ title, body: newNoteBody() }),
-        upload: (file) => uploadFile(file),
+        upload: (file) =>
+          uploadFile(file).catch((e) => {
+            const why = errorText(e);
+            toast(`「${file.name || "画像"}」を添付できませんでした。${why}`);
+            throw new Error(why);
+          }),
         replaceInPage: (from, to) => replaceInPage(id, from, to),
         fileUrl,
         people,
@@ -512,7 +524,7 @@ export function PageView({ id }: { id: string }) {
                             void done.then(async () => {
                               const back = await restorePage(page.itemId!);
                               if (back) navigate(`/p/${back}`);
-                            }),
+                            }).catch((e) => toast(`元に戻せませんでした。${errorText(e)}`)),
                         }
                       : undefined,
                   );

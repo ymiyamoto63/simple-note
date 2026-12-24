@@ -1,6 +1,12 @@
-import type { Page, TrashItem, VersionMeta } from "../../../shared/types";
+import type { Page, ServerStatus, TrashItem, VersionMeta } from "../../../shared/types";
 
 export type SaveResult = { ok: true; etag: string; itemId: string; updatedAt: number } | { ok: false; current: Page | null };
+
+/**
+ * reset はサーバーのデータが別物になった（バックアップから戻した・作り直した）印で、changed は全件。
+ * at があれば、その時刻より後の変更はサーバーから失われている
+ */
+export type PullResult = { changed: Page[]; removed: string[]; reset?: { at: number | null } };
 
 export type RelayHandlers = {
   onChanged: () => void;
@@ -23,11 +29,15 @@ export interface Remote {
   init(): Promise<string | null>;
   login(name?: string): Promise<void>;
   /** 前回からの変更（delta）。初回は全件 */
-  pull(): Promise<{ changed: Page[]; removed: string[] }>;
+  pull(): Promise<PullResult>;
   save(p: Page, baseEtag: string | null, savedTitle: string | null): Promise<SaveResult>;
   trash(p: Page): Promise<void>;
   restore(itemId: string): Promise<Page | null>;
   listTrash(): Promise<TrashItem[]>;
+  /** ページを書いたことのある人の名前。デモには無い */
+  names?(): Promise<string[]>;
+  /** サーバーの調子。デモには無い */
+  status?(): Promise<ServerStatus | null>;
   versions(p: Page): Promise<VersionMeta[]>;
   versionContent(p: Page, versionId: string): Promise<{ title: string; body: string }>;
   /** 添付を保存し、本文に書く URL を返す */

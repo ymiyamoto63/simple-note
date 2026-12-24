@@ -56,7 +56,14 @@ const hub: Hub = {
   },
 };
 
-const app = createApp(db, hub, DATA_DIR, STATIC_DIR, tls ? { httpsPort: PUBLIC_HTTPS_PORT, caCert: tls.ca } : null);
+const keepDays = Number(env.BACKUP_KEEP_DAYS ?? 14);
+const BACKUP_DIR = env.BACKUP_DIR ?? "/backups";
+const app = createApp(db, hub, DATA_DIR, STATIC_DIR, tls ? { httpsPort: PUBLIC_HTTPS_PORT, caCert: tls.ca } : null, {
+  dataDir: DATA_DIR,
+  backupDir: keepDays > 0 ? BACKUP_DIR : null,
+  keepDays,
+  startedAt: Date.now(),
+});
 const httpServer = serve(
   { fetch: (req, e) => (tls && httpsRedirect(req, PUBLIC_HTTPS_PORT)) || app.fetch(req, e), port: PORT, hostname: "0.0.0.0" },
   (i) => console.info(`軽量ノート: http://0.0.0.0:${i.port}${tls ? "（画面は https へ転送）" : ""}`),
@@ -137,13 +144,12 @@ every(6 * 3600_000, "purge", async () => {
 });
 
 // 毎晩のバックアップ（BACKUP_DIR、既定 /backups。compose では ./backups）。BACKUP_KEEP_DAYS=0 で止める
-const keepDays = Number(env.BACKUP_KEEP_DAYS ?? 14);
 if (keepDays > 0) {
-  const backup = backupJob(db, { dir: env.BACKUP_DIR ?? "/backups", dataDir: DATA_DIR, keepDays, hour: Number(env.BACKUP_HOUR ?? 3) });
+  const backup = backupJob(db, { dir: BACKUP_DIR, dataDir: DATA_DIR, keepDays, hour: Number(env.BACKUP_HOUR ?? 3) });
   every(10 * 60_000, "backup", async () => {
     if (backup.due()) backup.run();
   });
-  console.info(`バックアップ: 毎日 ${env.BACKUP_HOUR ?? 3} 時以降に ${env.BACKUP_DIR ?? "/backups"} へ（${keepDays}日分）`);
+  console.info(`バックアップ: 毎日 ${env.BACKUP_HOUR ?? 3} 時以降に ${BACKUP_DIR} へ（${keepDays}日分）`);
 }
 
 if (env.NOTE_EXPORT_DIR) {

@@ -3,6 +3,9 @@ import { useEffect, useState } from "preact/hooks";
 // デモ版（Artifact の枠の中）は URL のパスを変えられないので、#p-ID の形のハッシュで画面を切り替える
 const HASH_MODE = import.meta.env.VITE_DEMO === "1";
 
+/** ページ以外の画面 */
+const SCREENS = new Set(["/trash", "/tasks", "/settings", "/help"]);
+
 const listeners = new Set<() => void>();
 
 // ---- 読んでいた位置 ----
@@ -73,7 +76,7 @@ export function currentPath(): string {
   if (!HASH_MODE) return location.pathname;
   const h = location.hash.slice(1);
   if (h.startsWith("p-")) return `/p/${h.slice(2).split("~")[0]}`;
-  if (h === "trash" || h === "tasks") return `/${h}`;
+  if (SCREENS.has(`/${h}`)) return `/${h}`;
   return "/";
 }
 
@@ -112,7 +115,7 @@ export function setAnchor(id: string, heading: string) {
 export function navigate(path: string, replace = false) {
   const [base, anchor = ""] = path.split("#");
   if (HASH_MODE) {
-    const hash = base.startsWith("/p/") ? `#p-${base.slice(3)}${anchor ? "~" + anchor : ""}` : base === "/trash" || base === "/tasks" ? `#${base.slice(1)}` : "";
+    const hash = base.startsWith("/p/") ? `#p-${base.slice(3)}${anchor ? "~" + anchor : ""}` : SCREENS.has(base) ? `#${base.slice(1)}` : "";
     if (hash === location.hash || (!hash && !location.hash)) return;
     saveSpot();
     restore = null;

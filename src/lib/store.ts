@@ -12,6 +12,7 @@ import { abandonUploads, isUploading } from "./uploads";
 import { mentionLines, peopleOf } from "./people";
 import { personalSet } from "./personal";
 import { setTask, type Task } from "./tasks";
+import { errorText } from "./errorText";
 
 /**
  * ローカル優先のストア。保存先は社内サーバー（Remote で差し替え可能）。
@@ -195,7 +196,7 @@ export async function boot() {
   try {
     email = await remote.init();
   } catch (e) {
-    state.error = String((e as Error)?.message ?? e);
+    state.error = errorText(e);
     notify();
   }
   if (!email) {
@@ -246,12 +247,12 @@ export function pull(): Promise<void> {
     state.syncing = true;
     notify();
     try {
-      const { changed, removed } = await remote.pull();
-      applyRemote(changed, removed);
+      const { changed, removed, reset } = await remote.pull();
+      applyRemote(changed, reset ? [...removed, ...reconcile(changed, reset.at)] : removed, { reset: !!reset });
       state.firstSyncDone = true;
       state.error = "";
     } catch (e) {
-      if (navigator.onLine) state.error = "サーバーと同期できません: " + String((e as Error)?.message ?? e).slice(0, 120);
+      if (navigator.onLine) state.error = "サーバーと同期できません。" + errorText(e);
     } finally {
       state.syncing = false;
       pulling = null;
@@ -261,16 +262,47 @@ export function pull(): Promise<void> {
   return pulling;
 }
 
-function applyRemote(changed: Page[], removed: string[], opts: { quiet?: boolean } = {}) {
+/**
+ * サーバーのデータがバックアップから戻された時に、手元だけにあるページを片付ける。
+ * バックアップより後に書かれたページは送り直して助け、それより前からあるもの（消えたはずのページ）は手元からも消す。
+ * 両方にあるページはサーバーの版に合わせる。返り値は手元から消すページ
+ */
+function reconcile(changed: Page[], at: number | null): string[] {
+  const there = new Set(changed.map((p) => p.id));
+  const gone: string[] = [];
+  for (const o of [...state.outbox.values()]) {
+    // 前の系譜の版番号で上書きしないよう、必ず競合として統合させる
+    if (there.has(o.id) && !o.conflict) putOutbox({ ...o, baseEtag: "" });
+  }
+  if (at === null) return gone;
+  let rescued = 0;
+  for (const p of [...state.pages.values()]) {
+    if (there.has(p.id) || state.outbox.has(p.id)) continue;
+    if (p.updatedAt <= at) gone.push(p.id);
+    else {
+      putPage({ ...p, etag: null, itemId: null });
+      putOutbox({ id: p.id, baseEtag: null, baseTitle: "", baseBody: "", savedTitle: null, rev: 1 });
+      rescued++;
+    }
+  }
+  if (rescued) {
+    scheduleFlush(0);
+    appToast(`サーバーがバックアップから戻されたため、この端末に残っていた${rescued}ページを送り直します`);
+  }
+  return gone;
+}
+
+function applyRemote(changed: Page[], removed: string[], opts: { quiet?: boolean; reset?: boolean } = {}) {
   const indexed: Page[] = [];
   const people = changed.length ? peopleOf([...state.pages.values(), ...changed], state.me) : [];
   for (const p of changed) {
     const local = state.pages.get(p.id);
-    if (local && local.etag === p.etag) continue;
+    // 版の番号が同じでも、サーバーのデータが入れ替わった時は中身が違うことがある
+    if (local && local.etag === p.etag && !(opts.reset && (local.body !== p.body || local.title !== p.title || local.folder !== p.folder))) continue;
     if (state.outbox.has(p.id)) continue; // 自分の未送信の編集を優先。送信時に統合する
     if (p.updatedBy && p.updatedBy !== state.me && local?.body !== p.body) {
       // 初回の全件取得と、ゴミ箱から戻した時は知らせない
-      if (!opts.quiet && (local || state.firstSyncDone)) noticeChange(local, p, people);
+      if (!opts.quiet && !opts.reset && (local || state.firstSyncDone)) noticeChange(local, p, people);
       if (local && state.opened.has(p.id) && !watchingLive(p.id)) keepSeen(local);
     }
     putPage(p);
@@ -853,6 +885,9 @@ export async function restorePage(itemId: string): Promise<string | null> {
 }
 
 export const listTrash = () => remoteP.then((r) => r.listTrash());
+/** すでに使われている名前（ページを書いたことのある人）。つながらなければ空 */
+export const usedNames = () => remoteP.then((r) => r.names?.() ?? []).catch(() => [] as string[]);
+export const serverStatus = () => remoteP.then((r) => r.status?.() ?? null);
 export const listVersions = (p: Page) => remoteP.then((r) => r.versions(p));
 export const versionContent = (p: Page, vid: string) => remoteP.then((r) => r.versionContent(p, vid));
 export const uploadFile = (file: Blob, name: string) => remoteP.then((r) => r.upload(file, name));
