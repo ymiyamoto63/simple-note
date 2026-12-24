@@ -7,9 +7,9 @@ export function renameLinks(body: string, id: string, from: string, to: string) 
   const old = from.replace(/[[\]]/g, "");
   const label = to.replace(/[[\]]/g, "") || "無題";
   if (!old || old === label) return body;
-  return body.replace(/\[([^[\]]*)\]\(\/p\/([\w-]*)(#[^()]*)?\)/g, (m, text: string, page: string, h: string | undefined) => {
+  return body.replace(/\[(差し込み[：:])?([^[\]]*)\]\(\/p\/([\w-]*)(#[^()]*)?\)/g, (m, embed: string | undefined, text: string, page: string, h: string | undefined) => {
     if (page !== id || (text !== old && !text.startsWith(`${old} › `))) return m;
-    return `[${label}${text.slice(old.length)}](/p/${id}${h ?? ""})`;
+    return `[${embed ?? ""}${label}${text.slice(old.length)}](/p/${id}${h ?? ""})`;
   });
 }
 

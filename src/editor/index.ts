@@ -24,6 +24,8 @@ import type { ScrollSpot } from "../lib/router";
 import { codeLangSource, codeLanguages } from "./codeLang";
 import { okfRange, okfSource } from "./okf";
 import { diagramSource } from "./diagrams";
+import { embedSource } from "./embed";
+import { terms } from "./terms";
 import { pasteHandlers } from "./paste";
 import { teamsPaste } from "./teamsPaste";
 import { cjkMarkdown } from "./cjk";
@@ -125,9 +127,10 @@ export function createEditor(opts: { parent: HTMLElement; doc: string; env: Edit
       },
     }),
     livePreview,
+    terms,
     marks,
     blocks,
-    autocompletion({ override: [okfSource, slashSource, wikiSource, mentionSource, dueSource, codeLangSource, diagramSource], icons: false, closeOnBlur: true, defaultKeymap: true, optionClass: (c) => (c.type === "slash" ? "cm-slash-item" : "") }),
+    autocompletion({ override: [okfSource, embedSource, slashSource, wikiSource, mentionSource, dueSource, codeLangSource, diagramSource], icons: false, closeOnBlur: true, defaultKeymap: true, optionClass: (c) => (c.type === "slash" ? "cm-slash-item" : "") }),
     slashKeys,
     fullwidthInput,
     japaneseWords,
@@ -317,6 +320,16 @@ export function restoreSpot(view: EditorView, s: ScrollSpot) {
 }
 export { finishCell } from "./tableEdit";
 export { editOkf } from "./okf";
+export { renderRead } from "./readView";
+export { refreshTerms } from "./terms";
+/** 本文の URL を差し替える（書き込みをした画像） */
+export function replaceUrl(view: EditorView, from: string, to: string) {
+  const text = view.state.doc.toString();
+  const changes = [];
+  for (let at = text.indexOf(`](${from}`); at >= 0; at = text.indexOf(`](${from}`, at + 1)) changes.push({ from: at + 2, to: at + 2 + from.length, insert: to });
+  view.dispatch({ changes, userEvent: "input" });
+  return changes.length;
+}
 export { insertFiles } from "./complete";
 export { voiceStatus, installVoice, startVoice, type VoiceStatus } from "./voice";
 export { getPolisher, polishStatus } from "./voiceAuto";

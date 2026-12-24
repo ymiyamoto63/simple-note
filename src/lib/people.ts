@@ -3,6 +3,7 @@ import { fold } from "./normalize";
 
 /** 本文の @名前。名前は各自がブラウザで入れたもの（空白の有無・全角半角の違いは区別しない） */
 const plain = (name: string) => name.split("@")[0].trim();
+export const nameOnly = plain;
 const compact = (s: string) => fold(s).replace(/\s+/g, "");
 /** 本文に書く形。空白を挟むとどこまでが名前か分からないので詰める */
 export const mentionText = (name: string) => "@" + plain(name).replace(/\s+/g, "");

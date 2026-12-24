@@ -1,4 +1,4 @@
-import type { Page, PageFile, ServerStatus, TrashItem, VersionMeta } from "../../../shared/types";
+import type { Page, PageFile, ReadAsk, ServerStatus, TrashItem, VersionMeta } from "../../../shared/types";
 
 export type SaveResult = { ok: true; etag: string; itemId: string; updatedAt: number } | { ok: false; current: Page | null };
 
@@ -10,6 +10,8 @@ export type PullResult = { changed: Page[]; removed: string[]; reset?: { at: num
 
 export type RelayHandlers = {
   onChanged: () => void;
+  /** 読んだ確認が変わった */
+  onReads: () => void;
   onPresence: (pageId: string, editors: { email: string; at: number }[]) => void;
   onPresencePing: (pageId: string, email: string, at: number) => void;
 };
@@ -47,6 +49,12 @@ export interface Remote {
   status?(): Promise<ServerStatus | null>;
   /** ページは変えずに、使われなかった版を履歴に残す。デモには無い */
   keepVersion?(p: Page): Promise<void>;
+  /** 読んだ確認（全ページ分） */
+  reads(): Promise<ReadAsk[]>;
+  /** names の人に頼む。null なら確認を終える */
+  askRead(pageId: string, names: string[] | null): Promise<void>;
+  /** 自分が読んだことにする・取り消す */
+  markRead(pageId: string, on: boolean): Promise<void>;
   versions(p: Page): Promise<VersionMeta[]>;
   versionContent(p: Page, versionId: string): Promise<{ title: string; body: string }>;
   /** 添付を保存し、本文に書く URL を返す */

@@ -1,4 +1,4 @@
-import type { Page, PageFile, ServerStatus, TrashItem, VersionMeta } from "../../../shared/types";
+import type { Page, PageFile, ReadAsk, ServerStatus, TrashItem, VersionMeta } from "../../../shared/types";
 import { NAME_PARAM } from "../https";
 import * as idb from "../idb";
 import { noteVersion } from "../version";
@@ -123,6 +123,18 @@ export const serverRemote: Remote = {
   async keepVersion(p) {
     await api(`/api/pages/${p.id}/versions`, { method: "POST", signal: AbortSignal.timeout(SEND_TIMEOUT), headers: { "content-type": "application/json" }, body: JSON.stringify({ title: p.title, body: p.body }) });
   },
+  async reads(): Promise<ReadAsk[]> {
+    const res = await api("/api/reads");
+    return res.ok ? res.json() : [];
+  },
+  async askRead(id, names) {
+    const res = await api(`/api/reads/${id}`, names ? { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ names }) } : { method: "DELETE" });
+    if (!res.ok) throw new ServerError(res.status);
+  },
+  async markRead(id, on) {
+    const res = await api(`/api/reads/${id}/mark`, { method: on ? "PUT" : "DELETE" });
+    if (!res.ok) throw new ServerError(res.status);
+  },
   async versions(p): Promise<VersionMeta[]> {
     return (await api(`/api/pages/${p.id}/versions`)).json();
   },
@@ -149,12 +161,14 @@ export const serverRemote: Remote = {
       ws.onopen = () => {
         retry = 500;
         if (last) ws?.send(last);
+        h?.onReads();
         h?.onChanged(); // 切れていた間の変更を取りに行く
       };
       ws.onmessage = (e) => {
         if (e.data === "pong") return;
         const m = JSON.parse(String(e.data));
         if (m.type === "changed") h?.onChanged();
+        else if (m.type === "reads") h?.onReads();
         else if (m.type === "presence") h?.onPresence(m.pageId, m.editors);
         else if (m.type === "presence-ping") h?.onPresencePing(m.pageId, m.email, m.at);
       };

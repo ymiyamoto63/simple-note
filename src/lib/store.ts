@@ -12,7 +12,8 @@ import { ServerError, type Remote, type SaveResult } from "./remote/types";
 import { abandonUploads, isUploading } from "./uploads";
 import { mentionLines, peopleOf } from "./people";
 import { personalSet, personalValue } from "./personal";
-import { setTask, type Task } from "./tasks";
+import type { Task } from "./tasks";
+import { setRunTask } from "./runs";
 import { errorText } from "./errorText";
 
 /**
@@ -141,7 +142,7 @@ function pageChanged(before: Page | undefined, after: Page | undefined) {
   if (!after) ownReferenceChanges.delete(id);
 }
 
-function notify() {
+export function notify() {
   tick++;
   if (notifyQueued) return;
   notifyQueued = true;
@@ -150,6 +151,10 @@ function notify() {
     listeners.forEach((l) => l());
   });
 }
+
+/** 読んだ確認（reads.ts）を取り直す合図。reads.ts がこのファイルを使うので、向こうから登録してもらう */
+let readsChanged = () => {};
+export const onReadsChanged = (fn: () => void) => void (readsChanged = fn);
 
 const pageListeners = new Map<string, Set<(p: Page, remote: boolean) => void>>();
 export function subscribePage(id: string, fn: (p: Page, remote: boolean) => void) {
@@ -229,8 +234,10 @@ export async function boot() {
   }
   notify();
   await pull();
+  readsChanged();
   remote.relay?.connect({
     onChanged: pullChange,
+    onReads: () => readsChanged(),
     onPresence: (pageId, editors) => {
       state.presence.set(pageId, editors);
       notify();
@@ -445,7 +452,7 @@ export async function takeSeen(id: string): Promise<string | null> {
 /** ほかのページのチェックを付け外しする。ほかの人が行を書き換えていて見つからなければ false */
 export function checkTask(pageId: string, task: Task, done: boolean) {
   const p = state.pages.get(pageId);
-  const body = p ? setTask(p.body, task, done) : null;
+  const body = p ? setRunTask(p.body, task, done, state.me) : null;
   if (body === null) return false;
   editPage(pageId, { body }, { auto: true });
   return true;

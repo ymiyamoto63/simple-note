@@ -4,8 +4,7 @@ import { Decoration, type DecorationSet, EditorView, WidgetType, keymap } from "
 import { marksField, marksIn, readMarks } from "./marks";
 import { editorEnv, type SavedToggles, type ToggleOpenMap } from "./env";
 import { isImeKey } from "../lib/ime";
-import { fontReady } from "../lib/font";
-import { getTheme, onThemeChange, type Theme } from "../lib/theme";
+import { getTheme, onThemeChange } from "../lib/theme";
 import { fenceScanner } from "../lib/fence";
 import { formatTable, splitRow } from "../lib/table";
 import { changeTable, finishCell, isEditingCell, openCell, placeTable, tableEditing, tableFrom } from "./tableEdit";
@@ -13,9 +12,13 @@ import { AGG_LABEL, AGG_ORDER, type AggKind, aggregate, aggregateAcross, columnI
 import { isNumberColumn, readSchedule, scheduleColumns } from "../lib/schedule";
 import { OkfWidget, okfRange } from "./okf";
 import { drawSchedule } from "./scheduleView";
+import { drawMermaid, svgCache, svgKey } from "./mermaid";
+import { EmbedWidget } from "./embed";
+import { markTerms } from "./terms";
+import { readEmbed } from "../lib/section";
 
 /**
- * 複数行にまたがる描画（トグル・表・Mermaid）。ブロック置換は StateField から出す必要がある。
+ * 複数行にまたがる描画（トグル・表・Mermaid・差し込み）。ブロック置換は StateField から出す必要がある。
  * どれもカーソルが中に入ると生の Markdown に戻る。表はその場でも編集できる（tableEdit.ts）。
  */
 
@@ -455,6 +458,7 @@ class TableWidget extends WidgetType {
           td.style.textAlign = aligns[j] ?? (infos[j].numeric ? "right" : "left");
           td.dataset.r = String(body.indexOf(r) + 1);
           td.dataset.c = String(j);
+          markTerms(td, view);
           tr.appendChild(td);
         }
         if (hasNumeric) {
@@ -654,46 +658,6 @@ class TableWidget extends WidgetType {
 
 // ---------- Mermaid ----------
 
-let mermaidP: Promise<typeof import("mermaid").default> | null = null;
-const svgCache = new Map<string, string>();
-let mermaidSeq = 0;
-function loadMermaid() {
-  if (!mermaidP) {
-    // 初回だけ遅延読み込み（本体は大きいので、使うページでしか読まない）
-    const load: Promise<typeof import("mermaid").default> =
-      import.meta.env.VITE_DEMO === "1"
-        ? // デモ版は1ファイルに収めるため、Mermaid だけ CDN から読む
-          new Promise((resolve, reject) => {
-            const s = document.createElement("script");
-            s.src = "https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js";
-            s.onload = () => resolve((window as unknown as { mermaid: typeof import("mermaid").default }).mermaid);
-            s.onerror = reject;
-            document.head.appendChild(s);
-          })
-        : import("mermaid").then((m) => m.default);
-    mermaidP = load;
-    load.catch(() => (mermaidP = null)); // つながらなかっただけなら、次に描く時にもう一度読む
-  }
-  return mermaidP;
-}
-
-const svgKey = (theme: Theme, code: string) => `${theme}\n${code}`;
-/** 配色の指定は Mermaid 全体の設定なので、1枚ずつ順に描いて混ざらないようにする */
-let drawing: Promise<unknown> = Promise.resolve();
-function drawMermaid(theme: Theme, code: string): Promise<string> {
-  const run = drawing.then(async () => {
-    const cached = svgCache.get(svgKey(theme, code));
-    if (cached) return cached;
-    // 枠の大きさは文字の幅から決まるので、フォントが替わる前に測らせない
-    const [m] = await Promise.all([loadMermaid(), fontReady(code)]);
-    m.initialize({ startOnLoad: false, securityLevel: "strict", theme: theme === "dark" ? "dark" : "default", fontFamily: "inherit" });
-    const { svg } = await m.render(`mmd-${++mermaidSeq}`, code);
-    svgCache.set(svgKey(theme, code), svg);
-    return svg;
-  });
-  drawing = run.catch(() => {});
-  return run;
-}
 /** 表示中の図 → 配色の切り替えを聞くのをやめる関数 */
 const mermaidStop = new WeakMap<HTMLElement, () => void>();
 
@@ -816,6 +780,12 @@ function compute(state: EditorState): Blocks {
         const to = doc.lineAt(node.to).to;
         if (isCollapsed(from)) return false;
         if (!inside(from, to)) out.push(Decoration.replace({ widget: new TableWidget(doc.sliceString(from, to), from, to, marksIn(state, from, to), `${header}#${nth}`), block: true }).range(from, to));
+        return false;
+      }
+      if (node.name === "Paragraph" && node.node.parent?.name === "Document") {
+        const embed = readEmbed(doc.sliceString(node.from, node.to));
+        const { from, to } = doc.lineAt(node.from);
+        if (embed && !isCollapsed(from) && !inside(from, to)) out.push(Decoration.replace({ widget: new EmbedWidget(embed), block: true }).range(from, to));
         return false;
       }
       if (node.name === "FencedCode") {

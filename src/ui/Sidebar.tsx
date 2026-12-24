@@ -478,6 +478,18 @@ export function Sidebar({ currentId, onNavigate, onResize }: { currentId: string
         <Icon name="check" size={16} />
         やること
       </a>
+      <a
+        class="side-tasks"
+        href="/decisions"
+        onClick={(e) => {
+          e.preventDefault();
+          navigate("/decisions");
+          onNavigate();
+        }}
+      >
+        <Icon name="list" size={16} />
+        決定事項
+      </a>
       <div class={"side-head" + (dropAt === TOP ? " is-drop" : "")} title="ワークスペースをここへドラッグすると一番上の段に戻ります" {...dropProps(TOP, null, [DRAG_WS])}>
         <span>ワークスペース</span>
         <div class="side-head-actions">

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { Icon } from "./icons";
 
 /** 画像を画面いっぱいに出す。もう一度クリックすると原寸（はみ出す分はスクロール） */
-export function ImageView({ url, alt, onClose }: { url: string; alt: string; onClose: () => void }) {
+export function ImageView({ url, alt, onClose, onEdit }: { url: string; alt: string; onClose: () => void; /** 書き込みのできる画像だけに渡す */ onEdit?: () => void }) {
   const [actual, setActual] = useState(false);
   const [big, setBig] = useState(false);
   const close = useRef<HTMLButtonElement>(null);
@@ -18,6 +18,11 @@ export function ImageView({ url, alt, onClose }: { url: string; alt: string; onC
     <div class={"image-view" + (actual ? " is-actual" : "") + (big ? " is-big" : "")} role="dialog" aria-label={alt || "画像"} onClick={(e) => e.target === e.currentTarget && onClose()}>
       <img src={url} alt={alt} onLoad={(e) => measure(e.currentTarget)} onClick={() => (big ? setActual(!actual) : onClose())} />
       <div class="image-view-bar">
+        {onEdit && (
+          <button class="icon" title="矢印や枠を書き込む・見せたくない所を塗りつぶす" aria-label="画像に書き込む" onClick={onEdit}>
+            <Icon name="pencil" />
+          </button>
+        )}
         <a class="icon" href={url} target="_blank" rel="noopener" title="別のタブで開く" aria-label="別のタブで開く">
           <Icon name="open" />
         </a>

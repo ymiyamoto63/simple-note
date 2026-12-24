@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
 import { EditorState, Text } from "@codemirror/state";
 import { blocks, blocksField, findToggles, loadToggleState, migrateToggles, setToggle } from "../src/editor/blocks";

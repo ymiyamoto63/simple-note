@@ -125,7 +125,7 @@ test("自分の分を全部終えると今日の一枚が出て、終えた分�
   await page.keyboard.press("Control+End");
   await page.keyboard.insertText(`\n- [ ] 見積（${me}）\n\n段落\n\n- [ ] 送付（${me}）`);
   await waitSaved(page);
-  await page.locator(".side-tasks").click();
+  await page.locator('.side-tasks[href="/tasks"]').click();
   const boxes = page.locator(".task .cm-task");
   await expect(boxes).toHaveCount(2);
   await boxes.nth(0).click();

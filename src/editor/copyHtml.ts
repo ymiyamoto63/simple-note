@@ -1,7 +1,7 @@
 import { GFM, parser as base } from "@lezer/markdown";
 import { type EditorView, ViewPlugin } from "@codemirror/view";
 import { readOkf } from "../../shared/okf";
-import { imageName } from "../lib/imageSize";
+import { imageName, imageWidth } from "../lib/imageSize";
 import { OWN_HTML } from "../lib/ownHtml";
 import { cellSpans, splitRow } from "../lib/table";
 import { cjkMarkdown } from "./cjk";
@@ -20,13 +20,16 @@ const CELL = 'style="border:1px solid #bbb;padding:4px 8px;text-align:';
 const MARKS = new Set(["EmphasisMark", "StrikethroughMark", "CodeMark", "LinkMark", "HeaderMark", "QuoteMark", "ListMark", "TaskMarker", "URL", "LinkTitle"]);
 const INLINE: Record<string, string> = { Emphasis: "em", StrongEmphasis: "strong", Strikethrough: "s" };
 
-/** 書式の無い文章（ただの段落）なら null。text だけ渡せばよい */
-export function markdownToHtml(text: string, origin = ""): string | null {
+/**
+ * 書式の無い文章（ただの段落）なら null。text だけ渡せばよい。
+ * read は画面の中で読む時（差し込み・発表表示）。画像も出し、書式が無くても返す
+ */
+export function markdownToHtml(text: string, origin = "", read = false): string | null {
   const src = dedent(text.slice(readOkf(text)?.end ?? 0));
   const tree = parser.parse(src);
   let rich = false;
   tree.iterate({ enter: (n) => void (rich ||= !["Document", "Paragraph", "Escape", "Entity"].includes(n.name)) });
-  if (!rich) return null;
+  if (!rich && !read) return null;
   const slice = (n: { from: number; to: number }) => src.slice(n.from, n.to);
   /** アプリの中のリンク（/p/… や /f/…）は、外で開けるようサーバーの名前を付ける */
   const href = (url: string) => {
@@ -50,6 +53,10 @@ export function markdownToHtml(text: string, origin = ""): string | null {
         const url = c.getChild("URL");
         // [ ] だけで URL の無いものは、ただの文字
         if (!url || marks.length < 2) out += plain(slice(c));
+        else if (read && c.name === "Image") {
+          const alt = src.slice(marks[0].to, marks[1].from);
+          out += `<img src="${escape(slice(url))}" alt="${escape(imageName(alt))}"${imageWidth(alt) ? ` width="${imageWidth(alt)}"` : ""}>`;
+        }
         // 社内サーバーの画像は貼った先から読めないことがあるので、リンクにする
         else out += link(slice(url), c.name === "Image" ? `画像${imageName(src.slice(marks[0].to, marks[1].from)) ? `（${escape(imageName(src.slice(marks[0].to, marks[1].from)))}）` : ""}` : inline(c, marks[0].to, marks[1].from));
       } else if (c.name === "URL") out += link(slice(c), escape(slice(c)));
@@ -90,7 +97,7 @@ export function markdownToHtml(text: string, origin = ""): string | null {
         return `<blockquote>${blocks(n)}</blockquote>`;
       case "FencedCode":
       case "CodeBlock":
-        return `<pre><code>${n.getChildren("CodeText").map((c) => escape(slice(c))).join("")}</code></pre>`;
+        return `<pre${read && n.getChild("CodeInfo") ? ` data-lang="${escape(slice(n.getChild("CodeInfo")!)).trim().toLowerCase()}"` : ""}><code>${n.getChildren("CodeText").map((c) => escape(slice(c))).join("")}</code></pre>`;
       case "HorizontalRule":
         return "<hr>";
       case "Table":

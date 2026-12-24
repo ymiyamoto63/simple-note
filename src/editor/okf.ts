@@ -1,6 +1,8 @@
 import { startCompletion, type Completion, type CompletionContext, type CompletionResult } from "@codemirror/autocomplete";
 import type { Text } from "@codemirror/state";
 import { type EditorView, WidgetType } from "@codemirror/view";
+import { dayKey } from "../lib/calendar";
+import { monthsLater, staleOf } from "../lib/stale";
 import { DEFAULT_TYPE, type Okf, okfList, okfText, readOkf } from "../../shared/okf";
 
 /**
@@ -26,7 +28,7 @@ const STATUS: [string, string][] = [
   ["stable", "確定"],
   ["deprecated", "廃止"],
 ];
-const TYPES = [DEFAULT_TYPE, "設計書", "仕様書", "議事録", "手順書", "調査メモ", "決定記録", "用語"];
+const TYPES = [DEFAULT_TYPE, "設計書", "仕様書", "議事録", "手順書", "作業記録", "調査メモ", "決定記録", "用語"];
 const KEYS: [string, string][] = [
   ["type", "種類"],
   ["description", "1文の説明"],
@@ -57,12 +59,9 @@ export class OkfWidget extends WidgetType {
     add("cm-okf-type", okfText(this.okf, "type") || DEFAULT_TYPE);
     const status = okfText(this.okf, "status");
     if (status) add(`cm-okf-status is-${STATUS.some(([k]) => k === status) ? status : "other"}`, STATUS.find(([k]) => k === status)?.[1] ?? status);
-    const stale = okfText(this.okf, "stale_after");
-    if (stale) {
-      const at = Date.parse(stale);
-      if (Number.isNaN(at)) add("cm-okf-status is-stale", `見直す日を確認: ${stale}`);
-      else if (Date.now() >= at) add("cm-okf-status is-stale", "見直しの時期です");
-    }
+    const stale = staleOf(this.okf);
+    if (stale && !stale.at) add("cm-okf-status is-stale", `見直す日を確認: ${stale.raw}`);
+    else if (stale?.at && Date.now() >= +stale.at) add("cm-okf-status is-stale", "見直しの時期です");
     for (const t of okfList(this.okf, "tags")) add("cm-okf-tag", t);
     const text = okfText(this.okf, "description");
     if (text) add("cm-okf-desc", text);
@@ -93,11 +92,12 @@ export function okfSource(ctx: CompletionContext): CompletionResult | null {
   const line = ctx.state.doc.lineAt(ctx.pos);
   if (line.number === 1) return null;
   const before = line.text.slice(0, ctx.pos - line.from);
-  const value = /^(type|status):\s*(\S*)$/.exec(before);
+  const value = /^(type|status|stale_after):\s*(\S*)$/.exec(before);
   const pick = (list: [string, string][], typed: string, tail = ""): CompletionResult | null => {
     const options = list.map(([label, detail], i): Completion => ({ label, detail, boost: -i, apply: label + tail }));
     return { from: ctx.pos - typed.length, options };
   };
+  if (value?.[1] === "stale_after") return pick([3, 6, 12].map((n) => [dayKey(monthsLater(n)), n === 12 ? "1年後" : `${n}か月後`]), value[2]);
   if (value) return pick(value[1] === "type" ? TYPES.map((t) => [t, ""]) : STATUS, value[2]);
   if (!/^[a-z_]*$/.test(before) || (!before && !ctx.explicit)) return null;
   return pick(KEYS.filter(([k]) => !r.okf.entries.some((e) => e.key === k)), before, ": ");

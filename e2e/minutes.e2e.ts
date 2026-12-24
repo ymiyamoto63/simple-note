@@ -118,7 +118,7 @@ test("やることを人で絞る", async ({ page }) => {
   const who = `田中${Math.random().toString(36).slice(2, 6).replace(/\d/g, "x")}`;
   const mine = uniqueTitle("頼んだこと");
   await write(page, uniqueTitle("宿題"), `参加者：${who}\n\n- [ ] ${mine}（${who}）\n- [ ] ほかの用事\n`);
-  await page.locator(".side-tasks").click();
+  await page.locator('.side-tasks[href="/tasks"]').click();
   await page.getByRole("combobox", { name: "人で絞る" }).selectOption(who);
   await expect(page.locator(".task")).toHaveCount(1);
   await expect(page.locator(".task")).toContainText(mine);
