@@ -4,8 +4,21 @@ const CACHE = "shell-v1";
 // 画面ではない URL（API・添付・CA 証明書のダウンロード）はここを通さずサーバーへ
 const PASS = /^\/(api|f|cdn-cgi)\/|^\/ca\.crt$/;
 
+/**
+ * 新しい画面（index.html）は、それが使う部品をすべて控え終えてから控える。
+ * 画面だけ先に新しくすると、次にサーバーへつながらない時、部品が見つからず真っ白になる
+ */
+async function keepShell(cache, res) {
+  const html = await res.clone().text();
+  const files = new Set([...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map((m) => m[1]));
+  // 後から読み込む部品のうち、ページを開くのに要るもの（vite.config.ts の app-files）
+  for (const f of (/<meta name="app-files" content="([^"]*)"/.exec(html)?.[1] ?? "").split(" ")) if (f) files.add(f);
+  await Promise.all([...files].map(async (f) => (await cache.match(f)) || cache.add(f)));
+  await cache.put("/", res);
+}
+
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.add("/")).catch(() => {}));
+  e.waitUntil(Promise.all([caches.open(CACHE), fetch("/", { redirect: "manual" })]).then(([c, res]) => (res.ok && res.type === "basic" ? keepShell(c, res) : undefined)).catch(() => {}));
   self.skipWaiting();
 });
 
@@ -28,12 +41,15 @@ self.addEventListener("fetch", (e) => {
     e.respondWith(
       caches.open(CACHE).then(async (c) => {
         const cached = await c.match("/");
+        let keeping;
         const fresh = fetch("/", { redirect: "manual" })
           .then((res) => {
-            if (res.ok && res.type === "basic") void c.put("/", res.clone());
+            // 控え終わる前に Service Worker が止められないようにする。控えられなければ、前の画面のまま使う
+            if (res.ok && res.type === "basic") keeping = keepShell(c, res.clone()).catch(() => {});
             return res;
           })
           .catch(() => cached);
+        e.waitUntil(fresh.then(() => keeping));
         return cached || fresh;
       }),
     );

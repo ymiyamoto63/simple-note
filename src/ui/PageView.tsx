@@ -533,7 +533,7 @@ export function PageView({ id }: { id: string }) {
               <button
                 title="題名と日時を今日に直し、見出し・参加者・リンクと、終わっていないやることだけを引き継ぎます"
                 onClick={() => {
-                  const next = createPage({ title: nextTitle(page.title), body: nextBody(page.body), folder: page.folder });
+                  const next = createPage({ title: nextTitle(page.title, new Date(), new Date(page.createdAt)), body: nextBody(page.body), folder: page.folder });
                   const left = parseTasks(page.body);
                   navigate(`/p/${next.id}`);
                   // 前回のページは変えないので、そのままだと「やること」に同じものが2つ並ぶ
