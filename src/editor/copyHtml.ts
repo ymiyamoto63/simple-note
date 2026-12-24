@@ -1,6 +1,7 @@
 import { GFM, parser as base } from "@lezer/markdown";
 import { type EditorView, ViewPlugin } from "@codemirror/view";
 import { readOkf } from "../../shared/okf";
+import { imageName } from "../lib/imageSize";
 import { OWN_HTML } from "../lib/ownHtml";
 import { cellSpans, splitRow } from "../lib/table";
 import { cjkMarkdown } from "./cjk";
@@ -50,7 +51,7 @@ export function markdownToHtml(text: string, origin = ""): string | null {
         // [ ] だけで URL の無いものは、ただの文字
         if (!url || marks.length < 2) out += plain(slice(c));
         // 社内サーバーの画像は貼った先から読めないことがあるので、リンクにする
-        else out += link(slice(url), c.name === "Image" ? `画像${marks[1].from > marks[0].to ? `（${escape(src.slice(marks[0].to, marks[1].from))}）` : ""}` : inline(c, marks[0].to, marks[1].from));
+        else out += link(slice(url), c.name === "Image" ? `画像${imageName(src.slice(marks[0].to, marks[1].from)) ? `（${escape(imageName(src.slice(marks[0].to, marks[1].from)))}）` : ""}` : inline(c, marks[0].to, marks[1].from));
       } else if (c.name === "URL") out += link(slice(c), escape(slice(c)));
       else if (c.name === "Autolink") out += link(slice(c).slice(1, -1), escape(slice(c).slice(1, -1)));
       else if (c.name === "Escape") out += escape(slice(c).slice(1));

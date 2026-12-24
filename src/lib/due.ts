@@ -1,3 +1,5 @@
+import { dayOff, workday } from "./holiday";
+
 /** やることの期限。本文に「〆12/25」「期限:2026-12-25」「締切 1月10日」のように書く */
 const LABEL = "(?:〆切?|締め?切り?|期限)[ 　]*[:：]?[ 　]*";
 const N = "[\\d０-９]";
@@ -54,17 +56,50 @@ export function dueLabel(at: Date, now = new Date()) {
   return n < 0 ? `${date} ${-n}日超過` : date;
 }
 
-/** 〆 を打った時に出す候補 */
-export function dueChoices(now = new Date()): { label: string; at: Date }[] {
+/** note は日をずらした理由、keys は元の呼び名（「金」と打って絞り込めるように） */
+export type DueChoice = { label: string; at: Date; note?: string; keys: string };
+
+/** 〆 を打った時に出す候補。休みの日（土日・祝日・年末年始）に当たる曜日と月末は、近い営業日にずらす */
+export function dueChoices(now = new Date()): DueChoice[] {
   const plus = (n: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + n);
-  const dow = now.getDay();
-  const out = [
-    { label: "今日", at: plus(0) },
-    { label: "明日", at: plus(1) },
-    { label: "今週の金曜", at: plus(5 - (dow || 7)) },
-    { label: "来週の月曜", at: plus(8 - (dow || 7)) },
-    { label: "来週の金曜", at: plus(12 - (dow || 7)) },
-    { label: "月末", at: new Date(now.getFullYear(), now.getMonth() + 1, 0) },
+  const dow = now.getDay() || 7;
+  const out: DueChoice[] = [
+    { label: "今日", at: plus(0), keys: "今日" },
+    { label: "明日", at: plus(1), keys: "明日" },
   ];
-  return out.filter((c, i) => daysLeft(c.at, now) >= 0 && out.findIndex((o) => +o.at === +c.at) === i);
+  const add = (label: string, moved: string, day: Date, step: 1 | -1) => {
+    const at = workday(day, step);
+    const off = dayOff(day);
+    const c: DueChoice = off ? { label: moved, at, keys: label + moved, note: `${day.getMonth() + 1}/${day.getDate()}は${off}` } : { label, at, keys: label };
+    if (daysLeft(at, now) < 0) return;
+    // 同じ日は1つにまとめる。ずらした物は、どこへ行ったか分かるよう名前を残す
+    const same = out.find((o) => +o.at === +at);
+    if (!same) return void out.push(c);
+    same.keys += ` ${c.keys}`;
+    if (!c.note) return;
+    same.label += `・${moved}`;
+    same.note ??= c.note;
+  };
+  add("今週の金曜", "今週の最終営業日", plus(5 - dow), -1);
+  const monday = plus(8 - dow);
+  add("来週の月曜", "来週の最初の営業日", monday, 1);
+  // 1週間まるごと休みの時は、前の週へ戻さない
+  const friday = plus(12 - dow);
+  if (+workday(friday, -1) >= +monday) add("来週の金曜", "来週の最終営業日", friday, -1);
+  add("月末", "月末の営業日", new Date(now.getFullYear(), now.getMonth() + 1, 0), -1);
+  // 2週間以内に4日以上の休みがあれば、休み明けも出す
+  for (let n = 1, run = 0; n <= 28; n++) {
+    if (dayOff(plus(n))) run++;
+    else {
+      if (run >= 4) {
+        const at = plus(n);
+        const label = at.getMonth() === 0 && at.getDate() < 10 ? "年明けの初日" : "連休明け";
+        if (!out.some((o) => +o.at === +at)) out.push({ label, at, keys: `${label} 休み明け` });
+        break;
+      }
+      run = 0;
+      if (n > 14) break;
+    }
+  }
+  return out;
 }

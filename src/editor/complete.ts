@@ -1,7 +1,8 @@
 import { currentCompletions, selectedCompletionIndex, setSelectedCompletion, startCompletion, type Completion, type CompletionContext, type CompletionResult } from "@codemirror/autocomplete";
 import { Prec } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
-import { editorEnv } from "./env";
+import { headingsOf } from "../lib/headings";
+import { type EditorEnv, editorEnv } from "./env";
 import { diagramCode, findDiagrams, type Diagram } from "./diagrams";
 import { editOkf } from "./okf";
 import { openCell } from "./tableEdit";
@@ -244,22 +245,59 @@ export function slashSource(ctx: CompletionContext): CompletionResult | null {
 }
 
 /** [[ ページリンク（日本語入力のままの「「 と ［［ でも出す）。本文には [タイトル](/p/ID) の通常リンクとして入れる */
+/** 「[[ページ名#見出し」で、そのページの見出しへのリンク。ページ名を省くと今のページ */
+function headingOptions(env: EditorEnv, raw: string): Completion[] {
+  const at = Math.max(raw.lastIndexOf("#"), raw.lastIndexOf("＃"));
+  if (at < 0) return [];
+  const [name, q] = [searchFold(raw.slice(0, at).trim()), searchFold(raw.slice(at + 1).trim())];
+  const pages = [...env.pages()]
+    .filter((p) => (name ? true : p.id === env.pageId))
+    .map((p) => ({ p, s: name ? fuzzyScore(name, searchFold(p.title || "無題")) : 1 }))
+    .filter((x) => x.s > 0)
+    .sort((a, b) => b.s - a.s)
+    .slice(0, 5);
+  const out: Completion[] = [];
+  for (const { p } of pages) {
+    const seen = new Set<string>();
+    for (const h of headingsOf(p.body, 6)) {
+      // 同じ見出しが2つある時は、開いた時に最初の方へ移る
+      if (seen.has(h.text) || (q && !searchFold(h.text).includes(q))) continue;
+      seen.add(h.text);
+      const label = p.id === env.pageId ? h.text : `${p.title || "無題"} › ${h.text}`;
+      const url = `/p/${p.id}#${encodeURIComponent(h.text).replace(/[()]/g, (c) => (c === "(" ? "%28" : "%29"))}`;
+      out.push({
+        label,
+        detail: p.folder ?? undefined,
+        boost: 90 - out.length,
+        apply: (view, _c, from, to) => {
+          const end = /^(?:\]\]|］］|」」)$/.test(view.state.doc.sliceString(to, to + 2)) ? to + 2 : to;
+          const insert = `[${label.replace(/[[\]]/g, "")}](${url})`;
+          view.dispatch({ changes: { from, to: end, insert }, selection: { anchor: from + insert.length } });
+        },
+      });
+      if (out.length >= 30) return out;
+    }
+  }
+  return out;
+}
+
 export function wikiSource(ctx: CompletionContext): CompletionResult | null {
   const m = ctx.matchBefore(/(?:\[\[|［［)[^\]］\n]*$|「「[^」\n]*$/);
   if (!m) return null;
   const env = ctx.state.facet(editorEnv);
   const raw = m.text.slice(2);
   const q = searchFold(raw);
-  const scored: { title: string; id: string; s: number }[] = [];
+  const scored: { title: string; id: string; folder: string | null; s: number }[] = [];
   for (const p of env.pages()) {
     if (p.id === env.pageId) continue;
     const title = p.title || "無題";
     const s = fuzzyScore(q, searchFold(title));
-    if (s > 0) scored.push({ title, id: p.id, s });
+    if (s > 0) scored.push({ title, id: p.id, folder: p.folder, s });
   }
   scored.sort((a, b) => b.s - a.s);
   const options: Completion[] = scored.slice(0, 30).map((x, i) => ({
     label: x.title,
+    detail: x.folder ?? undefined,
     boost: -i,
     apply: (view, _c, from, to) => {
       const end = /^(?:\]\]|］］|」」)$/.test(view.state.doc.sliceString(to, to + 2)) ? to + 2 : to;
@@ -267,6 +305,7 @@ export function wikiSource(ctx: CompletionContext): CompletionResult | null {
       view.dispatch({ changes: { from, to: end, insert }, selection: { anchor: from + insert.length } });
     },
   }));
+  options.unshift(...headingOptions(env, raw));
   if (raw.trim()) {
     options.push({
       label: `新規作成：${raw.trim()}`,
@@ -304,10 +343,10 @@ export function dueSource(ctx: CompletionContext): CompletionResult | null {
   if (!m) return null;
   const q = fold(m.text.slice(1));
   const options = dueChoices()
-    .filter((c) => !q || fold(c.label).includes(q))
-    .map(({ label, at }, i): Completion => {
+    .filter((c) => !q || fold(c.keys).includes(q))
+    .map(({ label, at, note }, i): Completion => {
       const date = `${at.getMonth() + 1}/${at.getDate()}`;
-      return { label, detail: date, boost: -i, apply: `〆${date} ` };
+      return { label, detail: `${date}（${"日月火水木金土"[at.getDay()]}）${note ? ` ${note}` : ""}`, boost: -i, apply: `〆${date} ` };
     });
   return options.length ? { from: m.from, filter: false, options } : null;
 }

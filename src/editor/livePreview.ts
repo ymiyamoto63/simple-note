@@ -4,6 +4,7 @@ import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate
 import { daysLeft, dueLabel, dueOf } from "../lib/due";
 import { listProgress } from "../lib/tasks";
 import { okfRange } from "./okf";
+import { CodeCopyWidget } from "./codeCopy";
 import { BulletWidget, CheckboxWidget, HrWidget, ImageWidget, ProgressWidget } from "./widgets";
 
 /**
@@ -216,6 +217,7 @@ function build(view: EditorView): DecorationSet {
               const cls = l === first ? "cm-code cm-code-first" : l === last ? "cm-code cm-code-last" : "cm-code";
               out.push(lineDeco(hidden.has(l) ? `${cls} cm-code-fence` : cls).range(doc.line(l).from));
             }
+            out.push(Decoration.widget({ widget: new CodeCopyWidget(), side: -1 }).range(node.from));
             return editing ? undefined : false;
           }
           case "CodeInfo":

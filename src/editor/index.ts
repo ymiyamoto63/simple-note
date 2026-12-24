@@ -1,6 +1,6 @@
 import { Compartment, EditorState, type StateEffect, Transaction, type Extension } from "@codemirror/state";
 import { EditorView, ViewPlugin, keymap, drawSelection, placeholder, dropCursor } from "@codemirror/view";
-import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
+import { defaultKeymap, history, historyField, historyKeymap, indentWithTab, redo, undo } from "@codemirror/commands";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { languages } from "@codemirror/language-data";
 import { HighlightStyle, syntaxHighlighting, foldGutter, foldKeymap, indentOnInput, bracketMatching } from "@codemirror/language";
@@ -12,6 +12,7 @@ import { tags as t } from "@lezer/highlight";
 import { editorEnv, type EditorEnv } from "./env";
 import { copyHtml } from "./copyHtml";
 import { moveLines } from "./moveLines";
+import { linkPreview } from "./linkPreview";
 import { livePreview } from "./livePreview";
 import { blocks, hideRaw, loadToggleState, revealEffects } from "./blocks";
 import { dueSource, mentionSource, slashKeys, slashSource, wikiSource } from "./complete";
@@ -99,7 +100,7 @@ const followFont = ViewPlugin.define((view) => ({
   destroy: onFontSwap(() => view.dispatch({ effects: caret.reconfigure(drawSelection()) })),
 }));
 
-export function createEditor(opts: { parent: HTMLElement; doc: string; env: EditorEnv; onChange: (doc: string) => void; onFocusTitle?: () => void }) {
+export function createEditor(opts: { parent: HTMLElement; doc: string; env: EditorEnv; /** saveState で控えた、前に開いていた時の状態 */ saved?: unknown; onChange: (doc: string) => void; onFocusTitle?: () => void }) {
   const extensions: Extension[] = [
     editorEnv.of(opts.env),
     darkness.of(isDark()),
@@ -133,6 +134,7 @@ export function createEditor(opts: { parent: HTMLElement; doc: string; env: Edit
     teamsPaste, // 普通の貼り付けより先に見る
     pasteHandlers,
     copyHtml,
+    linkPreview,
     moveLines,
     copilotMenu,
     voiceInput,
@@ -172,11 +174,25 @@ export function createEditor(opts: { parent: HTMLElement; doc: string; env: Edit
 
   const view = new EditorView({
     parent: opts.parent,
-    state: EditorState.create({ doc: opts.doc, extensions }),
+    state: revive(opts.saved, extensions) ?? EditorState.create({ doc: opts.doc, extensions }),
   });
+  // 閉じている間にほかの人が変えた分は、開いている時と同じように差し込む（取り消しの記録はずらして残る）
+  applyRemoteDoc(view, opts.doc);
   view.dispatch({ effects: loadToggleState.of(opts.env.toggles.get()) });
   return view;
 }
+
+/** 閉じる前の本文と取り消しの記録。別のページから戻っても Ctrl+Z で戻せるように控える */
+export const saveState = (view: EditorView): unknown => view.state.toJSON({ history: historyField });
+function revive(saved: unknown, extensions: Extension[]) {
+  try {
+    return saved ? EditorState.fromJSON(saved, { extensions }, { history: historyField }) : null;
+  } catch {
+    return null;
+  }
+}
+/** 読んでいる時（本文にカーソルが無い時）の Ctrl+Z・Ctrl+Y */
+export const undoEdit = (view: EditorView, back: boolean) => (back ? undo : redo)(view);
 
 /** 他の人の変更を、カーソルを保ったまま差し込む（前後の共通部分を除いた最小の置換） */
 export function applyRemoteDoc(view: EditorView, next: string) {

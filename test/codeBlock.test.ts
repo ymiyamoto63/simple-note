@@ -48,9 +48,9 @@ describe("コードブロックの ``` を隠す", () => {
   };
   const fences = (view: EditorView) => [...view.contentDOM.querySelectorAll(".cm-code")].map((l) => l.textContent);
 
-  it("フォーカスがない時は ``` と言語名を隠し、本文は残す", () => {
+  it("フォーカスがない時は ``` と言語名を隠し（コピーのボタンだけ出す）、本文は残す", () => {
     const view = make("段落\n\n```python\nx = 1\n```", 0);
-    expect(fences(view)).toEqual(["", "x = 1", ""]);
+    expect(fences(view)).toEqual(["コピー", "x = 1", ""]);
     expect(view.state.doc.toString()).toBe("段落\n\n```python\nx = 1\n```");
   });
 });
