@@ -8,25 +8,34 @@ export type Due = { at: Date; from: number; to: number };
 const DAY = 86400_000;
 const startOf = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 
-/** 期限の日（その日の0時）と、書いてある範囲。無い日付（2/30 など）は期限とみなさない */
-export function dueOf(text: string, now = new Date()): Due | null {
-  const m = DUE.exec(text);
-  if (!m) return null;
+/** 年月日の文字から日付を作る。年を省いたら今日に一番近い年。無い日付（2/30 など）は null */
+function makeDay(year: string | undefined, monthText: string, dayText: string, now: Date): Date | null {
   const n = (s: string) => Number(s.normalize("NFKC"));
-  const month = n(m[2] ?? m[4]) - 1;
-  const day = n(m[3] ?? m[5]);
+  const month = n(monthText) - 1;
+  const day = n(dayText);
   const make = (y: number) => {
     const d = new Date(y, month, day);
     return d.getMonth() === month && d.getDate() === day ? d : null;
   };
-  let at: Date | null;
-  if (m[1]) at = make(n(m[1]));
-  else {
-    // 年を省いたら今日に一番近い年。年明けに見た「〆12/25」は去年（＝期限切れ）、年末に書いた「〆1/10」は来年
-    const y = now.getFullYear();
-    at = [y - 1, y, y + 1].map(make).reduce<Date | null>((a, b) => (!a || (b && Math.abs(+b - +now) < Math.abs(+a - +now)) ? b : a), null);
-  }
+  if (year) return make(n(year));
+  // 年明けに見た「〆12/25」は去年（＝期限切れ）、年末に書いた「〆1/10」は来年
+  const y = now.getFullYear();
+  return [y - 1, y, y + 1].map(make).reduce<Date | null>((a, b) => (!a || (b && Math.abs(+b - +now) < Math.abs(+a - +now)) ? b : a), null);
+}
+
+/** 期限の日（その日の0時）と、書いてある範囲。無い日付（2/30 など）は期限とみなさない */
+export function dueOf(text: string, now = new Date()): Due | null {
+  const m = DUE.exec(text);
+  if (!m) return null;
+  const at = makeDay(m[1], m[2] ?? m[4], m[3] ?? m[5], now);
   return at && { at, from: m.index, to: m.index + m[0].length };
+}
+
+const ONLY_DAY = /^(?:(\d{4})[-/年.])?(\d{1,2})[-/月.](\d{1,2})日?(?:\([日月火水木金土]\))?$/;
+/** 日付だけの文字（12/25、2026-12-25、12月25日（金））を日付にする。ほかの文字があれば null */
+export function dayOf(text: string, now = new Date()): Date | null {
+  const m = ONLY_DAY.exec(text.normalize("NFKC").replace(/\s/g, ""));
+  return m && makeDay(m[1], m[2], m[3], now);
 }
 
 /** 今日から何日後か（過ぎていれば負） */

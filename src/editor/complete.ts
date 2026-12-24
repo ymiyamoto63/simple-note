@@ -2,8 +2,10 @@ import { currentCompletions, selectedCompletionIndex, setSelectedCompletion, sta
 import { Prec } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
 import { editorEnv } from "./env";
+import { diagramCode, findDiagrams, type Diagram } from "./diagrams";
 import { openCell } from "./tableEdit";
 import { fold, fuzzyScore } from "../lib/normalize";
+import { scheduleTable } from "../lib/schedule";
 import { dueChoices } from "../lib/due";
 import { mentionText } from "../lib/people";
 import { failedUpload, startUpload } from "../lib/uploads";
@@ -33,13 +35,16 @@ export const ITEMS: Item[] = [
   { label: "コード", keys: "code codeblock こーど コード", code: "Digit8", keyLabel: "8", kind: "block", insert: "```|\n\n```" },
   { label: "ページリンク", keys: "link page りんく リンク ページ ページへのリンク", code: "Digit9", keyLabel: "9", kind: "inline", insert: "[[|" },
   { label: "表", keys: "table hyou ひょう 表 テーブル", code: "KeyT", keyLabel: "T", kind: "block", insert: "| 項目 | 内容 |\n| --- | --- |\n| | |" },
-  { label: "Mermaid 図", keys: "mermaid diagram chart graph ず 図 フローチャート", code: "KeyG", keyLabel: "G", kind: "block", insert: "```mermaid\nflowchart LR\n  A[開始] --> B[|終了]\n```" },
+  { label: "図", keys: "mermaid diagram chart graph ず 図", code: "KeyG", keyLabel: "G", kind: "block", insert: "```mermaid\n|\n```" },
   { label: "引用", keys: "quote いんよう 引用", code: "KeyQ", keyLabel: "Q", kind: "prefix", insert: "> " },
   { label: "区切り線", keys: "hr divider line くぎり 区切り", code: "Minus", keyLabel: "-", kind: "block", insert: "---\n|" },
   { label: "画像・ファイル", keys: "image picture file upload がぞう 画像 ふぁいる ファイル 添付", code: "KeyP", keyLabel: "P", kind: "inline", insert: "upload" },
   { label: "期限", keys: "due deadline kigen shimekiri きげん しめきり 期限 締切 〆", code: "KeyE", keyLabel: "E", kind: "inline", insert: "〆" },
   { label: "今日の日付", keys: "date today ひづけ 日付 今日", code: "Semicolon", keyLabel: ";", kind: "inline", insert: "date" },
 ];
+
+/** 予定表（WBS）にできる表。/ メニューには「/予定」「/wbs」のように打った時だけ出す */
+const SCHEDULE: Item = { label: "予定表", keys: "wbs schedule milestone gantt よてい すけじゅーる 予定 工程表 スケジュール マイルストーン ガントチャート", code: "", keyLabel: "", kind: "block", insert: "schedule" };
 
 /** メニューに出すショートカット表記（Mac は ⌘⌥1、他は Ctrl+Alt+1） */
 export const shortcutLabel = (it: Item) => (isMac ? `⌘⌥${it.keyLabel}` : `Ctrl+Alt+${it.keyLabel}`);
@@ -82,21 +87,30 @@ function applyItem(item: Item, view: EditorView, from: number, to: number, wrap 
     return;
   }
   if (item.insert === "date") return applySnippet(view, from, to, today());
-  if (item.label === "表") {
+  if (item.label === "表" || item === SCHEDULE) {
+    const text = item === SCHEDULE ? scheduleTable() : item.insert;
     // 後に空行がないと、続きの文が表の行として読まれる。カーソルは表の外に置き、最初の見出しをその場で編集する
     const after = doc.sliceString(to, to + 2);
     const tail = after.startsWith("\n\n") ? "" : after.startsWith("\n") ? "\n" : "\n\n";
-    const end = from + item.insert.length;
-    view.dispatch({ changes: { from, to, insert: item.insert + tail }, selection: { anchor: end + 2 } });
+    const end = from + text.length;
+    view.dispatch({ changes: { from, to, insert: text + tail }, selection: { anchor: end + 2 } });
     const line = view.state.doc.lineAt(from).number;
-    setTimeout(() => openCell(view, line, 0)); // / メニューが閉じて、表が描かれてから
+    setTimeout(() => (item === SCHEDULE ? openCell(view, line + 3, 1) : openCell(view, line, 0))); // / メニューが閉じて、表が描かれてから
     return;
   }
-  applySnippet(view, from, to, item.insert);
-  if (item.label === "コード" || item.label === "期限") askCodeLang(view);
+  // 本文の最後に図を入れる時は、図の外に出られるよう下に1行足す（カーソルが中にある間は文字のまま）
+  applySnippet(view, from, to, item.insert + (item.label === "図" && doc.length === to ? "\n" : ""));
+  if (item.label === "コード" || item.label === "期限" || item.label === "図") askCodeLang(view);
 }
 
-/** ``` の直後で言語、〆 の直後で日付の候補を開く（/ メニューの確定処理が終わってから） */
+/** 図のひな形を入れる。/ メニューで「ER図」のように種類の名前を打った時に使う */
+function applyDiagram(d: Diagram, view: EditorView, from: number, to: number) {
+  const { text, cursor } = diagramCode(d);
+  const open = "```mermaid\n";
+  view.dispatch({ changes: { from, to, insert: `${open}${text}\n\`\`\`${view.state.doc.length === to ? "\n" : ""}` }, selection: { anchor: from + open.length + cursor } });
+}
+
+/** ``` の直後で言語、空の図の中で図の種類、〆 の直後で日付の候補を開く（/ メニューの確定処理が終わってから） */
 const askCodeLang = (view: EditorView) => setTimeout(() => view.hasFocus && startCompletion(view));
 
 const MARKER = /^(\s*)(#{1,6} |[-*+] \[[ xX]\] |[-*+] |\d+[.)] |> )?/;
@@ -196,21 +210,20 @@ export function slashSource(ctx: CompletionContext): CompletionResult | null {
   if ((before.match(/^```/gm) ?? []).length % 2 === 1) return null;
   const q = fold(ctx.state.doc.sliceString(slashAt + 1, ctx.pos));
   const items = ITEMS.map((it) => ({ it, s: q ? Math.max(fuzzyScore(q, fold(it.label)), fuzzyScore(q, fold(it.keys))) : 1 }))
-    .filter((x) => x.s > 0)
-    .sort((a, b) => b.s - a.s);
-  if (!items.length) return null;
+    .filter((x) => x.s > 0);
+  // 図の種類は、何か打った時だけ混ぜる（/ だけの時は、全項目がスクロールなしで見える数に保つ）
+  const kinds = q ? findDiagrams(q) : [];
+  const schedule = q ? Math.max(fuzzyScore(q, fold(SCHEDULE.label)), fuzzyScore(q, fold(SCHEDULE.keys))) : 0;
+  const found = [
+    ...items.map(({ it, s }) => ({ s, label: it.label, detail: shortcutLabel(it), apply: (view: EditorView, from: number, to: number) => applyItem(it, view, from, to) })),
+    ...(schedule > 0 ? [{ s: schedule, label: SCHEDULE.label, detail: "表", apply: (view: EditorView, from: number, to: number) => applyItem(SCHEDULE, view, from, to) }] : []),
+    ...kinds.map(({ d, s }) => ({ s, label: d.label, detail: "図", apply: (view: EditorView, from: number, to: number) => applyDiagram(d, view, from, to) })),
+  ].sort((a, b) => b.s - a.s);
+  if (!found.length) return null;
   return {
     from: slashAt,
     filter: false,
-    options: items.map(
-      ({ it }, i): Completion => ({
-        label: it.label,
-        detail: shortcutLabel(it),
-        type: "slash",
-        boost: -i,
-        apply: (view, _c, from, to) => applyItem(it, view, from, to),
-      }),
-    ),
+    options: found.map(({ label, detail, apply }, i): Completion => ({ label, detail, type: "slash", boost: -i, apply: (view, _c, from, to) => apply(view, from, to) })),
   };
 }
 

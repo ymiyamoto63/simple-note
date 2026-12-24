@@ -10,7 +10,7 @@ test("新しい版が配られると案内が出て、切り替えると消え�
   });
   await page.reload();
   await expect(page.locator(".update-bar")).toContainText("新しい版があります");
-  await page.unroute("**/api/pages?*");
+  await page.unrouteAll({ behavior: "ignoreErrors" }); // 返している途中の通信があっても失敗にしない
   await page.getByRole("button", { name: "切り替える" }).click();
   await expect(page.locator(".home")).toBeVisible();
   await expect(page.locator(".update-bar")).toHaveCount(0);

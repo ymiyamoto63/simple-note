@@ -59,7 +59,9 @@ import { uploadFile } from "../lib/upload";
 import { useStore } from "../lib/useStore";
 import { History } from "./History";
 import { PdfView } from "./PdfView";
+import type { DevTemplate } from "../lib/devTemplates";
 import { ImageView } from "./ImageView";
+import { DiagramView } from "./DiagramView";
 import { lightForNow } from "../lib/theme";
 import { FormatBar } from "./FormatBar";
 import { useDismiss } from "./useDismiss";
@@ -113,6 +115,7 @@ export function PageView({ id }: { id: string }) {
   const [missingChecked, setMissingChecked] = useState(false);
   const exists = !!page;
   const [pdf, setPdf] = useState<{ url: string; name: string } | null>(null);
+  const [diagram, setDiagram] = useState<string | null>(null);
   const [image, setImage] = useState<{ url: string; alt: string } | null>(null);
   /** 前に見た時からの変更。at は次に見せる場所の番号 */
   const [changes, setChanges] = useState<{ count: number; added: number; removed: number; at: number } | null>(null);
@@ -201,6 +204,7 @@ export function PageView({ id }: { id: string }) {
         fileUrl,
         people,
         openImage: (url, alt) => setImage({ url, alt }),
+        openDiagram: setDiagram,
         openPdf: (url, name) => setPdf({ url, name }),
         title: () => state.pages.get(id)?.title ?? "",
         copilot: { prompts: copilotPrompts, url: copilotUrl, editPrompts: openPromptPage },
@@ -291,7 +295,7 @@ export function PageView({ id }: { id: string }) {
     const onKey = (e: KeyboardEvent) => {
       const v = viewRef.current;
       if (!v || !mod || e.isComposing || e.defaultPrevented || e.shiftKey || e.altKey || isTypingTarget(e.target)) return;
-      if (document.querySelector(".palette-backdrop, .drawer-backdrop, .image-view, .notice-pop, .menu")) return;
+      if (document.querySelector(".palette-backdrop, .drawer-backdrop, .image-view, .diagram-view, .notice-pop, .menu")) return;
       const cmd = e.metaKey || e.ctrlKey;
       if (cmd && e.key.toLowerCase() === "f") {
         e.preventDefault();
@@ -405,7 +409,21 @@ export function PageView({ id }: { id: string }) {
   useEffect(() => {
     if (visible) markNoticesRead(id);
   }, [id, tick, visible]);
-  const tpls = page && isBlankNote(page.body) && page.folder !== TEMPLATE_FOLDER ? templates() : [];
+  const blank = !!page && isBlankNote(page.body);
+  // テンプレートを作る画面では、開発文書のひな形だけを出す（{{日付}} などは埋めずに入れる）
+  const makingTemplate = page?.folder === TEMPLATE_FOLDER;
+  const tpls = blank && !makingTemplate ? templates() : [];
+  /** 開発文書のテンプレート。押した時に読み込む */
+  const [devTpls, setDevTpls] = useState<DevTemplate[] | null>(null);
+  const templateName = (title: string) => title.replace(/\{\{[^}]*\}\}/g, "").trim();
+  const applyTemplate = (t: { title: string; body: string }) => {
+    if (!page) return;
+    const title = page.title.trim() || (makingTemplate ? t.title : fillTemplate(t.title, ""));
+    const body = makingTemplate ? t.body : fillTemplate(t.body, title);
+    editPage(id, { title, body });
+    if (viewRef.current && mod) mod.applyRemoteDoc(viewRef.current, body);
+    viewRef.current?.focus();
+  };
 
   const folders = useMemo(() => allWorkspaces(state.pages.values()), [getWorkspaceTick()]);
 
@@ -606,22 +624,19 @@ export function PageView({ id }: { id: string }) {
           </button>
         </div>
       )}
-      {tpls.length > 0 && (
+      {blank && (
         <div class="templates">
           <span class="muted">テンプレートから始める：</span>
           {tpls.map((t) => (
-            <button
-              onClick={() => {
-                const title = page.title.trim() || fillTemplate(t.title, "");
-                const body = fillTemplate(t.body, title);
-                editPage(id, { title, body });
-                if (viewRef.current && mod) mod.applyRemoteDoc(viewRef.current, body);
-                viewRef.current?.focus();
-              }}
-            >
-              {t.title.replace(/\{\{[^}]*\}\}/g, "").trim() || "無題"}
-            </button>
+            <button onClick={() => applyTemplate(t)}>{templateName(t.title) || "無題"}</button>
           ))}
+          {devTpls ? (
+            devTpls.filter((d) => !tpls.some((t) => templateName(t.title) === d.name)).map((d) => <button onClick={() => applyTemplate(d)}>{d.name}</button>)
+          ) : (
+            <button class="is-more" onClick={() => void import("../lib/devTemplates").then((m) => setDevTpls(m.DEV_TEMPLATES))}>
+              開発文書…
+            </button>
+          )}
         </div>
       )}
       {dragging && <div class="drop-hint">ここに落とすと添付します（PDF・Excel・画像など、100MBまで）</div>}
@@ -651,6 +666,7 @@ export function PageView({ id }: { id: string }) {
           )}
         </aside>
       )}
+      {diagram && <DiagramView svg={diagram} onClose={() => setDiagram(null)} />}
       {image && <ImageView {...image} onClose={() => setImage(null)} />}
       {pdf && <PdfView {...pdf} onClose={() => setPdf(null)} />}
       {showHistory && (
