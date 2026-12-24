@@ -5,6 +5,7 @@ import { WebSocketServer, type WebSocket } from "ws";
 import { allowedHost, ownOrigin } from "./http/hosts.ts";
 import { jsonFields } from "./http/json.ts";
 import { userName } from "./http/user.ts";
+import { oldEditor } from "./http/oldScreens.ts";
 
 /** 変更の合図を配る先（WebSocket の集まり）。テストでは空の実装を渡す */
 export type Hub = { broadcast(msg: unknown, exceptId?: string): void };
@@ -47,10 +48,10 @@ export function liveHub(hosts: () => string[]) {
     if (!map) presence.set(m.pageId, (map = new Map()));
     if (m.editing) {
       map.set(c.name, now);
-      hub.broadcast({ type: "presence-ping", pageId: m.pageId, email: c.name, at: now }, c.id);
+      hub.broadcast({ type: "presence-ping", pageId: m.pageId, ...oldEditor({ name: c.name, at: now }) }, c.id);
     }
     for (const [n, at] of map) if (now - at > PRESENCE_TTL_MS) map.delete(n);
-    const editors = [...map].filter(([n]) => n !== c.name).map(([email, at]) => ({ email, at }));
+    const editors = [...map].filter(([n]) => n !== c.name).map(([name, at]) => oldEditor({ name, at }));
     c.ws.send(JSON.stringify({ type: "presence", pageId: m.pageId, editors }));
   }
 

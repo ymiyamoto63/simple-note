@@ -6,9 +6,6 @@ import { listDone } from "../features/tasks/domain/tasks";
 import { isRun, stampLine } from "../features/runs/domain/runs";
 import { envOf } from "./env";
 
-/** 相対パスの添付（attachments/…）は env.fileUrl で表示用 URL に解決する */
-export const isAttachment = (url: string) => /^(\.\/)?attachments\//.test(url);
-
 export class CheckboxWidget extends WidgetType {
   constructor(readonly checked: boolean, readonly pos: number) {
     super();
@@ -129,16 +126,7 @@ export class ImageWidget extends WidgetType {
     const wrap = document.createElement("span");
     wrap.className = "cm-image";
     const img = document.createElement("img");
-    if (isAttachment(this.url)) {
-      wrap.classList.add("is-loading");
-      void envOf(view.state)
-        .fileUrl(this.url.replace(/^\.\//, ""))
-        .then((u) => {
-          img.src = u;
-          wrap.classList.remove("is-loading");
-        })
-        .catch(() => wrap.classList.add("is-missing"));
-    } else img.src = this.url;
+    img.src = this.url;
     img.alt = imageName(this.alt);
     const width = imageWidth(this.alt);
     if (width) {

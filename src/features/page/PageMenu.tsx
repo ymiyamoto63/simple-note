@@ -164,20 +164,20 @@ function startRun(page: Page) {
   toast("今回の作業記録を作りました。チェックを付けると、名前と時刻が残ります");
 }
 
-function moveToTrash({ id, title, itemId }: Page) {
+function moveToTrash({ id, title, etag }: Page) {
   shrinkPageRow(id);
   const done = deletePage(id);
   navigate("/", true);
   // 認証が無く誰でも消せるので、消した直後に一手で戻せるようにする（30日間はゴミ箱からも戻せる）
   toast(
     `「${title || "無題"}」をゴミ箱に移しました`,
-    itemId
+    etag !== null
       ? {
           label: "元に戻す",
           run: () =>
             void done
               .then(async () => {
-                const back = await restorePage(itemId);
+                const back = await restorePage(id);
                 if (back) navigate(`/p/${back}`);
               })
               .catch((e) => toast(`元に戻せませんでした。${errorText(e)}`)),

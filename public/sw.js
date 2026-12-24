@@ -2,7 +2,7 @@
 // API と添付は扱わない（データは IndexedDB、添付はブラウザの HTTP キャッシュに任せる）。
 const CACHE = "shell-v1";
 // 画面ではない URL（API・添付・CA 証明書のダウンロード）はここを通さずサーバーへ
-const PASS = /^\/(api|f|cdn-cgi)\/|^\/ca\.crt$/;
+const PASS = /^\/(api|f)\/|^\/ca\.crt$/;
 
 /**
  * 新しい画面（index.html）は、それが使う部品をすべて控え終えてから控える。
@@ -34,9 +34,7 @@ self.addEventListener("fetch", (e) => {
   if (req.method !== "GET" || url.origin !== location.origin) return;
   if (PASS.test(url.pathname)) return;
 
-  // ログインし直す時はキャッシュを通さない
   if (req.mode === "navigate") {
-    if (url.searchParams.has("login")) return;
     // 画面遷移はどの URL でも同じ index.html。キャッシュを即返し、裏で更新する
     e.respondWith(
       caches.open(CACHE).then(async (c) => {

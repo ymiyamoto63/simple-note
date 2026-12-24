@@ -16,7 +16,7 @@ export const SAMPLE_PAGES: { id: string; title: string; body: string; folder: st
     title: "はじめに：このデモの触り方",
     folder: null,
     pinned: true,
-    by: "you@example.com",
+    by: "you",
     body: `これは軽量ノートのデモです。サーバーの代わりにブラウザの中で動いていて、書いた内容はこの端末にだけ残ります。
 
 ## まず試すこと
@@ -76,7 +76,7 @@ export const SAMPLE_PAGES: { id: string; title: string; body: string; folder: st
     id: ID.minutes,
     title: "定例ミーティング 12/18",
     folder: "議事録",
-    by: "sato@example.com",
+    by: "sato",
     body: `参加：佐藤、鈴木、田中、山本
 
 ## 決定事項
@@ -114,7 +114,7 @@ export const SAMPLE_PAGES: { id: string; title: string; body: string; folder: st
     id: ID.release,
     title: "v2.4 リリース手順",
     folder: "開発/リリース",
-    by: "suzuki@example.com",
+    by: "suzuki",
     body: `## 流れ
 
 \`\`\`mermaid
@@ -154,7 +154,7 @@ npm run deploy
     title: "新メンバー向けオンボーディング",
     folder: "総務/入社",
     pinned: true,
-    by: "yamamoto@example.com",
+    by: "yamamoto",
     body: `ようこそ！最初の1週間でやることをまとめました。
 
 ## 1日目
@@ -182,7 +182,7 @@ npm run deploy
     id: ID.faq,
     title: "よくある質問",
     folder: "総務",
-    by: "yamamoto@example.com",
+    by: "yamamoto",
     body: `<details>
 <summary>経費精算の締め日は？</summary>
 
@@ -209,7 +209,7 @@ npm run deploy
     id: ID.tplMeeting,
     title: "定例 {{日付}}",
     folder: "テンプレート",
-    by: "you@example.com",
+    by: "you",
     body: `日時：{{日付}} {{時刻}}〜
 参加：{{名前}}、
 
@@ -229,7 +229,7 @@ npm run deploy
     id: ID.tplDaily,
     title: "日報 {{日付}} {{名前}}",
     folder: "テンプレート",
-    by: "you@example.com",
+    by: "you",
     body: `## 今日やったこと
 
 - 

@@ -34,7 +34,6 @@ import { fullwidthInput } from "./fullwidth";
 import { japaneseWords } from "./words";
 import { copilotMenu } from "../features/copilot/editor/copilotMenu";
 import { FORMATS, formatKeys } from "./format";
-import { isAttachment } from "./widgets";
 import { voiceInput } from "../features/voice/editor/voice";
 import { getTheme, onThemeChange } from "../kit/theme";
 import { isBlankNote } from "../note/newNote";
@@ -78,11 +77,7 @@ const linkClicks = EditorView.domEventHandlers({
       else env.openPdf(href, el.textContent?.trim() || "PDF");
     } else if (href.startsWith("/f/")) window.open(downloadUrl(href, el.textContent ?? ""), "_blank", "noopener"); // 添付（Excel など）
     else if (href.startsWith("/")) env.navigate(href);
-    else if (isAttachment(href)) {
-      // 添付は認証付きで取ってから開く（ポップアップを止められないよう、先に窓を開けておく）
-      const w = window.open("about:blank", "_blank");
-      void env.fileUrl(href.replace(/^\.\//, "")).then((u) => (w ? (w.location.href = u) : window.open(u, "_blank")));
-    } else window.open(href, "_blank", "noopener");
+    else window.open(href, "_blank", "noopener");
     return true;
   },
 });

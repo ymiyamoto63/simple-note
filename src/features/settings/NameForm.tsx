@@ -1,6 +1,6 @@
 import { useState } from "preact/hooks";
 import { sameName } from "../../note/people";
-import { login, state, usedNames } from "../../store";
+import { saveMyName, state, usedNames } from "../../store";
 
 /**
  * 編集者として表示する名前。ログインが無いので、同じ名前の人がいるとお知らせややることが混ざる。
@@ -19,7 +19,7 @@ export function NameForm({ submit, autoFocus = false }: { submit: string; autoFo
     setBusy(false);
     const same = names.find((n) => sameName(n, value));
     if (same && !(state.me && sameName(same, state.me))) setTaken(value);
-    else void login(value);
+    else void saveMyName(value);
   };
   return (
     <form
@@ -50,7 +50,7 @@ export function NameForm({ submit, autoFocus = false }: { submit: string; autoFo
               }
             }}
           />
-          <button class="primary login-submit" type="submit" disabled={busy || !!taken}>
+          <button class="primary name-submit" type="submit" disabled={busy || !!taken}>
             {submit}
           </button>
         </span>
@@ -60,7 +60,7 @@ export function NameForm({ submit, autoFocus = false }: { submit: string; autoFo
           <p>
             「{taken}」さんはすでに使っています。別の方なら、「{taken}（営業）」のように見分けられる名前にしてください。同じ名前だと、互いの更新のお知らせが届きません。
           </p>
-          <button type="button" onClick={() => void login(taken)}>
+          <button type="button" onClick={() => void saveMyName(taken)}>
             これは自分です（別の端末・ブラウザ）
           </button>
         </div>

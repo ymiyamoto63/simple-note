@@ -4,9 +4,8 @@ import { EMBED_LABEL, readEmbed, sectionOf } from "../note/section";
 import { getTheme } from "../kit/theme";
 import { markdownToHtml } from "./copyHtml";
 import { drawMermaid } from "../features/diagrams/editor/mermaid";
-import { isAttachment } from "./widgets";
 
-export type ReadEnv = Pick<EditorEnv, "pages" | "fileUrl" | "navigate">;
+export type ReadEnv = Pick<EditorEnv, "pages" | "navigate">;
 
 const IMAGE = /^(?:https?:|blob:|data:image\/|\/)/i;
 
@@ -22,10 +21,7 @@ export function renderRead(text: string, env: ReadEnv, opts: { embeds?: boolean;
   for (const img of el.querySelectorAll("img")) {
     const src = img.getAttribute("src") ?? "";
     img.onload = () => opts.done?.();
-    if (isAttachment(src)) {
-      img.removeAttribute("src");
-      void env.fileUrl(src.replace(/^\.\//, "")).then((u) => (img.src = u), () => {});
-    } else if (!IMAGE.test(src)) img.removeAttribute("src");
+    if (!IMAGE.test(src)) img.removeAttribute("src");
   }
   // チェックの行は、☐ と点が並ばないようにする
   for (const li of el.querySelectorAll("li")) if (/^[☐☑]/.test(li.textContent ?? "")) li.classList.add("is-task");

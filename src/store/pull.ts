@@ -22,12 +22,10 @@ export function pullChange() {
 
 export function pull(): Promise<void> {
   const from = remote;
-  if (!from || state.needLogin) return Promise.resolve();
+  if (!from || state.needName) return Promise.resolve();
   if (pulling) return pulling;
   savedMeanwhile.clear();
   pulling = (async () => {
-    state.syncing = true;
-    notify();
     try {
       const { changed, removed, reset } = await from.pull();
       applyRemote(changed, reset ? [...removed, ...reconcile(changed, reset.at)] : removed, { reset: !!reset });
@@ -36,7 +34,6 @@ export function pull(): Promise<void> {
     } catch (e) {
       if (navigator.onLine) state.error = "サーバーと同期できません。" + errorText(e);
     } finally {
-      state.syncing = false;
       pulling = null;
       notify();
       if (pullAgain) {
@@ -66,8 +63,8 @@ function reconcile(changed: Page[], at: number | null): string[] {
     if (there.has(p.id) || state.outbox.has(p.id)) continue;
     if (p.updatedAt <= at) gone.push(p.id);
     else {
-      putPage({ ...p, etag: null, itemId: null });
-      putOutbox({ id: p.id, baseEtag: null, baseTitle: "", baseBody: "", savedTitle: null, rev: 1 });
+      putPage({ ...p, etag: null });
+      putOutbox({ id: p.id, baseEtag: null, baseTitle: "", baseBody: "", rev: 1 });
       rescued++;
     }
   }

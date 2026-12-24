@@ -23,7 +23,6 @@ import {
   loadToggles,
   pingEditing,
   pull,
-  fileUrl,
   replaceInPage,
   restoreFromHistory,
   saveToggles,
@@ -126,7 +125,6 @@ export function PageView({ id }: { id: string }) {
             throw new Error(why);
           }),
         replaceInPage: (from, to) => replaceInPage(id, from, to),
-        fileUrl,
         people,
         openImage: (url, alt, src) => setImage({ url, alt, src }),
         me: () => state.me,
@@ -366,7 +364,7 @@ export function PageView({ id }: { id: string }) {
         {editors.length > 0 && (
           <span class="presence" title="同時に編集すると、保存時に自動で統合します">
             <span class="presence-dot" />
-            {editors.map((e) => nameOf(e.email)).join("、")}さんが編集中
+            {editors.map((e) => nameOf(e.name)).join("、")}さんが編集中
           </span>
         )}
         {voice.status !== "unavailable" && (
@@ -498,7 +496,7 @@ export function PageView({ id }: { id: string }) {
           }}
         />
       )}
-      {slides && mod && <SlideView title={page.title} body={page.body} render={(text, done) => mod.renderRead(text, { pages: () => state.pages.values(), fileUrl, navigate: (path) => (setSlides(false), navigate(path)) }, { embeds: true, done })} onClose={() => setSlides(false)} />}
+      {slides && mod && <SlideView title={page.title} body={page.body} render={(text, done) => mod.renderRead(text, { pages: () => state.pages.values(), navigate: (path) => (setSlides(false), navigate(path)) }, { embeds: true, done })} onClose={() => setSlides(false)} />}
       {pdf && <PdfView {...pdf} onClose={() => setPdf(null)} />}
       {showFiles && <Attachments page={page} onClose={() => setShowFiles(false)} />}
       {showHistory && (

@@ -145,7 +145,7 @@ describe("送信の失敗から立ち直る", () => {
     await sent();
     const page = { ...db.page(p.id)!, body: `![図](blob:http://x/${crypto.randomUUID()})\n\`[例](blob:abc)\`` };
     saved.pages = [page];
-    saved.outbox = [{ id: p.id, baseEtag: page.etag, baseTitle: "図", baseBody: "x", savedTitle: "図", rev: 1 }];
+    saved.outbox = [{ id: p.id, baseEtag: page.etag, baseTitle: "図", baseBody: "x", rev: 1 }];
     await start();
     await sent();
     expect(db.page(p.id)?.body).toBe("<!-- アップロード失敗: 図 (途中で画面が閉じられました) -->\n`[例](blob:abc)`");

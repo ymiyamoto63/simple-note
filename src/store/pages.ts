@@ -73,14 +73,13 @@ export function createPage(init: Partial<Pick<Page, "id" | "title" | "body" | "f
     folder: normalizeWorkspace(init.folder),
     pinned: false,
     etag: null,
-    itemId: null,
     updatedBy: state.me,
     createdAt: init.createdAt ?? now,
     updatedAt: now,
   };
   putPage(p);
   markMine(p.id);
-  putOutbox({ id: p.id, baseEtag: null, baseTitle: "", baseBody: "", savedTitle: null, rev: 1 });
+  putOutbox({ id: p.id, baseEtag: null, baseTitle: "", baseBody: "", rev: 1 });
   state.saveState = "pending";
   indexDocs([toSearchDoc(p)]);
   notify();
@@ -147,7 +146,7 @@ export function editPage(id: string, patch: Partial<Pick<Page, "title" | "body" 
   putOutbox(
     o
       ? { ...o, rev: o.rev + 1, auto, error: undefined }
-      : { id, baseEtag: cur.etag, baseTitle: cur.title, baseBody: cur.body, baseFolder: cur.folder, savedTitle: cur.title, rev: 1, auto },
+      : { id, baseEtag: cur.etag, baseTitle: cur.title, baseBody: cur.body, baseFolder: cur.folder, rev: 1, auto },
   );
   state.saveState = "pending";
   indexSoon(next);

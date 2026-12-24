@@ -12,7 +12,6 @@ export type OutboxItem = {
   lost?: Pick<Page, "title" | "body">[];
   /** 置き換える前の版を、間隔に関わらず履歴に残してもらう */
   keep?: boolean;
-  savedTitle: string | null; // 前回保存したタイトル
   rev: number;
   conflict?: Page;
   /** 自動の書き換え（リンク名の追従・置き場所の移動など）だけで、本人が書いた分は無い */
@@ -31,8 +30,8 @@ export type Notice = { pageId: string; by: string; at: number; read: boolean; ki
 export const state = {
   ready: false,
   me: "",
-  needLogin: false,
-  syncing: false,
+  /** 名前をまだ決めていない */
+  needName: false,
   firstSyncDone: false,
   pages: new Map<string, Page>(),
   outbox: new Map<string, OutboxItem>(),
@@ -45,7 +44,7 @@ export const state = {
   /** 見ていない間に変わったページ。前に見た時の本文を kv の seen:ID に控えてある */
   unseen: new Set<string>(),
   saveState: "saved" as SaveState,
-  presence: new Map<string, { email: string; at: number }[]>(),
+  presence: new Map<string, { name: string; at: number }[]>(),
   error: "",
 };
 

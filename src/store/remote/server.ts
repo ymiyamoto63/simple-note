@@ -2,7 +2,7 @@ import type { Page, PageFile, ReadAsk, ServerStatus, TrashItem, VersionMeta } fr
 import { NAME_PARAM } from "../../kit/https";
 import * as idb from "../../kit/idb";
 import { noteVersion } from "../../kit/version";
-import { ServerError, type PullResult, type RelayHandlers, type Remote, type SaveResult } from "./types";
+import { ServerError, type PullResult, type LiveHandlers, type Remote, type SaveResult } from "./types";
 
 /**
  * 保存先: 社内サーバー（同じオリジンの /api）。ログインは無く、各自が最初に入れた名前で編集者を表示する。
@@ -56,8 +56,8 @@ export const serverRemote: Remote = {
     epoch = (await idb.kvGet<string>(EPOCH_KEY)) ?? null;
     return name || null;
   },
-  async login(n?: string) {
-    const v = (n ?? "").trim().slice(0, 40);
+  async saveMyName(n) {
+    const v = n.trim().slice(0, 40);
     if (!v) return;
     try {
       localStorage.setItem(NAME_KEY, v);
@@ -80,7 +80,7 @@ export const serverRemote: Remote = {
     idb.kvSet(EPOCH_KEY, epoch);
     return { changed: j.pages, removed: j.removed, reset };
   },
-  async save(p, baseEtag, _savedTitle, keep): Promise<SaveResult> {
+  async save(p, baseEtag, keep): Promise<SaveResult> {
     const res = await api(`/api/pages/${p.id}`, {
       method: "PUT",
       signal: AbortSignal.timeout(SEND_TIMEOUT),
@@ -88,8 +88,8 @@ export const serverRemote: Remote = {
       body: JSON.stringify({ title: p.title, body: p.body, folder: p.folder, pinned: p.pinned, createdAt: p.createdAt, baseEtag, keep }),
     });
     if (res.status === 409) return { ok: false, current: ((await res.json()) as { current: Page | null }).current };
-    const j = (await res.json()) as { etag: string; itemId: string; updatedAt: number };
-    return { ok: true, etag: j.etag, itemId: j.itemId, updatedAt: j.updatedAt };
+    const j = (await res.json()) as { etag: string; updatedAt: number };
+    return { ok: true, etag: j.etag, updatedAt: j.updatedAt };
   },
   async trash(p) {
     await api(`/api/pages/${p.id}`, { method: "DELETE", signal: AbortSignal.timeout(SEND_TIMEOUT) });
@@ -147,12 +147,9 @@ export const serverRemote: Remote = {
     const res = await api("/api/files", { method: "POST", headers: { "x-filename": encodeURIComponent(fileName) }, body: file });
     return res.json();
   },
-  async fileUrl(rel) {
-    return rel;
-  },
-  relay: (() => {
+  live: (() => {
     let ws: WebSocket | null = null;
-    let h: RelayHandlers | null = null;
+    let h: LiveHandlers | null = null;
     let retry = 500;
     let last: string | null = null; // 接続前に頼まれた「編集中」の合図は、つながった時に送る
     const open = () => {
@@ -170,7 +167,7 @@ export const serverRemote: Remote = {
         if (m.type === "changed") h?.onChanged();
         else if (m.type === "reads") h?.onReads();
         else if (m.type === "presence") h?.onPresence(m.pageId, m.editors);
-        else if (m.type === "presence-ping") h?.onPresencePing(m.pageId, m.email, m.at);
+        else if (m.type === "presence-ping") h?.onPresencePing(m.pageId, m.name, m.at);
       };
       ws.onclose = () => {
         ws = null;
@@ -179,12 +176,9 @@ export const serverRemote: Remote = {
     };
     setInterval(() => ws?.readyState === 1 && ws.send("ping"), 25_000);
     return {
-      connect(handlers: RelayHandlers) {
+      connect(handlers: LiveHandlers) {
         h = handlers;
         if (!ws) open();
-      },
-      changed() {
-        /* サーバーが保存のたびに自分で配る */
       },
       presence(pageId: string, editing: boolean) {
         last = JSON.stringify({ type: "presence", pageId, editing });

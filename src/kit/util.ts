@@ -8,7 +8,8 @@ export function timeAgo(t: number) {
   return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`;
 }
 
-export const nameOf = (email: string) => email.replace(/@.*/s, "");
+/** 画面に出す名前。メールアドレスを名前にしている人は @ の前だけ出す */
+export const nameOf = (name: string) => name.replace(/@.*/s, "");
 
 export const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
 export const modKey = isMac ? "⌘" : "Ctrl";

@@ -12,8 +12,6 @@ export type EditorEnv = {
   upload: (file: File) => Promise<{ url: string; name: string }>;
   /** 本文の一部を置き換える。エディタを閉じた後に終わったアップロードを反映する */
   replaceInPage: (from: string, to: string) => void;
-  /** 本文中の相対 URL（attachments/…）の添付を表示用の URL にする */
-  fileUrl: (rel: string) => Promise<string>;
   /** 今のページ名（Copilot のプロンプトに差し込む） */
   title: () => string;
   /** @ の後に出す名前（ページを書いたことのある人） */

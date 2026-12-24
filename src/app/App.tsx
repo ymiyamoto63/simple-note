@@ -198,7 +198,7 @@ export function App() {
           <span class="search-label">ページを開く・作る</span>
           <kbd>{modKey}K</kbd>
         </button>
-        {state.ready && !state.needLogin && (
+        {state.ready && !state.needName && (
           <button
             class="new-page"
             title="新しいページ（入力欄の外で C）。ページを見ている時は、同じワークスペースに作ります"
@@ -228,7 +228,7 @@ export function App() {
       <UpdateBar />
       {state.error && <div class="banner">{state.error}</div>}
       <div class="body">
-        {state.ready && !state.needLogin && (
+        {state.ready && !state.needName && (
           <>
             <CrashGuard>
               <MemoSidebar currentId={pageId} onNavigate={closeDrawer} onResize={resizeSide} />
@@ -240,8 +240,8 @@ export function App() {
           <main class="main">
             {/* key を変えて、別の画面へ移ればエラーの表示も消えるようにする */}
             <CrashGuard key={path} body={() => (pageId ? state.pages.get(pageId)?.body : undefined)}>
-            {!state.ready ? null : state.needLogin ? (
-              <Login />
+            {!state.ready ? null : state.needName ? (
+              <Welcome />
             ) : !state.firstSyncDone ? (
               <div class="notfound">
                 <p class="muted">ページを読み込んでいます…</p>
@@ -327,18 +327,18 @@ function ThemeToggle() {
 }
 
 /** ログインは無い。誰が書いたかを表示するための名前を、最初に一度だけ入れてもらう */
-function Login() {
+function Welcome() {
   return (
-    <div class="login-page">
-      <div class="login-card">
-        <div class="login-brand" aria-hidden="true">
+    <div class="welcome-page">
+      <div class="welcome-card">
+        <div class="welcome-brand" aria-hidden="true">
           <span class="brand-mark" />
         </div>
         <h1>ノートへようこそ</h1>
-        <p class="login-lead">はじめに、お名前を教えてください。</p>
-        <p class="login-note">編集した人として表示されます。</p>
+        <p class="welcome-lead">はじめに、お名前を教えてください。</p>
+        <p class="welcome-note">編集した人として表示されます。</p>
         <NameForm submit="はじめる" autoFocus />
-        <p class="login-storage">このブラウザに保存されます。後から「設定」で変えられます</p>
+        <p class="welcome-storage">このブラウザに保存されます。後から「設定」で変えられます</p>
       </div>
     </div>
   );

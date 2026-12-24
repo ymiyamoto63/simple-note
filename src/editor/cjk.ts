@@ -6,7 +6,7 @@ import { Autolink, InlineContext, type MarkdownConfig } from "@lezer/markdown";
  */
 
 /** 日本語の文字と、全角の記号・かっこ */
-export const JA = "\\u3000-\\u30ff\\u31f0-\\u31ff\\u3400-\\u4dbf\\u4e00-\\u9fff\\uf900-\\ufaff\\uff00-\\uffef";
+const JA = "\\u3000-\\u30ff\\u31f0-\\u31ff\\u3400-\\u4dbf\\u4e00-\\u9fff\\uf900-\\ufaff\\uff00-\\uffef";
 const ja = new RegExp(`[${JA}]`);
 const punctuation = /[\p{S}\p{P}]/u;
 const space = /\s|^$/;

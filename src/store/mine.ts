@@ -30,10 +30,6 @@ export function setWatched(id: string, on: boolean) {
   muted.set(id, !on);
 }
 
-export function rememberMine(id: string) {
-  markMine(id);
-}
-
 export function markMine(id: string) {
   if (state.mine.has(id)) return;
   state.mine = new Set(mineIds.update(withId(id)));

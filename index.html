@@ -6,7 +6,7 @@
     <meta name="color-scheme" content="light" />
     <title>ノート</title>
     <script>
-      // 暗い配色は描画の前に当てる（白い画面を一瞬出さない）。切り替えは src/lib/theme.ts
+      // 暗い配色は描画の前に当てる（白い画面を一瞬出さない）。切り替えは src/kit/theme.ts
       try {
         if (localStorage.getItem("theme") === "dark") {
           document.documentElement.dataset.theme = "dark";
