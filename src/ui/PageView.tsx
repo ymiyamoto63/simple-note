@@ -71,6 +71,12 @@ import { Attachments } from "./Attachments";
 import { PdfView } from "./PdfView";
 import type { DevTemplate } from "../lib/devTemplates";
 import { ImageView } from "./ImageView";
+import { canDraw, ImageEdit } from "./ImageEdit";
+import { ReadBar } from "./ReadBar";
+import { SlideView } from "./SlideView";
+import { glossaryOf } from "../lib/glossary";
+import { readAsk } from "../lib/reads";
+import { hasSteps, isRun, newRun } from "../lib/runs";
 import { DiagramView } from "./DiagramView";
 import { lightForNow } from "../lib/theme";
 import { FormatBar } from "./FormatBar";
@@ -128,7 +134,10 @@ export function PageView({ id }: { id: string }) {
   const exists = !!page;
   const [pdf, setPdf] = useState<{ url: string; name: string } | null>(null);
   const [diagram, setDiagram] = useState<string | null>(null);
-  const [image, setImage] = useState<{ url: string; alt: string } | null>(null);
+  const [image, setImage] = useState<{ url: string; alt: string; src: string; edit?: boolean } | null>(null);
+  const [slides, setSlides] = useState(false);
+  /** 読んだ確認の相手を選んでいる */
+  const [asking, setAsking] = useState(false);
   /** 前に見た時からの変更。at は次に見せる場所の番号 */
   const [changes, setChanges] = useState<{ count: number; added: number; removed: number; at: number } | null>(null);
   const visible = useVisible();
@@ -216,7 +225,10 @@ export function PageView({ id }: { id: string }) {
         replaceInPage: (from, to) => replaceInPage(id, from, to),
         fileUrl,
         people,
-        openImage: (url, alt) => setImage({ url, alt }),
+        openImage: (url, alt, src) => setImage({ url, alt, src }),
+        me: () => state.me,
+        glossary: () => glossaryOf(state.pages.values(), TEMPLATE_FOLDER),
+        watchPage: subscribePage,
         openDiagram: setDiagram,
         openPdf: (url, name) => setPdf({ url, name }),
         title: () => state.pages.get(id)?.title ?? "",
@@ -317,7 +329,7 @@ export function PageView({ id }: { id: string }) {
     const onKey = (e: KeyboardEvent) => {
       const v = viewRef.current;
       if (!v || !mod || e.isComposing || e.defaultPrevented || e.shiftKey || e.altKey || isTypingTarget(e.target)) return;
-      if (document.querySelector(".palette-backdrop, .drawer-backdrop, .image-view, .diagram-view, .notice-pop, .menu")) return;
+      if (document.querySelector(".palette-backdrop, .drawer-backdrop, .image-view, .diagram-view, .slides, .notice-pop, .menu")) return;
       const cmd = e.metaKey || e.ctrlKey;
       if (cmd && e.key.toLowerCase() === "f") {
         e.preventDefault();
@@ -447,6 +459,10 @@ export function PageView({ id }: { id: string }) {
   const references = getReferenceTick(id);
   const backlinks = useMemo(() => backlinksOf(id), [id, references]);
   const mentions = useMemo(() => (page ? mentionsOf(page, new Set(backlinks.map((b) => b.page.id))) : []), [id, references, page?.title]);
+  const glossary = useMemo(() => glossaryOf(state.pages.values(), TEMPLATE_FOLDER), [references]);
+  useEffect(() => {
+    if (viewRef.current) mod?.refreshTerms(viewRef.current);
+  }, [glossary, mod]);
   // 開いているページのお知らせは既読にする
   useEffect(() => {
     if (visible) markNoticesRead(id);
@@ -580,6 +596,20 @@ export function PageView({ id }: { id: string }) {
               >
                 次回のページを作る
               </button>
+              {hasSteps(page.body) && !isRun(page.body) && (
+                <button
+                  title="チェックを外した写しを作り、だれがいつチェックしたかを残します。このページは変わりません"
+                  onClick={() => {
+                    const run = createPage({ ...newRun(page, state.me), folder: page.folder });
+                    navigate(`/p/${run.id}`);
+                    toast("今回の作業記録を作りました。チェックを付けると、名前と時刻が残ります");
+                  }}
+                >
+                  この手順を実行する
+                </button>
+              )}
+              <button onClick={() => (setSlides(true), setMenu(false))}>発表する</button>
+              <button onClick={() => (setAsking(true), setMenu(false))}>{readAsk(id) ? "読んだ確認を頼み直す" : "読んだ確認を頼む"}</button>
               <button
                 onClick={() => {
                   setMenu(false);
@@ -652,6 +682,7 @@ export function PageView({ id }: { id: string }) {
         }}
       />
       <LastEdit page={page} onClick={() => setShowHistory(true)} />
+      <ReadBar id={id} asking={asking} onAsked={() => setAsking(false)} />
       {conflict && <ConflictPanel id={id} mine={page.body} theirs={conflict.body} who={conflict.updatedBy} />}
       {changes && (
         <div class="changes" role="status">
@@ -726,7 +757,18 @@ export function PageView({ id }: { id: string }) {
         </aside>
       )}
       {diagram && <DiagramView svg={diagram} onClose={() => setDiagram(null)} />}
-      {image && <ImageView {...image} onClose={() => setImage(null)} />}
+      {image && !image.edit && <ImageView {...image} onClose={() => setImage(null)} onEdit={canDraw(image.src) ? () => setImage({ ...image, edit: true }) : undefined} />}
+      {image?.edit && (
+        <ImageEdit
+          {...image}
+          pageId={id}
+          onClose={() => setImage(null)}
+          onSave={(url) => {
+            if (viewRef.current && mod) mod.replaceUrl(viewRef.current, image.src, url);
+          }}
+        />
+      )}
+      {slides && mod && <SlideView title={page.title} body={page.body} render={(text, done) => mod.renderRead(text, { pages: () => state.pages.values(), fileUrl, navigate: (path) => (setSlides(false), navigate(path)) }, { embeds: true, done })} onClose={() => setSlides(false)} />}
       {pdf && <PdfView {...pdf} onClose={() => setPdf(null)} />}
       {showFiles && <Attachments page={page} onClose={() => setShowFiles(false)} />}
       {showHistory && (

@@ -8,18 +8,28 @@ import { ownerFinder, sameName } from "../lib/people";
 import { daysLeft, dueLabel, dueOf, withoutDue } from "../lib/due";
 import { breakCombo, canMove, cheer, strike } from "../lib/feel";
 import { isMyTask, listDone, pageOwners, type Task, tasksOf } from "../lib/tasks";
+import { runSource } from "../lib/runs";
 import { DayArt } from "./DayArt";
+import { TaskCalendar } from "./TaskCalendar";
 import { toast } from "./toast";
 import { nameOf } from "./util";
 
+const sourceCache = new WeakMap<Page, string | null>();
+function sourceOf(page: Page) {
+  let s = sourceCache.get(page);
+  if (s === undefined) sourceCache.set(page, (s = runSource(page.body)));
+  return s;
+}
+
 type Group = { page: Page; tasks: Task[] };
 
-/** 全ページの未完了のチェック。テンプレートは除く */
+/** 全ページの未完了のチェック。テンプレートと、作業記録の元になった手順書（記録の方に同じ手順がある）は除く */
 export function openTasks(mine: boolean): Group[] {
   const names = mine ? people() : [];
   const out: Group[] = [];
+  const sources = new Set([...state.pages.values()].map(sourceOf));
   for (const page of state.pages.values()) {
-    if (page.folder === TEMPLATE_FOLDER) continue;
+    if (page.folder === TEMPLATE_FOLDER || sources.has(page.id)) continue;
     let tasks = tasksOf(page);
     if (mine) tasks = tasks.filter((t) => isMyTask(t.raw, state.me, names));
     if (tasks.length) out.push({ page, tasks });
@@ -59,6 +69,8 @@ export const countOver = (groups: Group[]) => groups.reduce((n, g) => n + g.task
 export const countTasks = (groups: Group[]) => groups.reduce((n, g) => n + g.tasks.length, 0);
 
 /** 自分の分を全部終えた日（この端末だけ）。同じ日に開き直しても、その日の一枚を見られる */
+/** 一覧とカレンダーのどちらで見るか（この端末だけ） */
+const VIEW_KEY = "tasks-view";
 const ZERO_KEY = "tasks-zero";
 const today = () => new Date().toDateString();
 
@@ -74,6 +86,11 @@ export function Tasks() {
   const [who, setWho] = useState<Who>(() => (countTasks(mine) > 0 ? ME : ALL));
   const onlyMine = who === ME;
   const { people: others, of } = useMemo(() => byOwner(all), [all]);
+  const [calendar, setCalendar] = useState(() => localStorage.getItem(VIEW_KEY) === "calendar");
+  const show = (cal: boolean) => {
+    localStorage.setItem(VIEW_KEY, cal ? "calendar" : "list");
+    setCalendar(cal);
+  };
   const [limit, setLimit] = useState(SHOW);
   /** ここで完了にした分。押し間違えてもその場で戻せるよう、画面を離れるまで残す */
   const [done, setDone] = useState(new Map<string, { pageId: string; task: Task; mine: boolean; owners: string[] }>());
@@ -165,6 +182,21 @@ export function Tasks() {
   }, [finished]);
   const art = mineZero && (finished ? tidied : localStorage.getItem(ZERO_KEY) === today());
 
+  const row = ({ page, task: t, due }: (typeof items)[number], byDue: boolean) => {
+    const checked = done.has(keyOf(page.id, t));
+    const text = due ? withoutDue(t.text, now) || t.text : t.text;
+    return (
+      <div class={"task" + (checked ? " is-done" : "")} key={keyOf(page.id, t)}>
+        <button class={"cm-task" + (checked ? " is-checked" : "")} role="checkbox" aria-checked={checked} aria-label={text} onClick={(e) => flip(page, t, e.currentTarget)} />
+        <button class="task-text" title="このやることが書いてある場所を開く" onClick={() => openAt(page.id, checked ? {} : { line: t.raw })}>
+          <span class="task-label">{text}</span>
+          {byDue && <span class="task-page">{page.title || "無題"}</span>}
+        </button>
+        {due && <span class={"task-due" + (checked ? "" : daysLeft(due, now) < 0 ? " is-over" : daysLeft(due, now) <= 1 ? " is-soon" : "")}>{dueLabel(due, now)}</span>}
+      </div>
+    );
+  };
+
   let left = limit;
   const total = items.length;
   const tab = (value: Who, label: string, n: number) => (
@@ -178,6 +210,14 @@ export function Tasks() {
       <div class="tasks-head">
         <h1>やること</h1>
         <div class="tasks-filter">
+          <div class="seg" role="group" aria-label="見え方">
+            <button class={calendar ? "" : "is-on"} aria-pressed={!calendar} onClick={() => show(false)}>
+              一覧
+            </button>
+            <button class={calendar ? "is-on" : ""} aria-pressed={calendar} onClick={() => show(true)}>
+              カレンダー
+            </button>
+          </div>
           <div class="seg" role="group" aria-label="表示する範囲">
             {tab(ME, "自分の分", countTasks(mine))}
             {tab(ALL, "すべて", countTasks(all))}
@@ -211,36 +251,24 @@ export function Tasks() {
           )}
         </div>
       )}
-      {!art && <div ref={list}>{sections.map((sec) => {
+      {calendar && !art && <TaskCalendar items={dated.map((x) => ({ ...x, due: x.due!, text: withoutDue(x.task.text, now) || x.task.text, done: done.has(keyOf(x.page.id, x.task)) }))} undated={items.length - dated.length} row={(x) => row(x, true)} />}
+      {!art && !calendar && <div ref={list}>{sections.map((sec) => {
         const shown = sec.items.slice(0, Math.max(0, left));
         left -= shown.length;
         if (!shown.length) return null;
         return (
           <section key={sec.key} class={sec.key === "over" ? "is-over" : ""}>
             <h2>{sec.head}</h2>
-            {shown.map(({ page, task: t, due }) => {
-              const checked = done.has(keyOf(page.id, t));
-              const text = due ? withoutDue(t.text, now) || t.text : t.text;
-              return (
-                <div class={"task" + (checked ? " is-done" : "")} key={keyOf(page.id, t)}>
-                  <button class={"cm-task" + (checked ? " is-checked" : "")} role="checkbox" aria-checked={checked} aria-label={text} onClick={(e) => flip(page, t, e.currentTarget)} />
-                  <button class="task-text" title="このやることが書いてある場所を開く" onClick={() => openAt(page.id, checked ? {} : { line: t.raw })}>
-                    <span class="task-label">{text}</span>
-                    {sec.byDue && <span class="task-page">{page.title || "無題"}</span>}
-                  </button>
-                  {due && <span class={"task-due" + (checked ? "" : daysLeft(due, now) < 0 ? " is-over" : daysLeft(due, now) <= 1 ? " is-soon" : "")}>{dueLabel(due, now)}</span>}
-                </div>
-              );
-            })}
+            {shown.map((x) => row(x, sec.byDue))}
           </section>
         );
       })}</div>}
-      {!art && total > limit && (
+      {!art && !calendar && total > limit && (
         <button class="ghost small" onClick={() => setLimit(limit + SHOW)}>
           続きを表示（あと {total - limit} 件）
         </button>
       )}
-      {!art && !total && (
+      {!art && !calendar && !total && (
         <p class="muted tasks-empty">
           {onlyMine
             ? `自分の分はありません。本文のチェックリストに「@${state.me ? nameOf(state.me).replace(/\s+/g, "") : "名前"}」と書くと、ここに出ます。`

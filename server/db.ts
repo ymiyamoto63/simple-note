@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
-import type { Page, PageFile, TrashItem, VersionMeta } from "../shared/types.ts";
+import type { Page, PageFile, ReadAsk, TrashItem, VersionMeta } from "../shared/types.ts";
 
 /**
  * 正本はこの SQLite ファイル1つ（/data/notes.db）。
@@ -73,6 +73,9 @@ export class Db {
       CREATE TABLE IF NOT EXISTS purged (id TEXT PRIMARY KEY, seq INTEGER NOT NULL);
       -- 完全に消した添付。バックアップと SharePoint からも消し終えたかを覚える（backup_after より後に消す）
       CREATE TABLE IF NOT EXISTS removed_files (name TEXT PRIMARY KEY, backup_after INTEGER NOT NULL, in_backup INTEGER NOT NULL DEFAULT 1, in_sharepoint INTEGER NOT NULL DEFAULT 1);
+      -- 読んだ確認。names は頼まれた人（JSON の配列）
+      CREATE TABLE IF NOT EXISTS read_asks (page_id TEXT PRIMARY KEY, by_name TEXT NOT NULL, at INTEGER NOT NULL, names TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS read_marks (page_id TEXT NOT NULL, name TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (page_id, name));
       CREATE TABLE IF NOT EXISTS meetings (insight_id TEXT PRIMARY KEY, page_id TEXT, at INTEGER NOT NULL);
     `);
   }
@@ -218,6 +221,8 @@ export class Db {
         for (const text of this.texts(id)) for (const f of filesIn(text)) files.add(f.name);
         this.sql.prepare("INSERT OR REPLACE INTO purged (id, seq) SELECT id, seq FROM pages WHERE id = ?").run(id);
         this.sql.prepare("DELETE FROM versions WHERE page_id = ?").run(id);
+        this.sql.prepare("DELETE FROM read_asks WHERE page_id = ?").run(id);
+        this.sql.prepare("DELETE FROM read_marks WHERE page_id = ?").run(id);
         this.sql.prepare("DELETE FROM pages WHERE id = ?").run(id);
       }
       this.sql.exec("COMMIT");
@@ -295,6 +300,33 @@ export class Db {
   }
   version(id: string, vid: string) {
     return (this.sql.prepare("SELECT title, body FROM versions WHERE page_id = ? AND id = ?").get(id, Number(vid)) as { title: string; body: string } | undefined) ?? null;
+  }
+
+  /** 読んだ確認。ゴミ箱にあるページの分は除く */
+  readAsks(): ReadAsk[] {
+    const marks = new Map<string, ReadAsk["reads"]>();
+    for (const m of this.sql.prepare("SELECT page_id, name, at FROM read_marks ORDER BY at").all() as { page_id: string; name: string; at: number }[]) {
+      marks.set(m.page_id, [...(marks.get(m.page_id) ?? []), { name: m.name, at: m.at }]);
+    }
+    const asks = this.sql.prepare("SELECT a.* FROM read_asks a JOIN pages p ON p.id = a.page_id WHERE p.deleted_at IS NULL ORDER BY a.at DESC").all() as { page_id: string; by_name: string; at: number; names: string }[];
+    return asks.map((a) => ({ pageId: a.page_id, by: a.by_name, at: a.at, names: JSON.parse(a.names) as string[], reads: marks.get(a.page_id) ?? [] }));
+  }
+  /** 頼み直すと、前に押した分は数え直しになる */
+  askRead(id: string, by: string, names: string[], now = Date.now()) {
+    if (!this.page(id)) return false;
+    this.endRead(id);
+    this.sql.prepare("INSERT INTO read_asks (page_id, by_name, at, names) VALUES (?, ?, ?, ?)").run(id, by, now, JSON.stringify(names));
+    return true;
+  }
+  endRead(id: string) {
+    this.sql.prepare("DELETE FROM read_marks WHERE page_id = ?").run(id);
+    this.sql.prepare("DELETE FROM read_asks WHERE page_id = ?").run(id);
+  }
+  markRead(id: string, name: string, on: boolean, now = Date.now()) {
+    if (!this.sql.prepare("SELECT 1 FROM read_asks WHERE page_id = ?").get(id)) return false;
+    if (on) this.sql.prepare("INSERT OR IGNORE INTO read_marks (page_id, name, at) VALUES (?, ?, ?)").run(id, name, now);
+    else this.sql.prepare("DELETE FROM read_marks WHERE page_id = ? AND name = ?").run(id, name);
+    return true;
   }
 
   addFile(name: string, size: number) {

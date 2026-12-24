@@ -32,3 +32,5 @@ export type VersionMeta = { id: string; author: string; createdAt: number; count
 /** ページ（履歴も含む）で使っている添付。current は今の本文にあるか、others は同じ物を使っているほかのページの数 */
 export type PageFile = { name: string; label: string; size: number; current: boolean; others: number };
 export type TrashItem = { itemId: string; title: string; deletedAt: number; deletedBy: string };
+/** 「読んだ確認」。names が頼まれた人、reads が「読みました」を押した人 */
+export type ReadAsk = { pageId: string; by: string; at: number; names: string[]; reads: { name: string; at: number }[] };

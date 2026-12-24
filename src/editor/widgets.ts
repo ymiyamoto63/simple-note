@@ -3,6 +3,7 @@ import { imageName, imageWidth, withWidth } from "../lib/imageSize";
 import { WidgetType, type EditorView } from "@codemirror/view";
 import { breakCombo, cheer, strike } from "../lib/feel";
 import { listDone } from "../lib/tasks";
+import { isRun, stampLine } from "../lib/runs";
 import { editorEnv } from "./env";
 
 /** 相対パスの添付（attachments/…）は env.fileUrl で表示用 URL に解決する */
@@ -25,7 +26,14 @@ export class CheckboxWidget extends WidgetType {
       // 本文の [ ] / [x] を書き換えるだけ
       const at = this.pos + 1;
       const rect = box.getBoundingClientRect();
-      view.dispatch({ changes: { from: at, to: at + 1, insert: this.checked ? " " : "x" } });
+      const mark = { from: at, to: at + 1, insert: this.checked ? " " : "x" };
+      const { doc } = view.state;
+      if (isRun(doc.sliceString(0, 2000))) {
+        // 作業記録では、付けた人と時刻を行の終わりに残す（外せば消す）
+        const line = doc.lineAt(at);
+        const next = line.text.slice(0, at - line.from) + mark.insert + line.text.slice(at + 1 - line.from);
+        view.dispatch({ changes: { from: line.from, to: line.to, insert: stampLine(next, view.state.facet(editorEnv).me()) } });
+      } else view.dispatch({ changes: mark });
       if (this.checked) return breakCombo();
       // 押した時だけの手応え。描き直した後の行に付ける
       const { node } = view.domAtPos(at);
@@ -191,7 +199,7 @@ export class ImageWidget extends WidgetType {
       if (e.target === edit) {
         view.dispatch({ selection: { anchor: view.posAtDOM(wrap) } });
         view.focus();
-      } else if (e.target === img && img.naturalWidth) view.state.facet(editorEnv).openImage(img.src, imageName(this.alt));
+      } else if (e.target === img && img.naturalWidth) view.state.facet(editorEnv).openImage(img.src, imageName(this.alt), this.url);
     };
     return wrap;
   }

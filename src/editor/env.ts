@@ -1,6 +1,7 @@
 import { Facet } from "@codemirror/state";
 import type { Page } from "../../shared/types";
 import type { CopilotPrompt } from "../lib/copilot";
+import type { Glossary } from "../lib/glossary";
 
 /** エディタから外の世界（ページ一覧・遷移・アップロード）に触るための窓口 */
 export type EditorEnv = {
@@ -17,8 +18,14 @@ export type EditorEnv = {
   title: () => string;
   /** @ の後に出す名前（ページを書いたことのある人） */
   people: () => string[];
-  /** 画像を大きく出す */
-  openImage: (url: string, alt: string) => void;
+  /** 自分の名前（作業記録のチェックに残す） */
+  me: () => string;
+  /** 今の用語集 */
+  glossary: () => Glossary;
+  /** ほかのページが変わったら知らせる（差し込みの描き直し） */
+  watchPage: (id: string, fn: () => void) => () => void;
+  /** 画像を大きく出す。src は本文に書いてある URL */
+  openImage: (url: string, alt: string, src: string) => void;
   /** 図（SVG）を大きく出す */
   openDiagram: (svg: string) => void;
   /** 添付の PDF を画面の中で開く */

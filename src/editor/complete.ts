@@ -11,6 +11,7 @@ import { fold, fuzzyScore, searchFold } from "../lib/normalize";
 import { scheduleTable } from "../lib/schedule";
 import { dueChoices } from "../lib/due";
 import { mentionText } from "../lib/people";
+import { EMBED_LABEL } from "../lib/section";
 import { failedUpload, startUpload } from "../lib/uploads";
 
 type Kind = "prefix" | "block" | "inline";
@@ -51,6 +52,9 @@ const SCHEDULE: Item = { label: "予定表", keys: "wbs schedule milestone gantt
 
 /** 先頭のメタデータ（OKF）。めったに使わないので、これも「/okf」「/情報」のように打った時だけ出す */
 const OKF: Item = { label: "ページ情報", keys: "okf metadata meta yaml type status めたでーた じょうほう メタデータ 情報 ステータス 種類 フロントマター", code: "", keyLabel: "", kind: "block", insert: "okf" };
+
+/** ほかのページの一部の差し込み。これも「/差し込み」「/embed」のように打った時だけ出す */
+const EMBED: Item = { label: "差し込み", keys: "embed include transclude さしこみ 差し込み 埋め込み うめこみ ほかのページ", code: "", keyLabel: "", kind: "block", insert: EMBED_LABEL };
 
 /** メニューに出すショートカット表記（Mac は ⌘⌥1、他は Ctrl+Alt+1） */
 export const shortcutLabel = (it: Item) => (isMac ? `⌘⌥${it.keyLabel}` : `Ctrl+Alt+${it.keyLabel}`);
@@ -111,7 +115,7 @@ function applyItem(item: Item, view: EditorView, from: number, to: number, wrap 
   }
   // 本文の最後に図を入れる時は、図の外に出られるよう下に1行足す（カーソルが中にある間は文字のまま）
   applySnippet(view, from, to, item.insert + (item.label === "図" && doc.length === to ? "\n" : ""));
-  if (item.label === "コード" || item.label === "期限" || item.label === "図") askCodeLang(view);
+  if (item.label === "コード" || item.label === "期限" || item.label === "図" || item === EMBED) askCodeLang(view);
 }
 
 /** 図のひな形を入れる。/ メニューで「ER図」のように種類の名前を打った時に使う */
@@ -230,6 +234,7 @@ export function slashSource(ctx: CompletionContext): CompletionResult | null {
   const extras = [
     { it: SCHEDULE, detail: "表" },
     { it: OKF, detail: "OKF" },
+    { it: EMBED, detail: "ほかのページ" },
   ].map((x) => ({ ...x, s: q ? Math.max(fuzzyScore(q, fold(x.it.label)), fuzzyScore(q, fold(x.it.keys))) : 0 }));
   const found = [
     ...items.map(({ it, s }) => ({ s, label: it.label, detail: shortcutLabel(it), apply: (view: EditorView, from: number, to: number) => applyItem(it, view, from, to) })),

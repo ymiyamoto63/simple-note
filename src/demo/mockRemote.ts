@@ -3,7 +3,7 @@
  * 本番と同じ Remote の約束（eTag での競合検知・版履歴・ゴミ箱・変更の合図）で動く。
  * データはこの端末の localStorage にだけ残る。
  */
-import type { Page, TrashItem, VersionMeta } from "../../shared/types";
+import type { Page, ReadAsk, TrashItem, VersionMeta } from "../../shared/types";
 import type { RelayHandlers, Remote, SaveResult } from "../lib/remote/types";
 import { SAMPLE_PAGES } from "./samples";
 
@@ -12,7 +12,7 @@ const COLLEAGUE = "sato@example.com";
 const KEY = "light-notes-demo-v3";
 
 type File = { page: Page; trashed: number | null; versions: { id: string; title: string; body: string; author: string; at: number }[] };
-type Db = { files: Record<string, File>; n: number };
+type Db = { files: Record<string, File>; n: number; reads?: ReadAsk[] };
 
 function seed(): Db {
   const now = Date.now();
@@ -141,6 +141,23 @@ export const mockRemote: Remote = {
   async purge(itemId) {
     delete db.files[itemId];
     persist();
+  },
+  async reads() {
+    return db.reads ?? [];
+  },
+  async askRead(pageId, names) {
+    db.reads = (db.reads ?? []).filter((r) => r.pageId !== pageId);
+    if (names) db.reads.unshift({ pageId, by: ME, at: Date.now(), names, reads: [] });
+    persist();
+    handlers?.onReads();
+  },
+  async markRead(pageId, on) {
+    const ask = db.reads?.find((r) => r.pageId === pageId);
+    if (!ask) return;
+    ask.reads = ask.reads.filter((r) => r.name !== ME);
+    if (on) ask.reads.push({ name: ME, at: Date.now() });
+    persist();
+    handlers?.onReads();
   },
   async versions(p): Promise<VersionMeta[]> {
     const f = p.itemId ? db.files[p.itemId] : null;

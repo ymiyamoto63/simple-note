@@ -105,8 +105,8 @@ test("期限を候補から入れると、やることが期限順に並ぶ", as
   await expect(page.locator(".cm-due.is-over")).toHaveCount(1);
   await waitSaved(page);
   await page.locator(".brand").click();
-  await expect(page.locator(".tasks-link")).toContainText("期限切れ 1件");
-  await page.locator(".tasks-link").click();
+  await expect(page.locator('.tasks-link[href="/tasks"]')).toContainText("期限切れ 1件");
+  await page.locator('.tasks-link[href="/tasks"]').click();
   await expect(page.locator(".tasks h2").first()).toHaveText("期限切れ");
   await expect(page.locator(".task-text")).toHaveText([/^遅れ/, /^急ぎ/, /^期限なし/]);
   await expect(page.locator(".task-due")).toHaveText([/3日超過/, "今日"]);

@@ -9,6 +9,9 @@ import { PageView } from "./PageView";
 import { Home } from "./Home";
 import { Trash } from "./Trash";
 import { Tasks } from "./Tasks";
+import { Decisions } from "./Decisions";
+import { Review } from "./Review";
+import { toRead } from "../lib/reads";
 import { SaveStatus } from "./SaveStatus";
 import { NameForm } from "./NameForm";
 import { Settings } from "./Settings";
@@ -18,7 +21,7 @@ import { uploadCount } from "../lib/uploads";
 import { noticeJump, noticeText } from "./notice";
 import { plainText } from "../lib/tasks";
 import { Sidebar } from "./Sidebar";
-import { isTypingTarget, modKey, timeAgo } from "./util";
+import { isTypingTarget, modKey, nameOf, timeAgo } from "./util";
 import { lazy, memo, Suspense } from "preact/compat";
 import { openCopilot } from "../lib/copilot";
 import { copilotUrl } from "./copilot";
@@ -30,7 +33,7 @@ import { Icon } from "./icons";
 
 const DemoBar = import.meta.env.VITE_DEMO === "1" ? lazy(() => import("../demo/DemoBar").then((m) => ({ default: m.DemoBar }))) : null;
 const Help = lazy(() => import("./Help").then((m) => ({ default: m.Help })));
-const SCREEN_TITLES: Record<string, string> = { "/tasks": "やること", "/trash": "ゴミ箱", "/settings": "設定", "/help": "使い方" };
+const SCREEN_TITLES: Record<string, string> = { "/tasks": "やること", "/decisions": "決定事項", "/review": "見直し", "/trash": "ゴミ箱", "/settings": "設定", "/help": "使い方" };
 const MemoSidebar = memo(Sidebar);
 
 /** 今見ているページのワークスペース。新しいページはここに作る（ページを見ていなければ未分類） */
@@ -129,7 +132,7 @@ export function App() {
         return;
       }
       // 画像・図・履歴などを上に重ねて見ている間は、後ろの画面を動かさない
-      if (document.querySelector(".drawer-backdrop, .image-view, .diagram-view")) return;
+      if (document.querySelector(".drawer-backdrop, .image-view, .diagram-view, .slides")) return;
       // エディタの外で c 一打で新規作成（Cmd+N はブラウザに奪われるため）
       if (!mod && !e.altKey && e.key === "c" && !isTypingTarget(e.target) && !palette) {
         e.preventDefault();
@@ -232,6 +235,10 @@ export function App() {
               <Trash />
             ) : path === "/tasks" ? (
               <Tasks />
+            ) : path === "/decisions" ? (
+              <Decisions />
+            ) : path === "/review" ? (
+              <Review />
             ) : path === "/settings" ? (
               <Settings />
             ) : path === "/help" ? (
@@ -322,7 +329,9 @@ function Login() {
 function Notices() {
   const [open, setOpen] = useState(false);
   useDismiss(open, () => setOpen(false), ".notice-wrap");
-  const n = unreadCount();
+  // 読んだ確認は、押すまで残す
+  const asks = toRead();
+  const n = unreadCount() + asks.length;
   const list = state.notices.filter((x) => state.pages.has(x.pageId)).slice(0, 20);
   return (
     <div class="notice-wrap">
@@ -334,8 +343,21 @@ function Notices() {
         <div class="notice-pop">
           <h4>
             お知らせ
-            {n > 0 && <button onClick={() => markNoticesRead()}>すべて既読</button>}
+            {n > asks.length && <button onClick={() => markNoticesRead()}>すべて既読</button>}
           </h4>
+          {asks.map((a) => (
+            <button
+              key={`ask:${a.pageId}`}
+              class="notice-item is-unread"
+              onClick={() => {
+                setOpen(false);
+                navigate(`/p/${a.pageId}`);
+              }}
+            >
+              {state.pages.get(a.pageId)!.title || "無題"}
+              <small>{nameOf(a.by)}さんが、読んだ確認を頼んでいます・{timeAgo(a.at)}</small>
+            </button>
+          ))}
           {list.map((x) => (
             <button
               key={`${x.pageId}:${x.at}:${x.kind ?? ""}`}
@@ -352,7 +374,7 @@ function Notices() {
               </small>
             </button>
           ))}
-          {!list.length && <div class="notice-empty">まだありません。自分が書いたページや見守っているページの更新と、「@自分の名前」で呼ばれた時に、ここに出ます。</div>}
+          {!list.length && !asks.length && <div class="notice-empty">まだありません。自分が書いたページや見守っているページの更新と、「@自分の名前」で呼ばれた時に、ここに出ます。</div>}
         </div>
       )}
     </div>
