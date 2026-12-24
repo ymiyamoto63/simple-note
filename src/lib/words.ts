@@ -1,10 +1,11 @@
 /** 日本語を単語に分ける（ブラウザ内蔵の辞書を使う）。無いブラウザでは null を返し、今までどおりの動きに任せる */
 const segmenter = typeof Intl === "object" && "Segmenter" in Intl ? new Intl.Segmenter("ja", { granularity: "word" }) : null;
-export const hasJapanese = (s: string) => /[ぁ-ゖァ-ヺー々〆㐀-䶿一-鿿豈-﫿ｦ-ﾟ]/.test(s);
+// 漢字の範囲は、見た目の同じ別の字に化けないようコードで書く
+export const hasJapanese = (s: string) => /[ぁ-ゖァ-ヺー々〆ｦ-ﾟ\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/.test(s);
 
 /** 長い行でも一瞬で済むよう、近くだけを読む */
 const NEAR = 200;
-const KANJI = /^[々㐀-䶿一-鿿]+$/;
+const KANJI = /^[々\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]+$/;
 
 /** 行の col の近くにある語の区切り（0 始まりの位置、昇順） */
 function breaks(line: string, col: number): number[] | null {

@@ -6,7 +6,7 @@ import { markerFromFullwidth, nextDotLine } from "../src/lib/fullwidth";
 import { finder } from "../src/lib/loose";
 import { searchFold } from "../src/lib/normalize";
 import { sameName } from "../src/lib/people";
-import { wordAt, wordStop } from "../src/lib/words";
+import { hasJapanese, wordAt, wordStop } from "../src/lib/words";
 
 const parser = (markdownLanguage.parser as unknown as { configure(c: unknown): typeof markdownLanguage.parser }).configure(cjkMarkdown);
 /** 読み取った要素のうち、name のものの文字 */
@@ -56,6 +56,7 @@ describe("単語", () => {
     expect(wordAt(s, 5, 1)).toEqual({ from: 4, to: 6 });
     expect(wordAt(s, s.length, -1)).toBeNull();
     expect(wordAt("hello world", 2, 1)).toBeNull();
+    expect(wordAt("한국어", 1, 1)).toBeNull();
   });
   it("次の区切りで止まり、英語だけの所と空白は元のまま", () => {
     expect(wordStop(s, 0, 15)).toBe(3);
@@ -63,6 +64,11 @@ describe("単語", () => {
     expect(wordStop("hello world", 0, 5)).toBe(5);
     expect(wordStop("a 議事録です", 1, 7)).toBe(5);
   });
+});
+
+it("人名の漢字（﨑）も日本語とみなし、ハングルは含めない", () => {
+  expect(hasJapanese("\ufa11")).toBe(true);
+  expect(hasJapanese("한국어 abc")).toBe(false);
 });
 
 describe("全角のままの記号", () => {
