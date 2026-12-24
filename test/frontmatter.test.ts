@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { dirFor, fileNameFor, normalizeWorkspace, parse, serialize } from "../shared/frontmatter";
 
 describe("ページファイル（front matter + Markdown）", () => {
-  const page = { id: "01JABCDEF0123456789ABCDEFG", title: "定例 12/18", body: "# 見出し\n\n本文", folder: "議事録/定例", pinned: true, createdAt: Date.UTC(2026, 11, 18) };
+  const page = { id: "01JABCDEF0123456789ABCDEFG", title: "定例 12/18", body: "# 見出し\n\n本文", folder: "議事録/定例", pinned: true, updatedBy: "宮本", createdAt: Date.UTC(2026, 11, 18), updatedAt: Date.UTC(2026, 11, 24) };
   it("書いて読むと元に戻る", () => {
     const p = parse(serialize(page));
     expect(p).toMatchObject({ id: page.id, title: page.title, body: page.body, folder: "議事録/定例", pinned: true, created: page.createdAt });

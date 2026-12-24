@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { okfText, readOkf } from "../shared/okf.ts";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { Db } from "../server/db.ts";
 import { folderCopy } from "../server/folder-copy.ts";
@@ -42,6 +43,8 @@ describe("指定フォルダへの自動書き出し", () => {
     expect(readFileSync(join(attachments, name))).toEqual(bytes);
     expect(db.page(page.id)?.body).toBe(body);
     expect(await job.run()).toEqual({ pages: 0, files: 0, removed: 0 });
+    const index = () => readFileSync(join(dest, "index.md"), "utf8");
+    expect(index()).toContain(`(notes/${first?.file})`);
 
     db.save({ ...page, title: "改名", body }, "1", "編集者");
     db.trash(otherId, "編集者", 0);
@@ -50,8 +53,21 @@ describe("指定フォルダへの自動書き出し", () => {
     expect(await job.run()).toEqual({ pages: 1, files: 0, removed: 1 });
     const remaining = readdirSync(notes).sort();
     expect(remaining).toEqual(["keep.md", first?.file]);
+    expect(index()).toContain(`# 開発/設計\n\n* [改名](notes/${first?.file})\n`);
+    expect(index()).not.toContain("議事録");
+    expect(okfText(readOkf(readFileSync(join(notes, remaining[1]), "utf8")), "type")).toBe("ノート");
     expect(parse(readFileSync(join(notes, remaining[1]), "utf8")).title).toBe("改名");
     expect(readFileSync(join(attachments, name))).toEqual(bytes);
+    db.sql.close();
+  });
+
+  it("人が置いた index.md は上書きしない", async () => {
+    const { dest, db, job } = setup();
+    mkdirSync(dest);
+    writeFileSync(join(dest, "index.md"), "手書き");
+    db.save(page, null, "編集者");
+    expect(await job.run()).toEqual({ pages: 1, files: 0, removed: 0 });
+    expect(readFileSync(join(dest, "index.md"), "utf8")).toBe("手書き");
     db.sql.close();
   });
 

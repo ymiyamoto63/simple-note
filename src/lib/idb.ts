@@ -66,8 +66,8 @@ export async function flush() {
   }
   await new Promise<void>((resolve, reject) => {
     tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
+    tx.onerror = tx.onabort = () => reject(tx.error);
+  }).catch((e) => console.error("この端末に保存できませんでした", e));
 }
 
 export function put(store: Store, key: string, value: unknown) {

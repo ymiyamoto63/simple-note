@@ -3,6 +3,7 @@ import type { EditorState, Range } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view";
 import { daysLeft, dueLabel, dueOf } from "../lib/due";
 import { listProgress } from "../lib/tasks";
+import { okfRange } from "./okf";
 import { BulletWidget, CheckboxWidget, HrWidget, ImageWidget, ProgressWidget } from "./widgets";
 
 /**
@@ -32,9 +33,13 @@ function build(view: EditorView): DecorationSet {
   const out: Range<Decoration>[] = [];
   const tree = syntaxTree(state);
 
-  if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(doc.line(1).text)) {
-    out.push(lineDeco("cm-note-stamp").range(doc.line(1).from));
-  }
+  // 先頭のメタデータ（OKF）は YAML なので、Markdown としては飾らない
+  const okf = okfRange(doc);
+  const body = okf?.body ?? 0;
+  if (okf) for (let n = 1; n <= doc.lineAt(okf.to).number; n++) out.push(lineDeco("cm-okf-line").range(doc.line(n).from));
+
+  const first = doc.lineAt(body);
+  if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(first.text)) out.push(lineDeco("cm-note-stamp").range(first.from));
 
   /** 進み具合を数え終えた箇条書きの最後の行（同じ箇条書きを何度も数えない） */
   let counted = 0;
@@ -58,6 +63,7 @@ function build(view: EditorView): DecorationSet {
       enter: (node) => {
         const name = node.name;
         const n = node.node;
+        if (node.to <= body && name !== "Document") return false;
         if (/^ATXHeading(\d)$/.test(name)) {
           const level = name.slice(-1);
           out.push(lineDeco(`cm-h cm-h${level}`).range(doc.lineAt(node.from).from));

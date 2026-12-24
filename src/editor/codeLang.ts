@@ -1,4 +1,5 @@
 import { LanguageDescription } from "@codemirror/language";
+import { endsInFence } from "../lib/fence";
 import type { Completion, CompletionContext, CompletionResult } from "@codemirror/autocomplete";
 
 /** @codemirror/language-data が知らない書き方を、知っている名前に読み替える */
@@ -38,8 +39,7 @@ export function codeLangSource(ctx: CompletionContext): CompletionResult | null 
   const line = ctx.state.doc.lineAt(ctx.pos);
   const m = /^(\s*```)([\w#+-]*)$/.exec(line.text.slice(0, ctx.pos - line.from));
   if (!m || line.text.slice(ctx.pos - line.from).trim()) return null;
-  const before = ctx.state.doc.sliceString(0, line.from);
-  if ((before.match(/^\s*```/gm) ?? []).length % 2 === 1) return null;
+  if (endsInFence(ctx.state.doc.sliceString(0, line.from))) return null;
   const q = m[2].toLowerCase();
   if (!q && !ctx.explicit) return null;
   const options = CODE_LANGS.filter((l) => !q || l.label.toLowerCase().startsWith(q) || l.insert.startsWith(q)).map(

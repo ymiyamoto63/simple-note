@@ -1,6 +1,7 @@
 import { statfsSync } from "node:fs";
 import type { ServerStatus } from "../shared/types.ts";
 import type { BackupError, BackupResult } from "./backup.ts";
+import type { CopyFailure } from "./sharepoint.ts";
 import type { Db } from "./db.ts";
 
 /** 毎晩1回なので、2日あいたら止まっているとみなす */
@@ -8,7 +9,7 @@ const STALE_MS = 48 * 3600_000;
 const LOW_BYTES = 1024 ** 3;
 
 /** backupDir が null ならバックアップは止めてある（BACKUP_KEEP_DAYS=0） */
-export type StatusConfig = { dataDir: string; backupDir: string | null; keepDays: number; startedAt: number };
+export type StatusConfig = { dataDir: string; backupDir: string | null; keepDays: number; startedAt: number; sharepoint?: boolean };
 
 function disk(dir: string) {
   try {
@@ -33,5 +34,7 @@ export function serverStatus(db: Db, cfg: StatusConfig, now = Date.now()): Serve
   }
   if (dataDisk && dataDisk.free < LOW_BYTES) warnings.push("サーバーのディスクの空きが 1GB を切りました");
   if (backupDisk && backupDisk.free < LOW_BYTES) warnings.push("バックアップ先のディスクの空きが 1GB を切りました");
-  return { backup: cfg.backupDir ? { last, error, keepDays: cfg.keepDays } : null, dataDisk, backupDisk, warnings };
+  const skipped = cfg.sharepoint ? (db.get<CopyFailure[]>("sp:failed") ?? []).map(({ title, error }) => ({ title, error })) : [];
+  if (skipped.length) warnings.push(`SharePoint にコピーできていないページや添付が${skipped.length}件あります`);
+  return { skipped, backup: cfg.backupDir ? { last, error, keepDays: cfg.keepDays } : null, dataDisk, backupDisk, warnings };
 }

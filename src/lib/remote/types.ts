@@ -30,7 +30,8 @@ export interface Remote {
   login(name?: string): Promise<void>;
   /** 前回からの変更（delta）。初回は全件 */
   pull(): Promise<PullResult>;
-  save(p: Page, baseEtag: string | null, savedTitle: string | null): Promise<SaveResult>;
+  /** keep なら、置き換える前の版を必ず履歴に残す */
+  save(p: Page, baseEtag: string | null, savedTitle: string | null, keep?: boolean): Promise<SaveResult>;
   trash(p: Page): Promise<void>;
   restore(itemId: string): Promise<Page | null>;
   listTrash(): Promise<TrashItem[]>;
@@ -38,6 +39,8 @@ export interface Remote {
   names?(): Promise<string[]>;
   /** サーバーの調子。デモには無い */
   status?(): Promise<ServerStatus | null>;
+  /** ページは変えずに、使われなかった版を履歴に残す。デモには無い */
+  keepVersion?(p: Page): Promise<void>;
   versions(p: Page): Promise<VersionMeta[]>;
   versionContent(p: Page, versionId: string): Promise<{ title: string; body: string }>;
   /** 添付を保存し、本文に書く URL を返す */

@@ -1,3 +1,5 @@
+import { syntaxTree } from "@codemirror/language";
+import type { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { insertFiles } from "./complete";
 import { looksLikeTsv, tsvToMarkdown } from "../lib/table";
@@ -8,6 +10,16 @@ addEventListener("keydown", (e) => (shiftHeld = e.shiftKey), true);
 addEventListener("keyup", (e) => (shiftHeld = e.shiftKey), true);
 
 const URL_RE = /^https?:\/\/\S+$/;
+
+/** コードブロックの中身か（``` の行は含まない） */
+function inCodeBlock(state: EditorState, pos: number) {
+  let node: ReturnType<typeof syntaxTree>["topNode"] | null = syntaxTree(state).resolveInner(pos, -1);
+  while (node && node.name !== "FencedCode") node = node.parent;
+  if (!node) return false;
+  const line = state.doc.lineAt(pos).number;
+  const closed = node.getChildren("CodeMark").length > 1;
+  return line > state.doc.lineAt(node.from).number && (!closed || line < state.doc.lineAt(node.to).number);
+}
 
 export const pasteHandlers = EditorView.domEventHandlers({
   paste(e, view) {
@@ -23,6 +35,7 @@ export const pasteHandlers = EditorView.domEventHandlers({
     }
     if (!text) return false;
     const sel = view.state.selection.main;
+    if (inCodeBlock(view.state, sel.from)) return false; // コードは書いてあるまま貼る
     // 選択中の文字列に URL を貼るとリンクにする
     if (!sel.empty && URL_RE.test(text.trim())) {
       const label = view.state.doc.sliceString(sel.from, sel.to);
