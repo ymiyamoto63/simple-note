@@ -3,6 +3,7 @@ import { type EditorState, type Range, StateEffect, StateField, type Text, Trans
 import { Decoration, type DecorationSet, EditorView, WidgetType, keymap } from "@codemirror/view";
 import { marksField, marksIn, readMarks } from "./marks";
 import { editorEnv, type SavedToggles, type ToggleOpenMap } from "./env";
+import { fontReady } from "../lib/font";
 import { getTheme, onThemeChange, type Theme } from "../lib/theme";
 import { formatTable, splitRow } from "../lib/table";
 import { changeTable, finishCell, isEditingCell, openCell, placeTable, tableEditing, tableFrom } from "./tableEdit";
@@ -676,7 +677,8 @@ function drawMermaid(theme: Theme, code: string): Promise<string> {
   const run = drawing.then(async () => {
     const cached = svgCache.get(svgKey(theme, code));
     if (cached) return cached;
-    const m = await loadMermaid();
+    // 枠の大きさは文字の幅から決まるので、フォントが替わる前に測らせない
+    const [m] = await Promise.all([loadMermaid(), fontReady(code)]);
     m.initialize({ startOnLoad: false, securityLevel: "strict", theme: theme === "dark" ? "dark" : "default", fontFamily: "inherit" });
     const { svg } = await m.render(`mmd-${++mermaidSeq}`, code);
     svgCache.set(svgKey(theme, code), svg);

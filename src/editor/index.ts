@@ -14,6 +14,7 @@ import { livePreview } from "./livePreview";
 import { blocks, hideRaw, loadToggleState, revealEffects } from "./blocks";
 import { dueSource, mentionSource, slashKeys, slashSource, wikiSource } from "./complete";
 import { marks, setHits, setSpots, spotStarts } from "./marks";
+import { onFontSwap } from "../lib/font";
 import { locate, type Jump } from "../lib/find";
 import { changedSpots } from "../lib/merge";
 import type { ScrollSpot } from "../lib/router";
@@ -81,13 +82,23 @@ const followTheme = ViewPlugin.define((view) => ({
   destroy: onThemeChange(() => view.dispatch({ effects: darkness.reconfigure(isDark()) })),
 }));
 
+/**
+ * フォントが後から届くと文字の幅が変わり、CodeMirror が自前で描いているカーソルと選択範囲がずれる。
+ * 設定を入れ直すと、今の幅で描き直す（選択を動かさないので、開いている補完などは閉じない）
+ */
+const caret = new Compartment();
+const followFont = ViewPlugin.define((view) => ({
+  destroy: onFontSwap(() => view.dispatch({ effects: caret.reconfigure(drawSelection()) })),
+}));
+
 export function createEditor(opts: { parent: HTMLElement; doc: string; env: EditorEnv; onChange: (doc: string) => void; onFocusTitle?: () => void }) {
   const extensions: Extension[] = [
     editorEnv.of(opts.env),
     darkness.of(isDark()),
     followTheme,
+    followFont,
     history(),
-    drawSelection(),
+    caret.of(drawSelection()),
     dropCursor(),
     indentOnInput(),
     bracketMatching(),
