@@ -1,0 +1,100 @@
+# PR と main への変更のたびに、コードと動作を確かめる。手元では npm run lint / typecheck / test / test:e2e
+name: チェック
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  static:
+    name: 静的解析と型チェック
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run lint -- --format=github
+      - run: npm run typecheck
+        if: always()
+
+  unit:
+    name: 単体テスト
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+  audit:
+    name: 依存パッケージの脆弱性
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      # サーバーで動く物（dependencies）だけ。開発用の道具の分は止める理由にしない
+      - run: npm audit --omit=dev --audit-level=high
+
+  docker:
+    name: Docker での起動
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - name: README のとおりに起動し、調子が良くなるまで待つ
+        run: docker compose up -d --build --wait --wait-timeout 90
+      - name: 自動で作った証明書で https につなぎ、保存した内容が再起動しても残る
+        run: |
+          set -euo pipefail
+          curl -fsS http://localhost:8080/ca.crt -o ca.crt
+          curl -fsS --cacert ca.crt https://localhost:8443/ | grep -q app-version
+          curl -fsS --cacert ca.crt -X PUT https://localhost:8443/api/pages/01JCICHECK0000000000000000 \
+            -H 'content-type: application/json' -d '{"title":"CI","body":"残る本文","baseEtag":null}'
+          docker compose restart
+          docker compose up -d --wait --wait-timeout 60
+          curl -fsS --cacert ca.crt 'https://localhost:8443/api/pages?since=0' | grep -q 残る本文
+      - name: サーバーのログ
+        if: failure()
+        run: docker compose logs
+
+  e2e:
+    name: E2E テスト
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - name: 失敗した時の画面と記録を残す
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7

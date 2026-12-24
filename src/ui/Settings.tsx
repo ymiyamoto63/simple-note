@@ -45,7 +45,7 @@ export function Settings() {
           {err && <p class="muted">{err}</p>}
           {!err && status === undefined && <p class="muted">読み込み中…</p>}
           {status?.warnings.map((w) => (
-            <p class="status-warn">{w}。管理者に知らせてください。</p>
+            <p key={w} class="status-warn">{w}。管理者に知らせてください。</p>
           ))}
           {status && (
             <dl class="status">

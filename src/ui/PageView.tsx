@@ -464,7 +464,7 @@ export function PageView({ id }: { id: string }) {
         />
         <datalist id="folders">
           {folders.map((f) => (
-            <option value={f} />
+            <option key={f} value={f} />
           ))}
         </datalist>
         <span class="spacer" />
@@ -628,10 +628,10 @@ export function PageView({ id }: { id: string }) {
         <div class="templates">
           <span class="muted">テンプレートから始める：</span>
           {tpls.map((t) => (
-            <button onClick={() => applyTemplate(t)}>{templateName(t.title) || "無題"}</button>
+            <button key={t.id} onClick={() => applyTemplate(t)}>{templateName(t.title) || "無題"}</button>
           ))}
           {devTpls ? (
-            devTpls.filter((d) => !tpls.some((t) => templateName(t.title) === d.name)).map((d) => <button onClick={() => applyTemplate(d)}>{d.name}</button>)
+            devTpls.filter((d) => !tpls.some((t) => templateName(t.title) === d.name)).map((d) => <button key={d.name} onClick={() => applyTemplate(d)}>{d.name}</button>)
           ) : (
             <button class="is-more" onClick={() => void import("../lib/devTemplates").then((m) => setDevTpls(m.DEV_TEMPLATES))}>
               開発文書…
@@ -646,7 +646,7 @@ export function PageView({ id }: { id: string }) {
         <aside class="backlinks">
           {backlinks.length > 0 && <h3>このページへのリンク（{backlinks.length}）</h3>}
           {backlinks.map(({ page: b, line }) => (
-            <a class="backlink" href={`/p/${b.id}`} onClick={(e) => (e.preventDefault(), navigate(`/p/${b.id}`))}>
+            <a key={b.id} class="backlink" href={`/p/${b.id}`} onClick={(e) => (e.preventDefault(), navigate(`/p/${b.id}`))}>
               <span class="backlink-title">
                 {b.title || "無題"}
                 {b.folder && <span class="pi-folder">{b.folder}</span>}
@@ -658,7 +658,7 @@ export function PageView({ id }: { id: string }) {
             <details class="mentions">
               <summary>リンクはないが名前が出てくるページ（{mentions.length}）</summary>
               {mentions.map((m) => (
-                <a href={`/p/${m.id}`} onClick={(e) => (e.preventDefault(), navigate(`/p/${m.id}`))}>
+                <a key={m.id} href={`/p/${m.id}`} onClick={(e) => (e.preventDefault(), navigate(`/p/${m.id}`))}>
                   {m.title || "無題"}
                 </a>
               ))}
@@ -690,7 +690,7 @@ export function PageView({ id }: { id: string }) {
         <nav id="page-toc" class={"toc" + (tocOpen ? " is-open" : "")} aria-label="目次">
           <div class="toc-head">目次</div>
           {headings.map((h, i) => (
-            <div class={`toc-item lv${h.level}`}>
+            <div key={i} class={`toc-item lv${h.level}`}>
               <a
                 href={pageUrl(id, h.text)}
                 onClick={(e) => {
@@ -731,8 +731,8 @@ function ConflictPanel({ id, mine, theirs, who }: { id: string; mine: string; th
         <b>{nameOf(who)}さん</b>の変更と同じ行がぶつかりました。どちらの版を残しますか？ 残さなかった方も履歴から戻せます。
       </p>
       <pre class="diff">
-        {diff.map((d) => (
-          <div class={`diff-${d.kind}`}>
+        {diff.map((d, i) => (
+          <div key={i} class={`diff-${d.kind}`}>
             {d.kind === "add" ? "自分 + " : d.kind === "del" ? "相手 − " : "       "}
             {d.text}
           </div>

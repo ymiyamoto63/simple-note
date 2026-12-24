@@ -8,7 +8,7 @@ function Keys({ rows }: { rows: [string, string][] }) {
   return (
     <dl class="keys">
       {rows.map(([what, key]) => (
-        <div>
+        <div key={what}>
           <dt>{what}</dt>
           <dd>
             <kbd>{key}</kbd>

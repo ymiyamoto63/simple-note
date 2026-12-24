@@ -4,13 +4,16 @@ import { createFromPalette, editor, login, uniqueTitle, waitSaved } from "./help
 test("新しい版が配られると案内が出て、切り替えると消える", async ({ page }) => {
   await login(page);
   await expect(page.locator(".update-bar")).toHaveCount(0);
+  // 途中で unroute すると返事の途中の分とぶつかるので、印で切り替える
+  let newer = true;
   await page.route("**/api/pages?*", async (route) => {
+    if (!newer) return route.continue();
     const res = await route.fetch();
     await route.fulfill({ response: res, headers: { ...res.headers(), "x-app-version": "newer" } });
   });
   await page.reload();
   await expect(page.locator(".update-bar")).toContainText("新しい版があります");
-  await page.unrouteAll({ behavior: "ignoreErrors" }); // 返している途中の通信があっても失敗にしない
+  newer = false;
   await page.getByRole("button", { name: "切り替える" }).click();
   await expect(page.locator(".home")).toBeVisible();
   await expect(page.locator(".update-bar")).toHaveCount(0);

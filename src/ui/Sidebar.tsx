@@ -553,6 +553,7 @@ function WsMenu({ at, items, onClose }: { at: WsMenuAt; items: { label: string; 
     <div
       class="menu ctx-menu ws-menu"
       role="menu"
+      tabIndex={-1}
       ref={el}
       onKeyDown={(e) => {
         const step = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;

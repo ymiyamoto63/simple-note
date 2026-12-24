@@ -18,7 +18,7 @@ import { uploadCount } from "../lib/uploads";
 import { noticeJump, noticeText } from "./notice";
 import { plainText } from "../lib/tasks";
 import { Sidebar } from "./Sidebar";
-import { isTypingTarget, modKey, nameOf, timeAgo } from "./util";
+import { isTypingTarget, modKey, timeAgo } from "./util";
 import { lazy, memo, Suspense } from "preact/compat";
 import { openCopilot } from "../lib/copilot";
 import { copilotUrl } from "./copilot";
@@ -336,6 +336,7 @@ function Notices() {
           </h4>
           {list.map((x) => (
             <button
+              key={`${x.pageId}:${x.at}:${x.kind ?? ""}`}
               class={"notice-item" + (x.read ? "" : " is-unread")}
               onClick={() => {
                 setOpen(false);

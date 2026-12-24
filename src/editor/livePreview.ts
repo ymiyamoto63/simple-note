@@ -47,7 +47,7 @@ function build(view: EditorView): DecorationSet {
           out.push(lineDeco(`cm-h cm-h${level}`).range(doc.lineAt(node.from).from));
           return;
         }
-        if (/^SetextHeading/.test(name)) return;
+        if (name.startsWith("SetextHeading")) return;
         switch (name) {
           case "HeaderMark": {
             if (n.parent?.name.startsWith("ATXHeading") && !isActive(node.from)) {
