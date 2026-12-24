@@ -148,8 +148,8 @@ test.describe("スマホ", () => {
     const text = editor(page).locator(".cm-line", { hasText: "文章が" });
     const box = (await text.boundingBox())!;
     expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
-    // 表は自分の中で横に動く
-    expect(await page.evaluate(`(() => { const w = document.querySelector(".cm-table-wrap"); return w.scrollWidth > w.clientWidth; })()`)).toBe(true);
+    // 表は自分の中で横に動く（横に送るのは表の部分。道具の行を重ねて出せるよう枠は切り取らない）
+    expect(await page.evaluate(`(() => { const w = document.querySelector(".cm-table-wrap .cm-table-grid"); return w.scrollWidth > w.clientWidth; })()`)).toBe(true);
 
     const bar = page.getByRole("toolbar", { name: "書式" });
     await page.reload();
