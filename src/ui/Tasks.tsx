@@ -110,7 +110,7 @@ export function Tasks() {
     })),
   ];
 
-  // 自分の分を全部終えたら、余韻を少し置いて一覧を片付け、今日の一枚を出す。終えた分はボタンで見直せる
+  // 自分の分を全部終えたら、余韻と、押し間違いをその場で戻せる間を少し置いて一覧を片付け、今日の一枚を出す。終えた分はボタンで見直せる
   const doneMine = [...done.values()].filter((d) => d.mine).length;
   const mineZero = onlyMine && !countTasks(mine);
   const finished = mineZero && doneMine > 0;
@@ -125,7 +125,7 @@ export function Tasks() {
       if (!list.current || !canMove()) return end();
       gone = list.current.animate([{ opacity: 1 }, { opacity: 0, transform: "translateY(-8px)" }], { duration: 250, easing: "ease-in", fill: "forwards" });
       gone.onfinish = end;
-    }, 700);
+    }, 1200);
     return () => {
       clearTimeout(t);
       gone?.cancel();
