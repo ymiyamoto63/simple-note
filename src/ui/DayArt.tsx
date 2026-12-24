@@ -32,11 +32,11 @@ const span = (n: number) => Array.from({ length: n }, (_, i) => i);
 const SCENES: ((d: Draw) => ComponentChildren)[] = [
   // 森
   ({ sky, r, ground }) =>
-    span(26).map(() => {
+    span(26).map((i) => {
       const x = r() * W;
       const h = 26 + r() * 34;
       const y = ground(x) + 6;
-      return <path d={`M${x} ${y - h}l${h * 0.26} ${h}h${-h * 0.52}z`} fill={sky.ink} opacity={0.75 + r() * 0.25} />;
+      return <path key={i} d={`M${x} ${y - h}l${h * 0.26} ${h}h${-h * 0.52}z`} fill={sky.ink} opacity={0.75 + r() * 0.25} />;
     }),
   // 湖とヨット
   ({ sky, r }) => {
@@ -45,9 +45,9 @@ const SCENES: ((d: Draw) => ComponentChildren)[] = [
       <>
         <rect y="222" width={W} height="78" fill={sky.low} />
         <rect y="222" width={W} height="78" fill={sky.hills[1]} opacity=".45" />
-        {span(14).map(() => {
+        {span(14).map((i) => {
           const w = 20 + r() * 70;
-          return <rect x={r() * W} y={230 + r() * 62} width={w} height="2" rx="1" fill={sky.orb} opacity=".55" />;
+          return <rect key={i} x={r() * W} y={230 + r() * 62} width={w} height="2" rx="1" fill={sky.orb} opacity=".55" />;
         })}
         <path d={`M${x} 176v56h34z`} fill={sky.orb} />
         <path d={`M${x - 5} 190v42h-22z`} fill={sky.orb} opacity=".8" />
@@ -63,7 +63,7 @@ const SCENES: ((d: Draw) => ComponentChildren)[] = [
       const s = 0.6 + r() * 0.6;
       const c = ["#e2725b", "#d98d2b", "#4f8fb8"][i];
       return (
-        <g transform={`translate(${x} ${y}) scale(${s})`}>
+        <g key={i} transform={`translate(${x} ${y}) scale(${s})`}>
           <path d="M-13 30L-6 50M13 30L6 50" stroke={sky.ink} stroke-width="1.5" />
           <path d="M0-34c22 0 34 15 34 32 0 16-14 26-21 34h-26c-7-8-21-18-21-34 0-17 12-32 34-32z" fill={c} />
           <path d="M0-34c9 0 13 15 13 32 0 16-5 26-7 34H-6c-2-8-7-18-7-34 0-17 4-32 13-32z" fill="#fff" opacity=".45" />
@@ -91,11 +91,11 @@ const SCENES: ((d: Draw) => ComponentChildren)[] = [
       const h = 26 + r() * 16;
       const y = ground(x + w / 2) + 12;
       return (
-        <>
+        <g key={i}>
           <path d={`M${x} ${y}v${-h}h${w}v${h}z`} fill={sky.ink} />
           <path d={`M${x - 5} ${y - h}l${w / 2 + 5}-18 ${w / 2 + 5} 18z`} fill={sky.hills[0]} />
           <rect x={x + w / 2 - 5} y={y - h + 8} width="10" height="10" rx="1.5" fill="#ffd98a" />
-        </>
+        </g>
       );
     }),
   // 花畑
@@ -105,10 +105,10 @@ const SCENES: ((d: Draw) => ComponentChildren)[] = [
       const y = Math.min(H - 6, ground(x) + 8 + r() * 60);
       const s = 2.5 + ((y - 200) / 100) * 4;
       return (
-        <>
+        <g key={i}>
           <path d={`M${x} ${y}v${s * 3}`} stroke={sky.ink} stroke-width="1.2" opacity=".6" />
           <circle cx={x} cy={y} r={Math.max(2.5, s)} fill={["#fff", "#f6c453", "#ec8f8f"][i % 3]} />
-        </>
+        </g>
       );
     }),
 ];
@@ -140,16 +140,16 @@ export function DayArt({ date }: { date: Date }) {
         </linearGradient>
       </defs>
       <rect width={W} height={H} fill="url(#day-sky)" />
-      {sky.night && span(40).map(() => <circle cx={r() * W} cy={r() * 160} r={0.6 + r() * 1.2} fill="#fff" opacity={0.4 + r() * 0.6} />)}
+      {sky.night && span(40).map((i) => <circle key={i} cx={r() * W} cy={r() * 160} r={0.6 + r() * 1.2} fill="#fff" opacity={0.4 + r() * 0.6} />)}
       <circle cx={orb.x} cy={orb.y} r={orb.r * 1.8} fill={sky.orb} opacity=".25" />
       <circle cx={orb.x} cy={orb.y} r={orb.r} fill={sky.orb} />
       {!sky.night &&
-        span(3).map(() => {
+        span(3).map((i) => {
           const x = r() * W;
           const y = 30 + r() * 70;
-          return <path d={`M${x} ${y}h70a11 11 0 0 0-14-14 18 18 0 0 0-34-4 14 14 0 0 0-22 18z`} fill="#fff" opacity=".6" />;
+          return <path key={i} d={`M${x} ${y}h70a11 11 0 0 0-14-14 18 18 0 0 0-34-4 14 14 0 0 0-22 18z`} fill="#fff" opacity=".6" />;
         })}
-      {hills.map((f, i) => <path d={hill(f)} fill={sky.hills[i]} />)}
+      {hills.map((f, i) => <path key={i} d={hill(f)} fill={sky.hills[i]} />)}
       {SCENES[scene]({ sky, r, ground: hills[2], front: hill(hills[2]) })}
     </svg>
   );

@@ -113,7 +113,7 @@ export function Home({ onOpenPalette }: { onOpenPalette: () => void }) {
         <section>
           <h2>ピン留め</h2>
           {pinned.map((p) => (
-            <Row p={p} />
+            <Row key={p.id} p={p} />
           ))}
         </section>
       )}
@@ -121,7 +121,7 @@ export function Home({ onOpenPalette }: { onOpenPalette: () => void }) {
         <section>
           <h2>最近開いた</h2>
           {recent.map((p) => (
-            <Row p={p} />
+            <Row key={p.id} p={p} />
           ))}
         </section>
       )}
@@ -129,7 +129,7 @@ export function Home({ onOpenPalette }: { onOpenPalette: () => void }) {
         <section>
           <h2>最近更新されたページ</h2>
           {updated.map((p) => (
-            <Row p={p} />
+            <Row key={p.id} p={p} />
           ))}
           {pages.length > seen.size + updated.length && (
             <button class="ghost small" onClick={onOpenPalette}>
