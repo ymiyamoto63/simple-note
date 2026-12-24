@@ -24,11 +24,10 @@ type Item =
  */
 export function Palette({ onClose }: { onClose: () => void }) {
   const [q, setQ] = useState("");
-  const [sel, setSel] = useState(0);
   /** 本文の一致。of はどの検索の結果か（打っている間は、1つ前の結果を出したまま次を待つ） */
   const [{ hits, of }, setHits] = useState<{ hits: SearchHit[]; of: unknown }>({ hits: [], of: null });
-  /** 矢印やマウスで自分で選んだか。選んでいなければ Enter は一番合うものを開く */
-  const picked = useRef(false);
+  /** 矢印やマウスで自分で選んだもの。of はどの一覧で選んだか（一覧が変わったら既定の選択に戻す） */
+  const [pick, setPick] = useState<{ i: number; of: unknown }>({ i: 0, of: null });
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
 
@@ -105,11 +104,11 @@ export function Palette({ onClose }: { onClose: () => void }) {
     return [...create, ...titleItems, ...hitItems];
   }, [q, parsed, hits]);
 
-  // 既定の選択: 題名か本文に一致するページがあればそれ、なければ「新規作成」
-  useEffect(() => {
-    picked.current = false;
-    setSel(items[0]?.kind === "create" && items.length > 1 ? 1 : 0);
-  }, [items]);
+  // 既定の選択: 題名か本文に一致するページがあればそれ、なければ「新規作成」。
+  // 描いた後に選び直すと、その隙の Enter が新規作成になるので、一覧と同時に決める
+  const picked = pick.of === items;
+  const sel = picked ? pick.i : items[0]?.kind === "create" && items.length > 1 ? 1 : 0;
+  const setSel = (i: number) => setPick({ i, of: items });
 
   useEffect(() => {
     list.current?.querySelector(".is-selected")?.scrollIntoView({ block: "nearest" });
@@ -129,18 +128,16 @@ export function Palette({ onClose }: { onClose: () => void }) {
   const onKey = (e: KeyboardEvent) => {
     if (e.key === "ArrowDown" || (e.ctrlKey && e.key === "n")) {
       e.preventDefault();
-      picked.current = true;
-      setSel((s) => Math.min(items.length - 1, s + 1));
+      setSel(Math.min(items.length - 1, sel + 1));
     } else if (e.key === "ArrowUp" || (e.ctrlKey && e.key === "p")) {
       e.preventDefault();
-      picked.current = true;
-      setSel((s) => Math.max(0, s - 1));
+      setSel(Math.max(0, sel - 1));
     } else if (e.key === "Enter" && !e.isComposing) {
       e.preventDefault();
       const force = e.metaKey || e.ctrlKey;
       const item = items[sel];
       // 本文の検索がまだ終わっていない時に、早打ちの Enter で新しいページを作ったり、1つ前の結果を開いたりしない
-      if (!force && !picked.current && of !== parsed && item?.kind !== "page") {
+      if (!force && !picked && of !== parsed && item?.kind !== "page") {
         if (waiting.current) return;
         waiting.current = true;
         void searchBodies(parsed, 1).then(([h]) => {
@@ -181,9 +178,7 @@ export function Palette({ onClose }: { onClose: () => void }) {
                 <div
                   class={`palette-item kind-${item.kind}` + (i === sel ? " is-selected" : "")}
                   onMouseMove={() => {
-                    if (i === sel) return;
-                    picked.current = true;
-                    setSel(i);
+                    if (i !== sel) setSel(i);
                   }}
                   onMouseDown={(e) => {
                     e.preventDefault();
