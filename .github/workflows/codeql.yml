@@ -1,0 +1,25 @@
+# セキュリティの静的解析（危ない入力の扱い・情報の漏れなど）。結果は GitHub の Security タブと PR に出る
+name: セキュリティ解析
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 18 * * 0" # 毎週月曜 3:00（日本時間）。新しく見つかった手口の分
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  codeql:
+    name: CodeQL
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: javascript-typescript, actions
+      - uses: github/codeql-action/analyze@v4

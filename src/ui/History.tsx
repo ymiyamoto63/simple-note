@@ -53,7 +53,7 @@ export function History({ current, onClose, onRestore }: { current: Page; onClos
             {list === null && <p class="muted">読み込み中…</p>}
             {list?.length === 0 && !err && <p class="muted">まだ履歴はありません。</p>}
             {list?.map((v) => (
-              <button class={"version" + (sel === v.id ? " is-selected" : "")} onClick={() => setSel(v.id)}>
+              <button key={v.id} class={"version" + (sel === v.id ? " is-selected" : "")} onClick={() => setSel(v.id)}>
                 {timeAgo(v.createdAt)}
                 <span class="muted">
                   {nameOf(v.author)}
@@ -78,8 +78,8 @@ export function History({ current, onClose, onRestore }: { current: Page; onClos
                   <span class="muted">戻しても今の版は履歴に残ります</span>
                 </div>
                 <pre class="diff">
-                  {lineDiff(body.body, current.body).map((d) => (
-                    <div class={`diff-${d.kind}`}>
+                  {lineDiff(body.body, current.body).map((d, i) => (
+                    <div key={i} class={`diff-${d.kind}`}>
                       {d.kind === "add" ? "+ " : d.kind === "del" ? "− " : "  "}
                       {d.text}
                     </div>
