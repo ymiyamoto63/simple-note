@@ -15,7 +15,12 @@ async function make(page: Page, text: string, title = uniqueTitle("点検")) {
   return i;
 }
 const paste = (page: Page, data: Record<string, string>) =>
-  page.evaluate(`(() => { const d = new DataTransfer(); for (const [k, v] of Object.entries(${JSON.stringify(data)})) d.setData(k, v); document.querySelector(".cm-content").dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true })); })()`);
+  page.locator(".cm-content").evaluate((el: any, data) => {
+    const w = el.ownerDocument.defaultView;
+    const d = new w.DataTransfer();
+    for (const [k, v] of Object.entries(data)) d.setData(k, v);
+    el.dispatchEvent(new w.ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true }));
+  }, data);
 
 test("表の中のリンクで移る", async ({ page }) => {
   await login(page);
