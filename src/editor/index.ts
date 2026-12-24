@@ -18,6 +18,7 @@ import { locate, type Jump } from "../lib/find";
 import { changedSpots } from "../lib/merge";
 import type { ScrollSpot } from "../lib/router";
 import { codeLangSource, codeLanguages } from "./codeLang";
+import { okfRange, okfSource } from "./okf";
 import { diagramSource } from "./diagrams";
 import { pasteHandlers } from "./paste";
 import { copilotMenu } from "./copilotMenu";
@@ -107,7 +108,7 @@ export function createEditor(opts: { parent: HTMLElement; doc: string; env: Edit
     livePreview,
     marks,
     blocks,
-    autocompletion({ override: [slashSource, wikiSource, mentionSource, dueSource, codeLangSource, diagramSource], icons: false, closeOnBlur: true, defaultKeymap: true, optionClass: (c) => (c.type === "slash" ? "cm-slash-item" : "") }),
+    autocompletion({ override: [okfSource, slashSource, wikiSource, mentionSource, dueSource, codeLangSource, diagramSource], icons: false, closeOnBlur: true, defaultKeymap: true, optionClass: (c) => (c.type === "slash" ? "cm-slash-item" : "") }),
     slashKeys,
     pasteHandlers,
     copilotMenu,
@@ -175,14 +176,19 @@ export function applyRemoteDoc(view: EditorView, next: string) {
 
 export { loadToggleState, FORMATS };
 
+/** 本文が始まる位置（先頭にメタデータがあればその下） */
+export const bodyStart = (view: EditorView) => okfRange(view.state.doc)?.body ?? 0;
+
 /** 読んでいる状態から書き始める。カーソルが画面の外なら、見えている一番上の行に置く */
 export function startWriting(view: EditorView) {
   const { doc, selection } = view.state;
   const at = view.coordsAtPos(selection.main.head);
   if (selection.main.head === 0 || !at || at.top < 64 || at.bottom > innerHeight) {
     let line = doc.lineAt(view.lineBlockAtHeight(Math.max(0, 72 - view.documentTop)).from);
-    // 作成日時の行の前には書かせない
-    if (line.number === 1 && doc.lines > 1 && isBlankNote(line.text)) line = doc.line(2);
+    // メタデータと、作成日時の行の前には書かせない
+    const body = bodyStart(view);
+    if (line.from < body) line = doc.lineAt(body);
+    if (line.from === body && line.number < doc.lines && isBlankNote(line.text)) line = doc.line(line.number + 1);
     view.dispatch({ selection: { anchor: line.from } });
   }
   // contentDOM を直接フォーカスすると、上で決めたカーソルの位置が先頭に戻ることがある
@@ -271,6 +277,7 @@ export function restoreSpot(view: EditorView, s: ScrollSpot) {
   view.dispatch({ effects: EditorView.scrollIntoView(Math.min(s.pos, view.state.doc.length), { y: "start", yMargin: s.dy ?? TOPBAR }) });
 }
 export { finishCell } from "./tableEdit";
+export { editOkf } from "./okf";
 export { insertFiles } from "./complete";
 export { voiceStatus, installVoice, startVoice, type VoiceStatus } from "./voice";
 export { getPolisher, polishStatus } from "./voiceAuto";

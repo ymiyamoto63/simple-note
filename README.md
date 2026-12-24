@@ -66,6 +66,29 @@ docker compose exec notes node -e "new (require('node:sqlite').DatabaseSync)('/d
 
 SharePoint への自動コピー（下記）を有効にすると、全ページが `.md` で SharePoint にも残ります。
 
+### Markdown の形式（OKF）
+
+書き出す `.md` は、すべて [Open Knowledge Format（OKF）v0.3](https://github.com/open-knowledge-format/open-knowledge-format/blob/main/SPEC.md) です。ページのダウンロード・全ページの zip・SharePoint へのコピー・指定フォルダへの書き出しのどれでも、先頭に同じメタデータが付きます。
+
+```markdown
+---
+type: 設計書
+title: "認証の設計"
+description: 社内向けログインの流れ
+status: draft
+generated: { by: "human:宮本", at: "2026-12-24T01:23:45.000Z" }
+x-simple-note-id: "01J…"
+x-simple-note-workspace: "開発/設計"
+x-simple-note-created: "2026-12-18T00:00:00.000Z"
+---
+本文
+```
+
+- `type`（種類）・`description`（1文の説明）・`status`（`draft` / `stable` / `deprecated`）などは、ページ右上の … の「ページ情報（OKF）」か `/okf` で本文の先頭に書きます。書いていないページの `type` は「ノート」になります。画面では1行の帯にまとまり、押すと編集できます。
+- `title`・`generated`（最後に変えた人と日時）・`x-simple-note-…` はアプリの記録から付けます。本文側に書いてあってもアプリの値を使います。それ以外の項目は、OKF に無いものも含めてそのまま残します。YAML として読めない書き方（値の中の `: ` など）は、書き出す時に引用符を補います。
+- zip・SharePoint・指定フォルダのいちばん上には、ページの一覧 `index.md` を置きます（指定フォルダに別の `index.md` があれば上書きしません）。`index`・`log` という題名のページは、OKF で使い道が決まっている名前なので `index_.md`・`log_.md` になります。
+- `verified`（確認した記録）は書けますが、書いた後に保存した時刻が `generated` に入るため、OKF を読む側では「変更前の確認」と扱われます。
+
 ### 指定フォルダへの自動書き出し
 
 正本は `./data/` のまま、ノートを `notes/` に Markdown で、添付の実体を `attachments/` に片方向でコピーできます。起動約10秒後に初回を実行し、その後は約5分おきに更新します。ノートのファイル名はページ ID のハッシュで、タイトルとワークスペースはファイル先頭に記録します。添付リンクはコピー内で開ける相対パスになります。アプリでゴミ箱に入れたノートはコピー先からも消えますが、添付は残ります。コピー先での編集は取り込みません。履歴や設定を含むバックアップは別途必要です。
@@ -222,7 +245,8 @@ Microsoft 365: SharePoint へのコピー / Teams 会議の要約の取り込み
 
 - 正本はサーバーで、変わったページだけを数分おき（既定5分）に `.md` で書き出します。SharePoint 側で編集しても取り込みません（片方向）。
 - コピーできないページや添付があっても、そこだけ飛ばして残りを続けます。飛ばした物はホームの知らせと「設定」に出て、次の回にもう一度試します。
-- 置き方: `/<ワークスペース>/<タイトル>.md`（入れ子のワークスペースはフォルダの入れ子）、添付は `/attachments/`。本文中の画像リンクも `attachments/…` に書き換えます。ゴミ箱に入れたページは SharePoint からも消えます（SharePoint のごみ箱には残ります）。
+- ファイルの形式が変わる更新（OKF への対応など）の後は、最初の1回だけ全ページを書き直します。
+- 置き方: `/<ワークスペース>/<タイトル>.md`（入れ子のワークスペースはフォルダの入れ子）、添付は `/attachments/`、ページの一覧は `/index.md`。本文中の画像リンクも `attachments/…` に書き換えます。ゴミ箱に入れたページは SharePoint からも消えます（SharePoint のごみ箱には残ります）。
 - 権限: `Sites.Selected`（対象サイトに write を付与）がおすすめ。手軽に済ませるなら `Sites.ReadWrite.All`。
 - `.env`: `SP_SITE=contoso.sharepoint.com:/sites/notes`、`SP_LIBRARY=軽量ノート`（先にドキュメントライブラリを作っておく）
 
@@ -276,7 +300,7 @@ PC の `localhost` は http でも安全な接続として扱われるので、�
 
 ```
 server/      サーバー（main: 起動と WebSocket、app: API、db: SQLite、tls: 証明書、sharepoint / meetings: Microsoft 365 連携）
-shared/      サーバーと画面で共有する型と front matter
+shared/      サーバーと画面で共有する型と、書き出すファイルの形式（OKF）
 src/lib/     ストア（ローカル優先・同期・マージ）、検索（Web Worker）、remote/server.ts（サーバーとの通信）
 src/editor/  CodeMirror 6 のライブプレビュー、表・トグル・Mermaid、補完、貼り付け
 src/ui/      画面

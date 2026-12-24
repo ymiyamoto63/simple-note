@@ -1,3 +1,4 @@
+import { readOkf } from "../../shared/okf";
 import { fenceScanner } from "./fence";
 import { stripMarks } from "./plain";
 
@@ -8,9 +9,11 @@ export const headingText = (raw: string) => stripMarks(raw.replace(/\s+#+\s*$/, 
 
 export function headingsOf(body: string, maxLevel = 3): Heading[] {
   const out: Heading[] = [];
+  // 先頭のメタデータ（OKF）の # は、見出しではなく注釈
+  const start = body.slice(0, readOkf(body)?.end ?? 0).split("\n").length - 1;
   const inFence = fenceScanner();
   body.split("\n").forEach((l, i) => {
-    if (inFence(l)) return;
+    if (i < start || inFence(l)) return;
     const m = /^(#{1,6})\s+(.+)$/.exec(l);
     if (m && m[1].length <= maxLevel) {
       const text = headingText(m[2]);

@@ -106,6 +106,13 @@ export class Db {
     return r && r.deleted_at == null ? toPage(r) : null;
   }
 
+  /** 全ページの題名など。body は、先頭にメタデータ（OKF）らしいものがあるページだけ入れる */
+  pageHeads() {
+    return this.sql
+      .prepare("SELECT id, title, folder, CASE WHEN substr(body, 1, 3) = '---' THEN body ELSE '' END AS body FROM pages WHERE deleted_at IS NULL")
+      .all() as { id: string; title: string; folder: string | null; body: string }[];
+  }
+
   /** since より後に変わったページ。消えたものは removed に入る */
   changes(since: number) {
     const rows = this.sql.prepare("SELECT * FROM pages WHERE seq > ? ORDER BY seq").all(since) as Row[];

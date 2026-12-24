@@ -9,6 +9,7 @@ import { formatTable, splitRow } from "../lib/table";
 import { changeTable, finishCell, isEditingCell, openCell, placeTable, tableEditing, tableFrom } from "./tableEdit";
 import { AGG_LABEL, AGG_ORDER, type AggKind, aggregate, aggregateAcross, columnInfo, filterRows, formatNum, parseFilter, sortRows } from "../lib/tableView";
 import { isNumberColumn, readSchedule, scheduleColumns } from "../lib/schedule";
+import { OkfWidget, okfRange } from "./okf";
 import { drawSchedule } from "./scheduleView";
 
 /**
@@ -773,7 +774,16 @@ function compute(state: EditorState): Blocks {
   const collapsed: [number, number][] = [];
   const isCollapsed = (pos: number) => collapsed.some(([a, b]) => pos >= a && pos <= b);
 
+  const okf = okfRange(doc);
+  const body = okf?.body ?? 0;
+  if (okf && !inside(0, okf.to)) {
+    const d = Decoration.replace({ widget: new OkfWidget(doc.sliceString(0, okf.to), okf.okf, markClass(marksIn(state, 0, okf.to))), block: true }).range(0, okf.to);
+    out.push(d);
+    atomic.push(d);
+  }
+
   for (const t of toggles) {
+    if (t.from < body) continue;
     if (t.depth > 2 || isCollapsed(t.from)) continue; // 3段目以降は生のHTMLのまま（深い階層を作らない）
     const open = isOpen(state, t);
     if (!open && !inside(t.from, t.to)) {
@@ -792,6 +802,7 @@ function compute(state: EditorState): Blocks {
 
   const sameHeader = new Map<string, number>();
   tree.iterate({
+    from: body,
     enter: (node) => {
       if (node.name === "Table") {
         const header = splitRow(doc.lineAt(node.from).text).join("|");
