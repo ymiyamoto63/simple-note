@@ -296,6 +296,10 @@ E2E テストは `e2e/*.e2e.ts`。初回だけ `npx playwright install chromium`
 
 PC の `localhost` は http でも安全な接続として扱われるので、マイク・クリップボードは `npm run dev` のままで試せます。スマホなど別の端末から試す時だけ `npm run dev:https` を使います（`dev:api` は Vite の裏にいるので http のまま）。証明書に入る名前は PC の名前と IP、足りなければ `TLS_HOSTS=... npm run dev:https`。
 
+## フォント
+
+画面の文字は [LINE Seed JP](https://seed.line.me/)（SIL Open Font License 1.1）です。社内サーバーがアプリと一緒に配るので、端末へのインストールも外部への通信も要りません。画面に出た字を含む分だけを後から読み、届くまでは端末のフォントで表示します。入っていない字（「﨑」「栁」など）は端末のフォントで出ます。デモ版は端末のフォントのままです。
+
 ## 構成
 
 ```

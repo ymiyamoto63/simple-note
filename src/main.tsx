@@ -2,6 +2,7 @@ import { render } from "preact";
 import { App } from "./ui/App";
 import { boot, state } from "./lib/store";
 import { moveToHttps } from "./lib/https";
+import { loadFont } from "./lib/font";
 import { followOtherTabs } from "./lib/theme";
 import { watchMissingParts } from "./lib/version";
 import { CrashGuard } from "./ui/Crash";
@@ -9,6 +10,7 @@ import "./styles.css";
 
 followOtherTabs();
 watchMissingParts();
+loadFont();
 render(
   <CrashGuard>
     <App />

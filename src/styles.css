@@ -27,7 +27,7 @@
   --tok-fn: #2f78c4;
   --tok-type: #b5831a;
   --shadow: 0 20px 56px rgba(30, 34, 40, 0.14), 0 3px 12px rgba(30, 34, 40, 0.06);
-  --font: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic UI", Meiryo, sans-serif;
+  --font: "LINE Seed JP", -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic UI", Meiryo, sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Noto Sans Mono CJK JP", monospace;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 }

@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { defineConfig } from "vite";
 import preact from "@preact/preset-vite";
 import { defaultHosts, ensureLocalCerts } from "./server/tls.ts";
@@ -19,6 +20,17 @@ export default defineConfig({
       transformIndexHtml: {
         order: "post",
         handler: (html) => ({ html, tags: [{ tag: "meta", attrs: { name: "app-version", content: createHash("sha256").update(html).digest("hex").slice(0, 12) }, injectTo: "head" }] }),
+      },
+    },
+    // フォントは woff2 だけ配る（今のブラウザは旧形式の woff を使わない）。ライセンス（OFL）の決まりで、その文書も一緒に置く
+    {
+      name: "font-files",
+      enforce: "pre",
+      transform(code, id) {
+        if (/@fontsource\/.*\.css$/.test(id)) return { code: code.replace(/,\s*url\([^)]+\.woff\) format\('woff'\)/g, ""), map: null };
+      },
+      generateBundle() {
+        this.emitFile({ type: "asset", fileName: "assets/LINE-Seed-JP-LICENSE.txt", source: readFileSync("node_modules/@fontsource/line-seed-jp/LICENSE", "utf8") });
       },
     },
     // 開発中もスマホに CA を入れられるように /ca.crt を配る
@@ -44,5 +56,7 @@ export default defineConfig({
   build: {
     target: "es2022",
     chunkSizeWarningLimit: 800,
+    // フォントを CSS に埋め込むと、使わない字まで読むことになる
+    assetsInlineLimit: (file) => (file.endsWith(".woff2") ? false : undefined),
   },
 });
