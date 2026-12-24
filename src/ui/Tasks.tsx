@@ -6,7 +6,6 @@ import { checkTask, getReferenceTick, people, state, TEMPLATE_FOLDER } from "../
 import { daysLeft, dueLabel, dueOf, withoutDue } from "../lib/due";
 import { burst, strike } from "../lib/feel";
 import { isMyTask, listDone, type Task, tasksOf } from "../lib/tasks";
-import { Icon } from "./icons";
 import { toast } from "./toast";
 import { nameOf } from "./util";
 

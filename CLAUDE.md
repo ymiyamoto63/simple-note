@@ -22,7 +22,7 @@
   - `ui/` 画面、`demo/` サーバーをブラウザ内モックにしたデモ版
 - `public/sw.js` Service Worker
 - `test/` vitest の単体テスト
-- `.github/workflows/test.yml` PR と main への変更のたびに、型チェック・単体テスト・E2E を動かす
+- `.github/workflows/check.yml` PR と main への変更のたびに、静的解析・型チェック・単体テスト・E2E・Docker での起動・依存の脆弱性を確かめる（`codeql.yml` はセキュリティの解析）
 - `e2e/` Playwright の E2E テスト（`*.e2e.ts`。`e2e/server.ts` が一時データで server/main.ts を http 起動）
 
 ## コマンド
@@ -31,6 +31,7 @@
 npm ci
 npm test            # 単体テスト（vitest）
 npm run typecheck   # tsc -b
+npm run lint        # 静的解析（oxlint。決まりは .oxlintrc.json）
 npm run test:e2e    # E2E（build → Playwright。初回は npx playwright install chromium）
 npm run build       # 画面を dist/ へ
 npm run dev:api     # サーバー :8787（要 build 済み）
@@ -45,7 +46,7 @@ Node.js 22.18 以上（TS 直接実行のため）。Docker イメージは Node
 ## 注意
 
 - `data/`・`backups/`・`.env` はコミットしない（.gitignore 済み）。
-- 変更したら `npm test` と `npm run typecheck` を通す。画面の動きを変えたら `npm run test:e2e` も。
+- 変更したら `npm test`・`npm run typecheck`・`npm run lint` を通す。PR は CI がすべて通ってからマージする。画面の動きを変えたら `npm run test:e2e` も。
 - 依存: サーバーが実行時に使うものだけ `dependencies`、画面側は Vite でまとめるので `devDependencies`。
 - ワークスペースの実体は `pages.folder`（`/` 区切りで入れ子）だけで、専用の表は無い（`src/lib/workspace.ts`）。タグは廃止済み（DB の `tags` 列は過去の値を残すためだけにある）。
 - ピン留め・見守り・お知らせ・「前に見た時からの変更」は端末ごとの記録で、サーバーには送らない（`src/lib/personal.ts` と `store.ts`）。`pages.pinned` は以前の共通ピンの値を残すためだけにある。

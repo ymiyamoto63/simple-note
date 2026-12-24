@@ -1,0 +1,51 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  // 書き方の好みは見ない。放っておくと不具合になる書き方だけを、すべてエラーとして止める
+  "plugins": ["typescript", "unicorn", "oxc", "react", "jsx-a11y", "import", "promise", "vitest"],
+  "options": { "typeAware": true },
+  "categories": { "correctness": "error" },
+  "env": { "builtin": true },
+  "ignorePatterns": ["dist", "dist-demo"],
+  "rules": {
+    "typescript/no-misused-promises": ["error", { "checksVoidReturn": false }],
+    "eqeqeq": ["error", "always", { "null": "ignore" }],
+
+    // ---- このアプリでは意図した書き方なので外す ----
+    // ストアの変更を番号（tick）で伝えており、値の依存は書かない
+    "react-hooks/exhaustive-deps": "off",
+    // React Compiler 向けの決まり。Preact では使わない
+    "react/immutability": "off",
+    "react/refs": "off",
+    "react/purity": "off",
+    // 途中で書き換わる Map・Set を、写しを取ってから回している
+    "unicorn/no-useless-spread": "off",
+    "unicorn/no-useless-fallback-in-spread": "off",
+    "eslint/no-control-regex": "off",
+    "typescript/no-misused-spread": "off",
+    "typescript/no-base-to-string": "off",
+    "typescript/restrict-template-expressions": "off",
+    "typescript/no-meaningless-void-operator": "off",
+    "promise/no-callback-in-promise": "off",
+    // Vite の ?worker の読み込みを解決できない
+    "import/default": "off",
+    // 画面の作りに合わせて決めている（背景を押して閉じる・最初の入力欄など）
+    "jsx-a11y/prefer-tag-over-role": "off",
+    "jsx-a11y/no-static-element-interactions": "off",
+    "jsx-a11y/no-noninteractive-element-interactions": "off",
+    "jsx-a11y/no-interactive-element-to-noninteractive-role": "off",
+    "jsx-a11y/click-events-have-key-events": "off",
+    "jsx-a11y/no-autofocus": "off",
+    "jsx-a11y/control-has-associated-label": "off"
+  },
+  "overrides": [
+    {
+      "files": ["test/**"],
+      "rules": {
+        "typescript/no-floating-promises": "off", // preact の act() は待たなくてよい
+        "typescript/require-array-sort-compare": "off",
+        "vitest/require-mock-type-parameters": "off",
+        "vitest/require-to-throw-message": "off"
+      }
+    }
+  ]
+}
