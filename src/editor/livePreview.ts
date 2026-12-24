@@ -1,6 +1,6 @@
 import { syntaxTree } from "@codemirror/language";
 import type { EditorState, Range } from "@codemirror/state";
-import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view";
+import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, logException } from "@codemirror/view";
 import { daysLeft, dueLabel, dueOf } from "../lib/due";
 import { listProgress } from "../lib/tasks";
 import { okfRange } from "./okf";
@@ -31,6 +31,15 @@ function build(view: EditorView): DecorationSet {
   const active = view.hasFocus ? activeLines(state) : new Set<number>();
   const isActive = (pos: number) => active.has(doc.lineAt(pos).number);
   const out: Range<Decoration>[] = [];
+  /** 記号を隠す。改行をまたぐ範囲はプラグインからは置き換えられない（例外になる）ので、行ごとに分ける */
+  const hideAcross = (from: number, to: number) => {
+    for (let pos = from; pos < to; ) {
+      const line = doc.lineAt(pos);
+      const end = Math.min(line.to, to);
+      if (end > pos) out.push(hide.range(pos, end));
+      pos = line.to + 1;
+    }
+  };
   const tree = syntaxTree(state);
 
   // 先頭のメタデータ（OKF）は YAML なので、Markdown としては飾らない
@@ -113,7 +122,7 @@ function build(view: EditorView): DecorationSet {
             if (textTo > textFrom) out.push(mark("cm-link", { "data-href": href }).range(textFrom, textTo));
             if (!isActive(node.from)) {
               out.push(hide.range(marks[0].from, marks[0].to));
-              out.push(hide.range(marks[1].from, node.to));
+              hideAcross(marks[1].from, node.to);
             } else {
               out.push(mark("cm-mark").range(marks[1].from, node.to));
             }
@@ -128,7 +137,8 @@ function build(view: EditorView): DecorationSet {
           }
           case "Image": {
             const url = n.getChild("URL");
-            if (!url) return false;
+            // 途中で改行した画像は1つの部品に置き換えられないので、書いたまま見せる
+            if (!url || node.to > doc.lineAt(node.from).to) return false;
             const src = doc.sliceString(url.from, url.to);
             const marks = n.getChildren("LinkMark");
             const alt = marks.length >= 2 ? doc.sliceString(marks[0].to, marks[1].from) : "";
@@ -157,7 +167,8 @@ function build(view: EditorView): DecorationSet {
             // 後ろの空白も一緒に置き換え、間隔はチェックボックスの余白で取る（ぶら下げインデントの幅を一定にするため）
             const after = doc.sliceString(marker.to, marker.to + 1) === " " ? marker.to + 1 : marker.to;
             out.push(Decoration.replace({ widget: new CheckboxWidget(checked, marker.from) }).range(marker.from, after));
-            if (checked) out.push(mark("cm-task-done").range(after, node.to));
+            // 「- [x] 」だけで中身が空の時は、線を引く文字が無い（空の範囲に飾りを付けると例外になる）
+            if (checked && node.to > after) out.push(mark("cm-task-done").range(after, node.to));
             const due = dueOf(doc.sliceString(after, node.to));
             if (due) {
               const left = daysLeft(due.at);
@@ -217,15 +228,29 @@ function build(view: EditorView): DecorationSet {
   return Decoration.set(out, true);
 }
 
+/**
+ * プラグインの中で例外が出ると、CodeMirror はページを開き直すまでそのプラグインを止め、本文全体が素の Markdown に戻ってしまう。
+ * 想定外の書き方があっても、前の飾りのまま続けて次の変更で描き直す。
+ */
+function safeBuild(view: EditorView, fallback: () => DecorationSet): DecorationSet {
+  try {
+    return build(view);
+  } catch (e) {
+    logException(view.state, e, "ライブプレビュー");
+    return fallback();
+  }
+}
+
 export const livePreview = ViewPlugin.fromClass(
   class {
     decorations: DecorationSet;
     constructor(view: EditorView) {
-      this.decorations = build(view);
+      this.decorations = safeBuild(view, () => Decoration.none);
     }
     update(u: ViewUpdate) {
       if (u.docChanged || u.viewportChanged || u.selectionSet || u.focusChanged || syntaxTree(u.startState) !== syntaxTree(u.state)) {
-        this.decorations = build(u.view);
+        const before = this.decorations;
+        this.decorations = safeBuild(u.view, () => before.map(u.changes));
       }
     }
   },
