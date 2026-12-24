@@ -1,7 +1,7 @@
 # 起動: docker compose up -d   →  https://<このサーバー>:8443（http://<このサーバー>:8080 で開いても https へ移る）
 # 証明書は初回起動時に ./data/tls へ自動で作る。各 PC・スマホに http://<このサーバー>:8080/ca.crt を1回入れる（README 参照）
 # データは ./data（notes.db と添付の files/）。毎晩3時以降に ./backups へ自動バックアップ（14日分）
-# ./backups は NAS など別のディスクを指すと安心（例: - /mnt/nas/notes-backups:/backups）
+# バックアップ先は、.env の BACKUP_PATH で NAS など別のディスクを指すと安心（例: BACKUP_PATH=/mnt/nas/notes-backups）
 services:
   notes:
     build: .
@@ -12,7 +12,7 @@ services:
       - "${HTTPS_PORT:-8443}:8443"
     volumes:
       - ./data:/data
-      - ./backups:/backups
+      - ${BACKUP_PATH:-./backups}:/backups
     env_file:
       - path: .env
         required: false
@@ -22,4 +22,9 @@ services:
       PORT: 8080
       HTTPS_PORT: 8443
       PUBLIC_HTTPS_PORT: ${HTTPS_PORT:-8443}
+      # バックアップに添える .env の控え用（コンテナの外での値）
+      HOST_PORT: ${PORT:-8080}
+      HOST_HTTPS_PORT: ${HTTPS_PORT:-8443}
+      HOST_BACKUP_PATH: ${BACKUP_PATH:-}
+      HOST_NOTE_EXPORT_DIR: ${NOTE_EXPORT_DIR:-}
       NOTE_EXPORT_DIR: ${NOTE_EXPORT_DIR:+/note-export}

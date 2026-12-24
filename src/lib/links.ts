@@ -6,3 +6,8 @@ export function renameLinks(body: string, id: string, from: string, to: string) 
   if (!old || old === label) return body;
   return body.replace(new RegExp(`\\[${escRe(old)}\\]\\(/p/${id}(#[^)]*)?\\)`, "g"), (_m, h: string | undefined) => `[${label}](/p/${id}${h ?? ""})`);
 }
+
+/** 消した添付へのリンクと画像を、名前だけの文字にする */
+export function withoutFile(body: string, name: string) {
+  return body.replace(new RegExp(`!?\\[([^\\]\\n]*)\\]\\(/f/${escRe(name)}(?![\\w.])[^)\\n]*\\)`, "g"), (_m, label: string) => `${label.trim() || "添付"}（削除した添付）`);
+}

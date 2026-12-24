@@ -1,5 +1,5 @@
 import { byText } from "../../shared/collate";
-import { renameLinks } from "./links";
+import { renameLinks, withoutFile } from "./links";
 import { normalizeWorkspace } from "../../shared/frontmatter";
 import { folderAfterWorkspaceDeletion, movedFolder } from "./workspace";
 import { ulid } from "ulid";
@@ -961,6 +961,17 @@ export async function restorePage(itemId: string): Promise<string | null> {
 }
 
 export const listTrash = () => remoteP.then((r) => r.listTrash());
+export const purgePage = (itemId: string) => remoteP.then((r) => r.purge(itemId));
+export const pageFiles = (p: Page) => remoteP.then((r) => r.files?.(p) ?? []);
+/** 添付を完全に消し、このページの本文のリンクを「消した」と分かる文字にする */
+export async function removeFile(id: string, name: string) {
+  await (await remoteP).removeFile?.(name);
+  const p = state.pages.get(id);
+  const body = p && withoutFile(p.body, name);
+  if (!p || body === p.body) return;
+  editPage(id, { body });
+  emitPage(state.pages.get(id)!, true); // 開いている画面にも反映
+}
 /** すでに使われている名前（ページを書いたことのある人）。つながらなければ空 */
 export const usedNames = () => remoteP.then((r) => r.names?.() ?? []).catch(() => [] as string[]);
 export const serverStatus = () => remoteP.then((r) => r.status?.() ?? null);

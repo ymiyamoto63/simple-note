@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
-import type { Page, TrashItem, VersionMeta } from "../shared/types.ts";
+import type { Page, PageFile, TrashItem, VersionMeta } from "../shared/types.ts";
 
 /**
  * 正本はこの SQLite ファイル1つ（/data/notes.db）。
@@ -41,6 +41,12 @@ export const toPage = (r: Row): Page => ({
   updatedAt: r.updated_at,
 });
 
+/** 本文にある添付と、そのリンクの表示名 */
+function filesIn(body: string): { name: string; label: string }[] {
+  if (!body.includes("/f/")) return [];
+  return [...body.matchAll(/(?:\[([^\]\n]*)\]\()?\/f\/([0-9a-f]{32}(?:\.[a-z0-9]{1,8})?)/g)].map((m) => ({ name: m[2], label: m[1] ?? "" }));
+}
+
 export class Db {
   readonly sql: DatabaseSync;
 
@@ -65,6 +71,8 @@ export class Db {
       CREATE TABLE IF NOT EXISTS files (name TEXT PRIMARY KEY, size INTEGER NOT NULL, created_at INTEGER NOT NULL, exported INTEGER NOT NULL DEFAULT 0);
       CREATE TABLE IF NOT EXISTS exports (page_id TEXT PRIMARY KEY, path TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS purged (id TEXT PRIMARY KEY, seq INTEGER NOT NULL);
+      -- 完全に消した添付。バックアップと SharePoint からも消し終えたかを覚える（backup_after より後に消す）
+      CREATE TABLE IF NOT EXISTS removed_files (name TEXT PRIMARY KEY, backup_after INTEGER NOT NULL, in_backup INTEGER NOT NULL DEFAULT 1, in_sharepoint INTEGER NOT NULL DEFAULT 1);
       CREATE TABLE IF NOT EXISTS meetings (insight_id TEXT PRIMARY KEY, page_id TEXT, at INTEGER NOT NULL);
     `);
   }
@@ -190,12 +198,83 @@ export class Db {
     return rows.map((r) => ({ itemId: r.id, title: r.title, deletedAt: r.deleted_at!, deletedBy: r.deleted_by ?? "" }));
   }
 
-  /** ゴミ箱に30日あったページと、その履歴を消す。消したことは id だけ残す */
+  /** ゴミ箱に30日あったページと、その履歴を消す。files は、もうどのページでも使っていない添付 */
   purge(now = Date.now()) {
-    const cutoff = now - TRASH_DAYS * 86400_000;
-    this.sql.prepare("DELETE FROM versions WHERE page_id IN (SELECT id FROM pages WHERE deleted_at < ?)").run(cutoff);
-    this.sql.prepare("INSERT OR REPLACE INTO purged (id, seq) SELECT id, seq FROM pages WHERE deleted_at < ?").run(cutoff);
-    return Number(this.sql.prepare("DELETE FROM pages WHERE deleted_at < ?").run(cutoff).changes);
+    const ids = (this.sql.prepare("SELECT id FROM pages WHERE deleted_at < ?").all(now - TRASH_DAYS * 86400_000) as { id: string }[]).map((r) => r.id);
+    return { pages: ids.length, files: this.drop(ids) };
+  }
+
+  /** ゴミ箱のページを今すぐ消す。ゴミ箱に無ければ null */
+  purgeOne(id: string): string[] | null {
+    return this.row(id)?.deleted_at == null ? null : this.drop([id]);
+  }
+
+  /** ページと履歴を消す。消したことは id だけ残す。返り値は、もうどのページでも使っていない添付 */
+  private drop(ids: string[]): string[] {
+    const files = new Set<string>();
+    this.sql.exec("BEGIN IMMEDIATE");
+    try {
+      for (const id of ids) {
+        for (const text of this.texts(id)) for (const f of filesIn(text)) files.add(f.name);
+        this.sql.prepare("INSERT OR REPLACE INTO purged (id, seq) SELECT id, seq FROM pages WHERE id = ?").run(id);
+        this.sql.prepare("DELETE FROM versions WHERE page_id = ?").run(id);
+        this.sql.prepare("DELETE FROM pages WHERE id = ?").run(id);
+      }
+      this.sql.exec("COMMIT");
+    } catch (e) {
+      this.sql.exec("ROLLBACK");
+      throw e;
+    }
+    return [...files].filter((name) => this.hasFile(name) && !this.pagesUsing(name).length);
+  }
+
+  /** 今の本文と、履歴の本文（新しい順） */
+  private texts(id: string): string[] {
+    const rows = this.sql.prepare("SELECT body FROM pages WHERE id = ?").all(id).concat(this.sql.prepare("SELECT body FROM versions WHERE page_id = ? ORDER BY created_at DESC").all(id));
+    return (rows as { body: string }[]).map((r) => r.body);
+  }
+
+  /** 添付を使っているページ（ゴミ箱と履歴も含む） */
+  private pagesUsing(name: string): string[] {
+    const used = this.sql.prepare("SELECT id FROM pages WHERE instr(body, ?1) UNION SELECT page_id FROM versions WHERE instr(body, ?1)").all(`/f/${name}`) as { id: string }[];
+    return used.map((r) => r.id);
+  }
+
+  private hasFile(name: string) {
+    return !!this.sql.prepare("SELECT 1 FROM files WHERE name = ?").get(name);
+  }
+
+  /** ページと、その履歴で使っている添付。もう消したものは含まない */
+  pageFiles(id: string): PageFile[] {
+    const out = new Map<string, PageFile>();
+    this.texts(id).forEach((text, i) => {
+      for (const { name, label } of filesIn(text)) {
+        const known = out.get(name);
+        if (known) known.label ||= label;
+        else {
+          const file = this.sql.prepare("SELECT size FROM files WHERE name = ?").get(name) as { size: number } | undefined;
+          if (file) out.set(name, { name, label, size: file.size, current: i === 0, others: this.pagesUsing(name).filter((p) => p !== id).length });
+        }
+      }
+    });
+    return [...out.values()];
+  }
+
+  removeFile(name: string, backupAfter: number) {
+    this.sql.prepare("DELETE FROM files WHERE name = ?").run(name);
+    this.sql.prepare("INSERT OR REPLACE INTO removed_files (name, backup_after) VALUES (?, ?)").run(name, backupAfter);
+  }
+
+  /** 消した添付のうち、バックアップか SharePoint にまだ残っているもの */
+  removedFiles(where: "backup" | "sharepoint", now = Date.now()): string[] {
+    const sql = where === "backup" ? "SELECT name FROM removed_files WHERE in_backup = 1 AND backup_after <= ?" : "SELECT name FROM removed_files WHERE in_sharepoint = 1 AND ? > 0";
+    return (this.sql.prepare(sql).all(now) as { name: string }[]).map((r) => r.name);
+  }
+  fileRemovedFrom(where: "backup" | "sharepoint", name: string) {
+    this.sql.prepare(`UPDATE removed_files SET ${where === "backup" ? "in_backup" : "in_sharepoint"} = 0 WHERE name = ?`).run(name);
+  }
+  isRemovedFile(name: string) {
+    return !!this.sql.prepare("SELECT 1 FROM removed_files WHERE name = ?").get(name);
   }
 
   /** 書いたことのある人の名前（履歴に残っている分も） */
@@ -219,6 +298,7 @@ export class Db {
   }
 
   addFile(name: string, size: number) {
+    this.sql.prepare("DELETE FROM removed_files WHERE name = ?").run(name); // 消した後に、同じ物をもう一度貼った
     this.sql.prepare("INSERT OR IGNORE INTO files (name, size, created_at) VALUES (?, ?, ?)").run(name, size, Date.now());
   }
 }

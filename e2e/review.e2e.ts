@@ -97,3 +97,41 @@ test("更新の後に一度開いただけの端末でも、つながらない�
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("間違えて貼った添付を、本文とサーバーから完全に消せる", async ({ page }) => {
+  await login(page);
+  await createFromPalette(page, uniqueTitle("機密"));
+  const { url } = await (await page.request.post("/api/files", { headers: { "x-filename": "s.xlsx" }, data: Buffer.from(uniqueTitle("中身")) })).json();
+  await editor(page).click();
+  await page.keyboard.insertText(`\n[社外秘.xlsx](${url})\n`);
+  await waitSaved(page);
+  await page.getByTitle("メニュー", { exact: true }).click();
+  await page.getByRole("button", { name: "添付ファイル" }).click();
+  const list = page.getByRole("dialog", { name: "添付ファイル" });
+  await expect(list.locator(".row")).toContainText("社外秘.xlsx");
+  page.once("dialog", (d) => void d.accept());
+  await list.getByRole("button", { name: "完全に消す" }).click();
+  await expect(list.getByText("このページに添付はありません。")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(editor(page)).toContainText("社外秘.xlsx（削除した添付）");
+  expect((await page.request.get(url)).status()).toBe(404);
+});
+
+test("ゴミ箱のページを今すぐ完全に消せる", async ({ page }) => {
+  await login(page);
+  const title = uniqueTitle("消すページ");
+  await createFromPalette(page, title);
+  await waitSaved(page);
+  await page.getByTitle("メニュー", { exact: true }).click();
+  await page.getByRole("button", { name: "ゴミ箱へ移動" }).click();
+  await expect(page.locator(".home")).toBeVisible();
+  await waitSaved(page);
+  await page.goto("/trash");
+  const row = page.locator(".row", { hasText: title });
+  page.once("dialog", (d) => void d.accept());
+  await row.getByRole("button", { name: "完全に消す" }).click();
+  await expect(row).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "ゴミ箱" })).toBeVisible();
+  await expect(row).toHaveCount(0);
+});

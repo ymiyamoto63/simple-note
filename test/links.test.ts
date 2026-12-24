@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { findHeading, headingsOf } from "../src/lib/headings";
-import { renameLinks } from "../src/lib/links";
+import { renameLinks, withoutFile } from "../src/lib/links";
 
 describe("見出しとリンク", () => {
   it("見出しを拾う（コードブロックの中は除く、書式は落とす）", () => {
@@ -18,4 +18,9 @@ describe("見出しとリンク", () => {
     const body = `[定例(旧)](/p/${id}) と [別名で書いた](/p/${id}) と [定例(旧)](/p/${id}#決定事項) と [定例(旧)](/p/OTHER)`;
     expect(renameLinks(body, id, "定例(旧)", "定例 $1")).toBe(`[定例 $1](/p/${id}) と [別名で書いた](/p/${id}) と [定例 $1](/p/${id}#決定事項) と [定例(旧)](/p/OTHER)`);
   });
+});
+
+it("消した添付のリンクと画像を、名前だけの文字にする", () => {
+  const f = `${"a".repeat(32)}`;
+  expect(withoutFile(`[見積.xlsx](/f/${f}.xlsx) ![](/f/${f}.xlsx) [別](/f/${f}.png)`, `${f}.xlsx`)).toBe(`見積.xlsx（削除した添付） 添付（削除した添付） [別](/f/${f}.png)`);
 });

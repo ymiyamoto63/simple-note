@@ -1,4 +1,4 @@
-import type { Page, ServerStatus, TrashItem, VersionMeta } from "../../../shared/types";
+import type { Page, PageFile, ServerStatus, TrashItem, VersionMeta } from "../../../shared/types";
 import { NAME_PARAM } from "../https";
 import * as idb from "../idb";
 import { noteVersion } from "../version";
@@ -100,6 +100,17 @@ export const serverRemote: Remote = {
   },
   async listTrash(): Promise<TrashItem[]> {
     return (await api("/api/trash")).json();
+  },
+  async purge(id) {
+    const res = await api(`/api/trash/${id}`, { method: "DELETE" });
+    if (!res.ok) throw new ServerError(res.status);
+  },
+  async files(p): Promise<PageFile[]> {
+    return (await api(`/api/pages/${p.id}/files`)).json();
+  },
+  async removeFile(name) {
+    const res = await api(`/api/files/${name}`, { method: "DELETE" });
+    if (!res.ok && res.status !== 404) throw new ServerError(res.status); // 404 はほかの人が先に消した
   },
   async names() {
     const res = await api("/api/names");

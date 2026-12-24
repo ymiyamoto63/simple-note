@@ -1,4 +1,4 @@
-import type { Page, ServerStatus, TrashItem, VersionMeta } from "../../../shared/types";
+import type { Page, PageFile, ServerStatus, TrashItem, VersionMeta } from "../../../shared/types";
 
 export type SaveResult = { ok: true; etag: string; itemId: string; updatedAt: number } | { ok: false; current: Page | null };
 
@@ -35,6 +35,12 @@ export interface Remote {
   trash(p: Page): Promise<void>;
   restore(itemId: string): Promise<Page | null>;
   listTrash(): Promise<TrashItem[]>;
+  /** ゴミ箱のページを今すぐ完全に消す */
+  purge(itemId: string): Promise<void>;
+  /** ページ（履歴も含む）で使っている添付。デモには無い */
+  files?(p: Page): Promise<PageFile[]>;
+  /** 添付を完全に消す。デモには無い */
+  removeFile?(name: string): Promise<void>;
   /** ページを書いたことのある人の名前。デモには無い */
   names?(): Promise<string[]>;
   /** サーバーの調子。デモには無い */
