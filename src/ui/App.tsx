@@ -128,6 +128,8 @@ export function App() {
         history.forward();
         return;
       }
+      // 画像・図・履歴などを上に重ねて見ている間は、後ろの画面を動かさない
+      if (document.querySelector(".drawer-backdrop, .image-view, .diagram-view")) return;
       // エディタの外で c 一打で新規作成（Cmd+N はブラウザに奪われるため）
       if (!mod && !e.altKey && e.key === "c" && !isTypingTarget(e.target) && !palette) {
         e.preventDefault();
