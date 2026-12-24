@@ -241,7 +241,7 @@ export function PageView({ id }: { id: string }) {
     else if (isBlankNote(p.body)) {
       // 作成日時だけの新規ノートは日時の下から書き始める
       if (p.body) view.dispatch({ selection: { anchor: view.state.doc.length } });
-      view.contentDOM.focus({ preventScroll: true });
+      view.focus();
     }
     // 中身のあるページは読む状態で開く。うっかり押したキーが本文に入って全員に届くのを防ぎ、スマホでキーボードも出さない。
     // 左メニューなど、押した所に残ったフォーカスはページへ移す（矢印やスペースで画面が動く）

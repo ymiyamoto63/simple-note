@@ -185,7 +185,8 @@ export function startWriting(view: EditorView) {
     if (line.number === 1 && doc.lines > 1 && isBlankNote(line.text)) line = doc.line(2);
     view.dispatch({ selection: { anchor: line.from } });
   }
-  view.contentDOM.focus({ preventScroll: true });
+  // contentDOM を直接フォーカスすると、上で決めたカーソルの位置が先頭に戻ることがある
+  view.focus();
 }
 
 /** ページ内の検索を開く（本文にカーソルが無い時も） */
