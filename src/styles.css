@@ -261,6 +261,18 @@ input:focus-visible, .cm-content:focus-visible { outline: none; }
 .cm-content { min-width: 0; font-family: var(--font); padding: 6px 0 0; caret-color: var(--accent); }
 .cm-editor .cm-content .cm-line { padding: 0 2px 0 6px; }
 .cm-note-stamp { color: color-mix(in srgb, var(--muted) 70%, transparent); font-size: 12px; }
+/* 先頭のメタデータ（OKF）。閉じている時は1つの帯、編集中は YAML のまま */
+.cm-okf { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; width: 100%; margin: 0 0 10px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--soft); color: var(--muted); font: inherit; font-size: 12.5px; line-height: 1.5; text-align: left; cursor: pointer; }
+.cm-okf:hover { border-color: var(--field-line-hover); }
+.cm-okf-type { color: var(--fg); font-weight: 600; }
+.cm-okf-status, .cm-okf-tag { padding: 0 7px; border: 1px solid var(--line); border-radius: 99px; background: var(--panel); font-size: 11.5px; }
+.cm-okf-status.is-stable { color: var(--ok); }
+.cm-okf-status.is-deprecated, .cm-okf-status.is-stale { color: var(--warn); }
+.cm-okf-desc { min-width: 0; overflow-wrap: anywhere; }
+.cm-okf.has-hit { background: var(--sel); }
+.cm-okf.has-changed { box-shadow: inset 3px 0 0 var(--ok); }
+.cm-okf-line { font-family: var(--mono); font-size: 13px; background: var(--code-bg); }
+.cm-okf-line * { font-weight: inherit !important; font-style: inherit !important; }
 /* 箇条書き・チェックリストのぶら下げインデント（記号の幅ぶん） */
 .cm-editor .cm-content .cm-li-task { padding-left: calc(6px + 25px); text-indent: -25px; }
 .cm-editor .cm-content .cm-li-bullet { padding-left: calc(6px + 1.1em); text-indent: -1.1em; }

@@ -1,6 +1,8 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { dirFor, fileNameFor, relativeAttachmentLinks, serialize } from "../shared/frontmatter.ts";
+import { OKF_VERSION, okfDescription, okfIndex } from "../shared/okf.ts";
 import type { Db } from "./db.ts";
 import { GraphError, type Graph } from "./graph.ts";
 
@@ -8,6 +10,7 @@ import { GraphError, type Graph } from "./graph.ts";
  * SharePoint への自動コピー（片方向）。正本はサーバーの SQLite。
  * 前回のコピー以降に変わったページだけを .md で書き出す。SharePoint 側で編集しても取り込まない。
  *   /<フォルダ>/<タイトル>.md
+ *   /index.md                     ページの一覧（OKF）
  *   /attachments/<sha256>.<拡張子>
  * ゴミ箱に入れたページは SharePoint からも消す（SharePoint のごみ箱に93日残る）。
  */
@@ -46,10 +49,12 @@ export function sharepointCopy(db: Db, graph: Graph, cfg: CopyConfig, dataDir: s
     running = true;
     try {
       const { driveId } = await locate();
-      const since = db.get<number>("sp:seq") ?? 0;
+      // ファイルの形式が変わったら、全ページを一度だけ書き直す
+      const format = `okf-${OKF_VERSION}`;
+      const since = db.get("sp:format") === format ? (db.get<number>("sp:seq") ?? 0) : 0;
       const target = db.seq;
-      const rows = db.sql.prepare("SELECT id, title, body, folder, pinned, created_at, deleted_at FROM pages WHERE seq > ? ORDER BY seq").all(since) as {
-        id: string; title: string; body: string; folder: string | null; pinned: number; created_at: number; deleted_at: number | null;
+      const rows = db.sql.prepare("SELECT id, title, body, folder, pinned, updated_by, created_at, updated_at, deleted_at FROM pages WHERE seq > ? ORDER BY seq").all(since) as {
+        id: string; title: string; body: string; folder: string | null; pinned: number; updated_by: string; created_at: number; updated_at: number; deleted_at: number | null;
       }[];
       const prevPath = (id: string) => (db.sql.prepare("SELECT path FROM exports WHERE page_id = ?").get(id) as { path: string } | undefined)?.path;
       const taken = new Set((db.sql.prepare("SELECT path FROM exports").all() as { path: string }[]).map((r) => r.path.toLowerCase()));
@@ -69,22 +74,32 @@ export function sharepointCopy(db: Db, graph: Graph, cfg: CopyConfig, dataDir: s
         const dir = dirFor(r.folder); // ワークスペースの入れ子はそのままフォルダの入れ子にする
         let path = dir + fileNameFor(r.title);
         // 同じ名前のページが別にあれば (2) を付ける
+        if (old) taken.delete(old.toLowerCase()); // 自分の名前とはぶつからない（「(2)」が書くたびに変わらないように）
         if (path !== old) {
           for (let n = 2; taken.has(path.toLowerCase()); n++) path = `${dir}${fileNameFor(r.title).replace(/\.md$/, "")} (${n}).md`;
         }
-        const text = serialize({ id: r.id, title: r.title, body: r.body, folder: r.folder, pinned: !!r.pinned, createdAt: r.created_at });
+        const text = serialize({ id: r.id, title: r.title, body: r.body, folder: r.folder, pinned: !!r.pinned, updatedBy: r.updated_by, createdAt: r.created_at, updatedAt: r.updated_at });
         // 本文中の /f/… は SharePoint 上の attachments/… を指すように書き換える
         const rel = "../".repeat(dir.split("/").length - 1) + "attachments/";
         await put(driveId, path, relativeAttachmentLinks(text, rel), "text/markdown; charset=utf-8");
-        if (old && old !== path) {
-          await remove(driveId, old);
-          taken.delete(old.toLowerCase());
-        }
+        // SharePoint は大文字と小文字を区別しない。それだけの改名なら、今書いたファイルを消さない
+        if (old && old.toLowerCase() !== path.toLowerCase()) await remove(driveId, old);
         db.sql.prepare("INSERT INTO exports (page_id, path) VALUES (?, ?) ON CONFLICT(page_id) DO UPDATE SET path = excluded.path").run(r.id, path);
         taken.add(path.toLowerCase());
         pages++;
       }
+      const paths = new Map((db.sql.prepare("SELECT page_id, path FROM exports").all() as { page_id: string; path: string }[]).map((r) => [r.page_id, r.path]));
+      const index = okfIndex(db.pageHeads().flatMap((p) => {
+        const path = paths.get(p.id);
+        return path ? [{ path, title: p.title, workspace: p.folder, description: okfDescription(p.body) }] : [];
+      }));
+      const mark = createHash("sha256").update(index).digest("hex");
+      if (db.get("sp:index") !== mark) {
+        await put(driveId, "index.md", index, "text/markdown; charset=utf-8");
+        db.set("sp:index", mark);
+      }
       db.set("sp:seq", target);
+      db.set("sp:format", format);
 
       const files = db.sql.prepare("SELECT name FROM files WHERE exported = 0").all() as { name: string }[];
       for (const f of files) {
