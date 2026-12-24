@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aggregate, aggregateAcross, columnInfo, filterRows, formatNum, parseFilter, parseNum, sortRows } from "../src/lib/tableView";
+import { aggregate, aggregateAcross, columnInfo, filterRows, formatNum, parseFilter, parseNum, sortRows } from "../src/features/tables/domain/tableView";
 
 const header = ["品目", "担当", "金額", "状態"];
 const rows = [

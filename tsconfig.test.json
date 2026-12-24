@@ -1,5 +1,5 @@
 {
   "extends": "./tsconfig.app.json",
-  "compilerOptions": { "types": ["vite/client", "node"], "tsBuildInfoFile": "node_modules/.tmp/test.tsbuildinfo" },
+  "compilerOptions": { "lib": ["ES2024", "DOM", "DOM.Iterable"], "types": ["vite/client", "node"], "tsBuildInfoFile": "node_modules/.tmp/test.tsbuildinfo" },
   "include": ["test", "src", "server", "shared", "vite.config.ts", "vite.demo.config.ts"]
 }

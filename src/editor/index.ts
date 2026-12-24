@@ -6,7 +6,7 @@ import { languages } from "@codemirror/language-data";
 import { HighlightStyle, syntaxHighlighting, foldGutter, foldKeymap, indentOnInput, bracketMatching } from "@codemirror/language";
 import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } from "@codemirror/autocomplete";
 import { closeSearchPanel, openSearchPanel, searchKeymap, highlightSelectionMatches } from "@codemirror/search";
-import { finishCell } from "./tableEdit";
+import { finishCell } from "../features/tables/editor/tableEdit";
 import { searchPanel } from "./searchPanel";
 import { tags as t } from "@lezer/highlight";
 import { editorEnv, type EditorEnv } from "./env";
@@ -14,30 +14,31 @@ import { copyHtml } from "./copyHtml";
 import { moveLines } from "./moveLines";
 import { linkPreview } from "./linkPreview";
 import { livePreview } from "./livePreview";
-import { blocks, hideRaw, loadToggleState, revealEffects } from "./blocks";
+import { blocks } from "./blocks";
+import { hideRaw, loadToggleState, revealEffects } from "./toggles";
 import { dueSource, mentionSource, slashKeys, slashSource, wikiSource } from "./complete";
 import { marks, setHits, setSpots, spotStarts } from "./marks";
-import { onFontSwap } from "../lib/font";
-import { locate, type Jump } from "../lib/find";
-import { changedSpots } from "../lib/merge";
-import type { ScrollSpot } from "../lib/router";
+import { onFontSwap } from "../kit/font";
+import { locate, type Jump } from "../note/find";
+import { changedSpots } from "../note/merge";
+import type { ScrollSpot } from "../kit/router";
 import { codeLangSource, codeLanguages } from "./codeLang";
 import { okfRange, okfSource } from "./okf";
-import { diagramSource } from "./diagrams";
+import { diagramSource } from "../features/diagrams/editor/diagrams";
 import { embedSource } from "./embed";
-import { terms } from "./terms";
+import { terms } from "../features/glossary/editor/terms";
 import { pasteHandlers } from "./paste";
-import { teamsPaste } from "./teamsPaste";
+import { teamsPaste } from "../features/teams/editor/teamsPaste";
 import { cjkMarkdown } from "./cjk";
 import { fullwidthInput } from "./fullwidth";
 import { japaneseWords } from "./words";
-import { copilotMenu } from "./copilotMenu";
+import { copilotMenu } from "../features/copilot/editor/copilotMenu";
 import { FORMATS, formatKeys } from "./format";
 import { isAttachment } from "./widgets";
-import { voiceInput } from "./voice";
-import { getTheme, onThemeChange } from "../lib/theme";
-import { isBlankNote } from "../lib/newNote";
-import { downloadUrl } from "../lib/downloadUrl";
+import { voiceInput } from "../features/voice/editor/voice";
+import { getTheme, onThemeChange } from "../kit/theme";
+import { isBlankNote } from "../note/newNote";
+import { downloadUrl } from "../kit/downloadUrl";
 
 const highlight = HighlightStyle.define([
   { tag: t.heading, fontWeight: "700" },
@@ -318,10 +319,10 @@ export function restoreSpot(view: EditorView, s: ScrollSpot) {
   if (s.pos === undefined) return window.scrollTo(0, s.y);
   view.dispatch({ effects: EditorView.scrollIntoView(Math.min(s.pos, view.state.doc.length), { y: "start", yMargin: s.dy ?? TOPBAR }) });
 }
-export { finishCell } from "./tableEdit";
+export { finishCell } from "../features/tables/editor/tableEdit";
 export { editOkf } from "./okf";
 export { renderRead } from "./readView";
-export { refreshTerms } from "./terms";
+export { refreshTerms } from "../features/glossary/editor/terms";
 /** 本文の URL を差し替える（書き込みをした画像） */
 export function replaceUrl(view: EditorView, from: string, to: string) {
   const text = view.state.doc.toString();
@@ -331,5 +332,5 @@ export function replaceUrl(view: EditorView, from: string, to: string) {
   return changes.length;
 }
 export { insertFiles } from "./complete";
-export { voiceStatus, installVoice, startVoice, type VoiceStatus } from "./voice";
-export { getPolisher, polishStatus } from "./voiceAuto";
+export { voiceStatus, installVoice, startVoice, type VoiceStatus } from "../features/voice/editor/voice";
+export { getPolisher, polishStatus } from "../features/voice/editor/voiceAuto";

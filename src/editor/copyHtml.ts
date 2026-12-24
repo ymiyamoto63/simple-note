@@ -1,9 +1,9 @@
 import { GFM, parser as base } from "@lezer/markdown";
 import { type EditorView, ViewPlugin } from "@codemirror/view";
 import { readOkf } from "../../shared/okf";
-import { imageName, imageWidth } from "../lib/imageSize";
-import { OWN_HTML } from "../lib/ownHtml";
-import { cellSpans, splitRow } from "../lib/table";
+import { imageName, imageWidth } from "../note/imageSize";
+import { OWN_HTML } from "./ownHtml";
+import { cellSpans, splitRow } from "../features/tables/domain/table";
 import { cjkMarkdown } from "./cjk";
 import { inCodeBlock } from "./paste";
 

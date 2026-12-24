@@ -5,9 +5,9 @@ import { connect } from "node:tls";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { httpsRedirect } from "../server/app.ts";
-import { ensureLocalCerts } from "../server/tls.ts";
-import { httpsUrl, isLocal } from "../src/lib/https.ts";
+import { httpsRedirect } from "../server/http/redirect.ts";
+import { ensureLocalCerts } from "../server/http/tls.ts";
+import { httpsUrl, isLocal } from "../src/kit/https.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "tls-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));

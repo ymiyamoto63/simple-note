@@ -1,9 +1,9 @@
 import type { EditorEnv } from "./env";
-import { OWN_HTML } from "../lib/ownHtml";
-import { EMBED_LABEL, readEmbed, sectionOf } from "../lib/section";
-import { getTheme } from "../lib/theme";
+import { OWN_HTML } from "./ownHtml";
+import { EMBED_LABEL, readEmbed, sectionOf } from "../note/section";
+import { getTheme } from "../kit/theme";
 import { markdownToHtml } from "./copyHtml";
-import { drawMermaid } from "./mermaid";
+import { drawMermaid } from "../features/diagrams/editor/mermaid";
 import { isAttachment } from "./widgets";
 
 export type ReadEnv = Pick<EditorEnv, "pages" | "fileUrl" | "navigate">;

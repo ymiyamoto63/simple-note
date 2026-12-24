@@ -1,7 +1,7 @@
 import { Facet } from "@codemirror/state";
 import type { Page } from "../../shared/types";
-import type { CopilotPrompt } from "../lib/copilot";
-import type { Glossary } from "../lib/glossary";
+import type { CopilotPrompt } from "../features/copilot/domain/prompts";
+import type { Glossary } from "../features/glossary/domain/glossary";
 
 /** エディタから外の世界（ページ一覧・遷移・アップロード）に触るための窓口 */
 export type EditorEnv = {
@@ -30,7 +30,7 @@ export type EditorEnv = {
   openDiagram: (svg: string) => void;
   /** 添付の PDF を画面の中で開く */
   openPdf: (url: string, name: string) => void;
-  copilot: { prompts: () => CopilotPrompt[]; url: () => string; editPrompts: () => void };
+  copilot: { prompts: () => CopilotPrompt[]; send: (prompt: CopilotPrompt, vars: { selection: string; title: string }) => void; open: () => void; editPrompts: () => void };
   toggles: { get: () => SavedToggles; save: (v: ToggleOpenMap) => void };
 };
 

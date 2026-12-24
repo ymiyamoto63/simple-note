@@ -1,0 +1,6 @@
+{
+  // 業務の決まり（note と各機能の domain）は、画面にもサーバーにも触らない。DOM の型を抜いて確かめる
+  "extends": "./tsconfig.app.json",
+  "compilerOptions": { "lib": ["ES2022"], "types": ["node"], "tsBuildInfoFile": "node_modules/.tmp/domain.tsbuildinfo" },
+  "include": ["shared", "src/note", "src/features/*/domain"]
+}

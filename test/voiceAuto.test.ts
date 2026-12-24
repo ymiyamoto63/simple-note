@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { acceptPolish, autoPunctuate, paragraphBreak, PARAGRAPH_PAUSE } from "../src/editor/voiceAuto";
+import { acceptPolish, autoPunctuate, paragraphBreak, PARAGRAPH_PAUSE } from "../src/features/voice/editor/voiceAuto";
 
 describe("音声入力の自動整形", () => {
   it("文末らしければ。問いかけなら？それ以外は、", () => {

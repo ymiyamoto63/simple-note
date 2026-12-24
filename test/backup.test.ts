@@ -3,10 +3,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterAll, describe, expect, it } from "vitest";
-import { backupJob } from "../server/backup.ts";
+import { backupJob } from "../server/ops/backup.ts";
 import { Db } from "../server/db.ts";
-import { removeFile } from "../server/files.ts";
-import { settingsText } from "../server/settings.ts";
+import { removeFile } from "../server/files/remove.ts";
+import { settingsText } from "../server/ops/settings.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "bk-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));

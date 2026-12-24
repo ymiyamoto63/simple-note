@@ -47,9 +47,6 @@ export function readOkf(text: string): Okf | null {
   return null;
 }
 
-/** OKF を除いた本文 */
-export const withoutOkf = (text: string) => text.slice(readOkf(text)?.end ?? 0);
-
 const head = (e: Entry) => e.lines[0].slice(e.key.length + 1).trim();
 const isBlock = (v: string) => /^[|>][+-]?\d?[+-]?(?:\s+#.*)?$/.test(v);
 

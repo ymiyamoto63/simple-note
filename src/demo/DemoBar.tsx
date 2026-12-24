@@ -1,5 +1,5 @@
 import { useState } from "preact/hooks";
-import { rememberMine } from "../lib/store";
+import { rememberMine } from "../store";
 import { colleagueEdits, resetDemo } from "./mockRemote";
 import { WELCOME_ID } from "./samples";
 

@@ -1,9 +1,9 @@
 import { syntaxTree } from "@codemirror/language";
-import { imageName, imageWidth, withWidth } from "../lib/imageSize";
+import { imageName, imageWidth, withWidth } from "../note/imageSize";
 import { WidgetType, type EditorView } from "@codemirror/view";
-import { breakCombo, cheer, strike } from "../lib/feel";
-import { listDone } from "../lib/tasks";
-import { isRun, stampLine } from "../lib/runs";
+import { breakCombo, cheer, strike } from "../kit/feel";
+import { listDone } from "../features/tasks/domain/tasks";
+import { isRun, stampLine } from "../features/runs/domain/runs";
 import { editorEnv } from "./env";
 
 /** 相対パスの添付（attachments/…）は env.fileUrl で表示用 URL に解決する */

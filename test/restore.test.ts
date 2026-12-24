@@ -3,9 +3,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, expect, it } from "vitest";
 import { createApp } from "../server/app.ts";
-import { backupJob } from "../server/backup.ts";
+import { backupJob } from "../server/ops/backup.ts";
 import { Db } from "../server/db.ts";
-import { serverStatus } from "../server/status.ts";
+import { serverStatus } from "../server/ops/status.ts";
 
 const root = mkdtempSync(join(tmpdir(), "restore-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));

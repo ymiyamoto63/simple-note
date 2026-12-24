@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { shortLink } from "../src/lib/pasteUrl";
+import { shortLink } from "../src/note/pasteUrl";
 
 const id = "01JABCDEF0123456789ABCDEFG";
 const pageOf = (x: string) => (x === id ? { title: "定例 [12/24]" } : undefined);

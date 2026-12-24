@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import { parse as parseYaml } from "yaml";
 import { fileNameFor, parse } from "../shared/frontmatter";
 import { okfIndex, okfList, okfText, readOkf, toOkfFile } from "../shared/okf";
-import { bundle } from "../src/lib/export";
-import { headingsOf } from "../src/lib/headings";
+import { bundle } from "../src/features/transfer/domain/bundle";
+import { headingsOf } from "../src/note/headings";
 
 const page = { id: "01JABCDEF0123456789ABCDEFG", title: "設計: \"API\" #1", body: "本文", folder: "開発/設計", pinned: false, updatedBy: "宮本", createdAt: Date.UTC(2026, 11, 18), updatedAt: Date.UTC(2026, 11, 24) };
 /** 書き出したファイルを、YAML の部品で読む（書き手と別の実装で確かめる） */

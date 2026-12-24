@@ -18,8 +18,8 @@ const toasts = vi.hoisted(() => {
   return list;
 });
 const saved = vi.hoisted(() => ({ pages: [] as unknown[], outbox: [] as unknown[] }));
-vi.mock("../src/lib/idb", () => ({ getAll: async (s: "pages" | "outbox") => saved[s], kvGet: async () => undefined, put: vi.fn(), del: vi.fn(), kvSet: vi.fn() }));
-vi.mock("../src/lib/search", () => ({ indexDocs: vi.fn(), removeDocs: vi.fn() }));
+vi.mock("../src/kit/idb", () => ({ getAll: async (s: "pages" | "outbox") => saved[s], kvGet: async () => undefined, put: vi.fn(), del: vi.fn(), kvSet: vi.fn() }));
+vi.mock("../src/store/search", () => ({ indexDocs: vi.fn(), removeDocs: vi.fn() }));
 
 import { createApp } from "../server/app.ts";
 import { Db } from "../server/db.ts";
@@ -31,15 +31,15 @@ let db: Db;
 let down = false;
 /** サーバーには届くが、返事が返ってこない */
 let mute = false;
-let store: typeof import("../src/lib/store");
-let uploads: typeof import("../src/lib/uploads");
+let store: typeof import("../src/store");
+let uploads: typeof import("../src/features/files/domain/uploads");
 const settled = () => vi.waitFor(() => expect(store.state.saveState).not.toBe("pending"), { timeout: 4000, interval: 20 });
 const sent = () => vi.waitFor(() => expect(store.state.outbox.size).toBe(0), { timeout: 4000, interval: 20 });
 
 async function start() {
   vi.resetModules();
-  uploads = await import("../src/lib/uploads");
-  store = await import("../src/lib/store");
+  uploads = await import("../src/features/files/domain/uploads");
+  store = await import("../src/store");
   await store.boot();
 }
 

@@ -17,7 +17,7 @@ const mocks = vi.hoisted(() => ({
   isMac: false,
 }));
 
-vi.mock("../src/lib/store", () => ({
+vi.mock("../src/store", () => ({
   state: { pages: mocks.pages },
   getWorkspaceTick: () => 0,
   subscribe: () => () => {},
@@ -29,12 +29,12 @@ vi.mock("../src/lib/store", () => ({
   editPage: vi.fn(),
   renameWorkspace: vi.fn(),
 }));
-vi.mock("../src/lib/router", () => ({ navigate: mocks.navigate }));
-vi.mock("../src/ui/App", () => ({ newPage: vi.fn() }));
-vi.mock("../src/ui/toast", () => ({ toast: mocks.toast }));
-vi.mock("../src/ui/util", () => ({ get isMac() { return mocks.isMac; }, isTypingTarget: () => false }));
+vi.mock("../src/kit/router", () => ({ navigate: mocks.navigate }));
+vi.mock("../src/features/page/newPage", () => ({ newPage: vi.fn() }));
+vi.mock("../src/kit/toast", () => ({ toast: mocks.toast }));
+vi.mock("../src/kit/util", () => ({ get isMac() { return mocks.isMac; }, isTypingTarget: () => false }));
 
-import { Sidebar } from "../src/ui/Sidebar";
+import { Sidebar } from "../src/features/workspace/Sidebar";
 
 const page = (id: string, folder: string | null, itemId: string | null = id): Page => ({
   id, title: id, body: "", folder, pinned: false, etag: null, itemId, updatedBy: "", createdAt: 0, updatedAt: 0,

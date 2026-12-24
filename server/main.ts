@@ -1,22 +1,20 @@
-import { randomUUID } from "node:crypto";
-import type { IncomingMessage, Server } from "node:http";
+import type { Server } from "node:http";
 import { createServer as createHttpsServer, type Server as HttpsServer } from "node:https";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import type { Duplex } from "node:stream";
 import { serve } from "@hono/node-server";
-import { WebSocketServer, type WebSocket } from "ws";
-import { createApp, httpsRedirect, userName, type Hub } from "./app.ts";
-import { backupJob } from "./backup.ts";
+import { createApp } from "./app.ts";
+import { httpsRedirect } from "./http/redirect.ts";
+import { liveHub } from "./live.ts";
+import { backupJob } from "./ops/backup.ts";
 import { Db } from "./db.ts";
-import { folderCopy } from "./folder-copy.ts";
-import { graphClient } from "./graph.ts";
-import { meetingImporter } from "./meetings.ts";
-import { allowedHost, ownOrigin } from "./hosts.ts";
-import { removeFile } from "./files.ts";
-import { settingsText } from "./settings.ts";
-import { sharepointCopy } from "./sharepoint.ts";
-import { defaultHosts, ensureLocalCerts, loadCerts, type TlsFiles } from "./tls.ts";
+import { folderCopy } from "./export/folder-copy.ts";
+import { graphClient } from "./m365/graph.ts";
+import { meetingImporter } from "./m365/meetings.ts";
+import { removeFile } from "./files/remove.ts";
+import { settingsText } from "./ops/settings.ts";
+import { sharepointCopy } from "./m365/sharepoint.ts";
+import { defaultHosts, ensureLocalCerts, loadCerts, type TlsFiles } from "./http/tls.ts";
 
 /**
  * 社内サーバー1台で動く本体。docker compose up で起動する。
@@ -29,7 +27,6 @@ const env = process.env; // .env の「名前=」だけの行は空文字で届�
 const PORT = Number(env.PORT || 8080);
 const DATA_DIR = env.DATA_DIR ?? "/data";
 const STATIC_DIR = env.STATIC_DIR ?? join(import.meta.dirname, "..", "dist");
-const PRESENCE_TTL_MS = 60_000;
 const HTTPS_ON = env.HTTPS !== "0";
 const HTTPS_PORT = Number(env.HTTPS_PORT || 8443);
 // 利用者がつなぐ番号（docker のポート割り当てで中と外が違う時に使う）
@@ -47,22 +44,11 @@ if (tls) {
   if (!useOwnCert && !env.TLS_HOSTS) console.warn("TLS_HOSTS が空です。利用者がつなぐサーバー名・IP を .env の TLS_HOSTS に書いてください（証明書に入れる名前）");
 }
 
-// ---------- WebSocket: 「このページが変わった」と「誰が編集中か」を配る ----------
-type Client = { ws: WebSocket; id: string; name: string };
-const clients = new Set<Client>();
-const presence = new Map<string, Map<string, number>>(); // pageId → name → at
-
-const hub: Hub = {
-  broadcast(msg, exceptId) {
-    const data = JSON.stringify(msg);
-    for (const c of clients) if (c.id !== exceptId && c.ws.readyState === c.ws.OPEN) c.ws.send(data);
-  },
-};
-
 const keepDays = Number(env.BACKUP_KEEP_DAYS || 14);
 const BACKUP_DIR = env.BACKUP_DIR ?? "/backups";
 /** 利用者がこのサーバーを開く名前（TLS_HOSTS・この機械の名前・証明書にある名前） */
 const hostNames = () => [...defaultHosts(env.TLS_HOSTS), ...(tls?.hosts ?? [])];
+const { hub, onUpgrade } = liveHub(hostNames);
 const app = createApp(db, hub, DATA_DIR, STATIC_DIR, tls ? { httpsPort: PUBLIC_HTTPS_PORT, caCert: tls.ca } : null, {
   dataDir: DATA_DIR,
   backupDir: keepDays > 0 ? BACKUP_DIR : null,
@@ -81,6 +67,9 @@ const httpsServer = tls
     ) as HttpsServer)
   : null;
 
+httpServer.on("upgrade", onUpgrade);
+httpsServer?.on("upgrade", onUpgrade);
+
 // 期限の 30 日前に自動で作り直す（ローカル CA の時）。会社の証明書はファイルを差し替えれば翌日読み直す
 if (httpsServer) {
   setInterval(() => {
@@ -96,49 +85,6 @@ if (httpsServer) {
     }
   }, 24 * 3600_000).unref();
 }
-
-const wss = new WebSocketServer({ noServer: true, maxPayload: 4096 });
-function onUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer) {
-  const url = URL.parse(req.url ?? "/", "http://x");
-  const host = req.headers.host ?? "";
-  if (url?.pathname !== "/api/ws" || !allowedHost(host, hostNames()) || !ownOrigin(req.headers.origin, host, hostNames())) return socket.destroy();
-  wss.handleUpgrade(req, socket, head, (ws) => {
-    const c: Client = { ws, id: url.searchParams.get("client") || randomUUID(), name: userName(url.searchParams.get("name") ?? "") };
-    clients.add(c);
-    ws.on("close", () => clients.delete(c));
-    // 大きすぎる・壊れた合図が来ると、この後 ws が自分で切る。受けておかないとサーバーごと落ちる
-    ws.on("error", (e) => console.warn(`[ws] ${String(e).slice(0, 200)}`));
-    ws.on("message", (raw) => onMessage(c, String(raw)));
-  });
-}
-httpServer.on("upgrade", onUpgrade);
-httpsServer?.on("upgrade", onUpgrade);
-
-function onMessage(c: Client, raw: string) {
-  if (raw === "ping") return c.ws.send("pong");
-  let m: { type?: string; pageId?: unknown; editing?: unknown };
-  try {
-    m = JSON.parse(raw);
-  } catch {
-    return;
-  }
-  if (m.type !== "presence" || typeof m.pageId !== "string" || m.pageId.length > 64) return;
-  const now = Date.now();
-  let map = presence.get(m.pageId);
-  if (!map) presence.set(m.pageId, (map = new Map()));
-  if (m.editing) {
-    map.set(c.name, now);
-    hub.broadcast({ type: "presence-ping", pageId: m.pageId, email: c.name, at: now }, c.id);
-  }
-  for (const [n, at] of map) if (now - at > PRESENCE_TTL_MS) map.delete(n);
-  const editors = [...map].filter(([n]) => n !== c.name).map(([email, at]) => ({ email, at }));
-  c.ws.send(JSON.stringify({ type: "presence", pageId: m.pageId, editors }));
-}
-
-// 切れた接続を掃除する
-setInterval(() => {
-  for (const c of clients) if (c.ws.readyState !== c.ws.OPEN) clients.delete(c);
-}, 30_000).unref();
 
 // ---------- 定期処理 ----------
 const every = (ms: number, name: string, fn: () => Promise<unknown>) => {

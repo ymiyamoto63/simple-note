@@ -1,11 +1,11 @@
 import { LanguageDescription } from "@codemirror/language";
-import { endsInFence } from "../lib/fence";
+import { endsInFence } from "../note/fence";
 import type { Completion, CompletionContext, CompletionResult } from "@codemirror/autocomplete";
 
 /** @codemirror/language-data が知らない書き方を、知っている名前に読み替える */
 const ALIASES: Record<string, string> = { py: "python", ps1: "powershell", pwsh: "powershell", ps: "powershell", zsh: "shell", console: "shell", "c#": "csharp" };
 
-export const normalizeCodeInfo = (info: string) => {
+const normalizeCodeInfo = (info: string) => {
   const name = info.trim().split(/\s+/)[0]?.toLowerCase() ?? "";
   return ALIASES[name] ?? name;
 };
@@ -15,7 +15,7 @@ export const codeLanguages = (list: readonly LanguageDescription[]) => (info: st
   list.length ? LanguageDescription.matchLanguageName(list, normalizeCodeInfo(info), true) : null;
 
 /** ``` の後ろに入れる言語の候補（label は表示、insert は本文に入る名前） */
-export const CODE_LANGS: { label: string; insert: string }[] = [
+const CODE_LANGS: { label: string; insert: string }[] = [
   { label: "Python", insert: "python" },
   { label: "C#", insert: "csharp" },
   { label: "Java", insert: "java" },

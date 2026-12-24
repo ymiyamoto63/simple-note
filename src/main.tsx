@@ -1,12 +1,12 @@
 import { render } from "preact";
-import { App } from "./ui/App";
-import { boot, state } from "./lib/store";
-import { moveToHttps } from "./lib/https";
-import { loadFont } from "./lib/font";
-import { followOtherTabs } from "./lib/theme";
-import { watchMissingParts } from "./lib/version";
-import { CrashGuard } from "./ui/Crash";
-import "./styles.css";
+import { App } from "./app/App";
+import { boot, state } from "./store";
+import { moveToHttps } from "./kit/https";
+import { loadFont } from "./kit/font";
+import { followOtherTabs } from "./kit/theme";
+import { watchMissingParts } from "./kit/version";
+import { CrashGuard } from "./app/Crash";
+import "./app/styles.css";
 
 followOtherTabs();
 watchMissingParts();

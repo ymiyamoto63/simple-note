@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { endsInFence } from "../src/lib/fence";
-import { findHeading, headingsOf } from "../src/lib/headings";
-import { stripMarks } from "../src/lib/plain";
-import { parseTasks } from "../src/lib/tasks";
-import { formatTable, looksLikeTsv } from "../src/lib/table";
-import { toCsv } from "../src/lib/tableExport";
-import { filterRows, parseFilter, parseNum } from "../src/lib/tableView";
+import { endsInFence } from "../src/note/fence";
+import { findHeading, headingsOf } from "../src/note/headings";
+import { stripMarks } from "../src/note/plain";
+import { parseTasks } from "../src/features/tasks/domain/tasks";
+import { formatTable, looksLikeTsv } from "../src/features/tables/domain/table";
+import { toCsv } from "../src/features/tables/domain/tableExport";
+import { filterRows, parseFilter, parseNum } from "../src/features/tables/domain/tableView";
 
 describe("飾りの記号を外す", () => {
   it("飾りとして働いている記号だけを外す", () => {
