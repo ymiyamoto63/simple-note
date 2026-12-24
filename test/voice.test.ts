@@ -2,8 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import { startVoice, tidyTranscript, voiceInput, voiceStatus } from "../src/editor/voice";
-import { PARAGRAPH_PAUSE, type Polisher } from "../src/editor/voiceAuto";
+import { startVoice, tidyTranscript, voiceInput, voiceStatus } from "../src/features/voice/editor/voice";
+import { PARAGRAPH_PAUSE, type Polisher } from "../src/features/voice/editor/voiceAuto";
 
 class FakeRec {
   static last: FakeRec;

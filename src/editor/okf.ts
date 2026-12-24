@@ -1,8 +1,8 @@
 import { startCompletion, type Completion, type CompletionContext, type CompletionResult } from "@codemirror/autocomplete";
 import type { Text } from "@codemirror/state";
 import { type EditorView, WidgetType } from "@codemirror/view";
-import { dayKey } from "../lib/calendar";
-import { monthsLater, staleOf } from "../lib/stale";
+import { dayKey } from "../note/calendar";
+import { monthsLater, staleOf } from "../features/review/domain/stale";
 import { DEFAULT_TYPE, type Okf, okfList, okfText, readOkf } from "../../shared/okf";
 
 /**

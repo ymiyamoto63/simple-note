@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { merge3 } from "../src/lib/merge";
+import { merge3 } from "../src/note/merge";
 
 describe("merge3", () => {
   it("別の行の変更は黙って統合する", () => {

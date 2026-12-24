@@ -1,18 +1,18 @@
 import { currentCompletions, selectedCompletionIndex, setSelectedCompletion, startCompletion, type Completion, type CompletionContext, type CompletionResult } from "@codemirror/autocomplete";
 import { Prec } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
-import { headingsOf } from "../lib/headings";
+import { headingsOf } from "../note/headings";
 import { type EditorEnv, editorEnv } from "./env";
-import { diagramCode, findDiagrams, type Diagram } from "./diagrams";
+import { diagramCode, findDiagrams, type Diagram } from "../features/diagrams/editor/diagrams";
 import { editOkf } from "./okf";
-import { openCell } from "./tableEdit";
-import { endsInFence } from "../lib/fence";
-import { fold, fuzzyScore, searchFold } from "../lib/normalize";
-import { scheduleTable } from "../lib/schedule";
-import { dueChoices } from "../lib/due";
-import { mentionText } from "../lib/people";
-import { EMBED_LABEL } from "../lib/section";
-import { failedUpload, startUpload } from "../lib/uploads";
+import { openCell } from "../features/tables/editor/tableEdit";
+import { endsInFence } from "../note/fence";
+import { fold, fuzzyScore, searchFold } from "../note/normalize";
+import { scheduleTable } from "../features/schedule/domain/schedule";
+import { dueChoices } from "../features/tasks/domain/due";
+import { mentionText } from "../note/people";
+import { EMBED_LABEL } from "../note/section";
+import { failedUpload, startUpload } from "../features/files/domain/uploads";
 
 type Kind = "prefix" | "block" | "inline";
 /** code は KeyboardEvent.code（配列に依らず同じキー）。表示は keyLabel */
@@ -57,7 +57,7 @@ const OKF: Item = { label: "ページ情報", keys: "okf metadata meta yaml type
 const EMBED: Item = { label: "差し込み", keys: "embed include transclude さしこみ 差し込み 埋め込み うめこみ ほかのページ", code: "", keyLabel: "", kind: "block", insert: EMBED_LABEL };
 
 /** メニューに出すショートカット表記（Mac は ⌘⌥1、他は Ctrl+Alt+1） */
-export const shortcutLabel = (it: Item) => (isMac ? `⌘⌥${it.keyLabel}` : `Ctrl+Alt+${it.keyLabel}`);
+const shortcutLabel = (it: Item) => (isMac ? `⌘⌥${it.keyLabel}` : `Ctrl+Alt+${it.keyLabel}`);
 
 function applySnippet(view: EditorView, from: number, to: number, text: string) {
   const at = text.indexOf("|");

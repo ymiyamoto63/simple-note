@@ -28,7 +28,7 @@ export type Epoch = { id: string; at: number };
 export type SaveInput = Pick<Page, "id" | "title" | "body" | "folder" | "pinned" | "createdAt">;
 export type SaveOutcome = { ok: true; page: Page } | { ok: false; current: Page | null };
 
-export const toPage = (r: Row): Page => ({
+const toPage = (r: Row): Page => ({
   id: r.id,
   title: r.title,
   body: r.body,

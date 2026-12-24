@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { moveItem } from "../src/lib/moveItem";
+import { moveItem } from "../src/note/moveItem";
 
 /** text の中の > で始まる行を動かす */
 function run(text: string, dir: -1 | 1) {

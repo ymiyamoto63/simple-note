@@ -8,19 +8,19 @@ const mocks = vi.hoisted(() => ({
   restore: vi.fn(),
 }));
 
-vi.mock("../src/lib/idb", () => ({
+vi.mock("../src/kit/idb", () => ({
   getAll: async (store: string) => (store === "pages" ? mocks.pages : []),
   kvGet: async () => undefined,
   put: vi.fn(),
   del: vi.fn(),
   kvSet: vi.fn(),
 }));
-vi.mock("../src/lib/search", () => ({ indexDocs: vi.fn(), removeDocs: vi.fn() }));
-vi.mock("../src/lib/remote", () => ({
+vi.mock("../src/store/search", () => ({ indexDocs: vi.fn(), removeDocs: vi.fn() }));
+vi.mock("../src/store/remote", () => ({
   remoteP: Promise.resolve({ init: async () => "利用者", pull: mocks.pull, restore: mocks.restore }),
 }));
 
-import { backlinksOf, boot, createPage, deletePage, editPage, getReferenceTick, getWorkspaceTick, mentionsOf, pull, restorePage, state } from "../src/lib/store";
+import { backlinksOf, boot, createPage, deletePage, editPage, getReferenceTick, getWorkspaceTick, mentionsOf, pull, restorePage, state } from "../src/store";
 
 const page = (id: string, title: string, body: string): Page => ({
   id, title, body, folder: "開発", pinned: false, etag: "1", itemId: id, updatedBy: "利用者", createdAt: 1, updatedAt: 1,

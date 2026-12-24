@@ -1,0 +1,543 @@
+import { Icon } from "../../kit/icons";
+import { useVisible } from "../../kit/useVisible";
+import { openCopilot, sendToCopilot } from "../copilot/window";
+import { useVoice } from "../voice/useVoice";
+import { Backlinks } from "./Backlinks";
+import { ConflictPanel } from "./ConflictPanel";
+import { useEditor } from "./editorModule";
+import { PageMenu } from "./PageMenu";
+import { useFileDrop } from "./useFileDrop";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
+import { isImeKey } from "../../kit/ime";
+import { allWorkspaces } from "../../note/workspace";
+import type { EditorView } from "@codemirror/view";
+import type { SavedToggles } from "../../editor/env";
+import { currentAnchor, navigate, pageUrl, setAnchor, setScrollProbe, takeRestore, useAnchor } from "../../kit/router";
+import { onJump, takeJump } from "../../store/jump";
+import { findHeading, headingsOf } from "../../note/headings";
+import { copyText } from "../../kit/clipboard";
+import {
+  createPage,
+  editPage,
+  editorsOf,
+  loadToggles,
+  pingEditing,
+  pull,
+  fileUrl,
+  replaceInPage,
+  restoreFromHistory,
+  saveToggles,
+  state,
+  subscribePage,
+  touchRecent,
+  watchPresence,
+  markNoticesRead,
+  templates,
+  fillTemplate,
+  TEMPLATE_FOLDER,
+  getTick,
+  getWorkspaceTick,
+  getReferenceTick,
+  pins,
+  people,
+  setViewing,
+  takeSeen,
+} from "../../store";
+import { flashWorkspace, stick } from "../../kit/feel";
+import { errorText } from "../../kit/errorText";
+import { toast } from "../../kit/toast";
+import { useDone } from "../../kit/useDone";
+import { isBlankNote, newNoteBody } from "../../note/newNote";
+import { LastEdit } from "./LastEdit";
+import { WorkspaceInput } from "../workspace/WorkspaceInput";
+import { uploadFile } from "../files/upload";
+import { useStore } from "../../store/useStore";
+import { History } from "../history/History";
+import { Attachments } from "../files/Attachments";
+import { PdfView } from "../files/PdfView";
+import type { DevTemplate } from "../templates/domain/devTemplates";
+import { ImageView } from "../files/ImageView";
+import { canDraw, ImageEdit } from "../files/ImageEdit";
+import { ReadBar } from "../reads/ReadBar";
+import { SlideView } from "../slides/SlideView";
+import { glossaryOf } from "../glossary/domain/glossary";
+import { DiagramView } from "../diagrams/DiagramView";
+import { lightForNow } from "../../kit/theme";
+import { FormatBar } from "./FormatBar";
+import { TeamsTalks } from "../teams/TeamsTalks";
+import { useDismiss } from "../../kit/useDismiss";
+import { fitHeight, isMac, isTypingTarget, nameOf } from "../../kit/util";
+import { copilotPrompts, copilotUrl, openPromptPage } from "../copilot/promptPage";
+
+const VOICE_KEY = isMac ? "⌘⇧Space" : "Ctrl+Shift+Space";
+/** 最近開いたページの、取り消しの記録（この画面を閉じるまで） */
+const undoStates = new Map<string, unknown>();
+
+export function PageView({ id }: { id: string }) {
+  useStore();
+  const page = state.pages.get(id);
+  const host = useRef<HTMLDivElement>(null);
+  const titleRef = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => fitHeight(titleRef.current), [page?.title]);
+  const viewRef = useRef<EditorView | null>(null);
+  const [showHistory, setShowHistory] = useState(false);
+  const [showFiles, setShowFiles] = useState(false);
+  const article = useRef<HTMLElement>(null);
+  const [missingChecked, setMissingChecked] = useState(false);
+  const exists = !!page;
+  const [pdf, setPdf] = useState<{ url: string; name: string } | null>(null);
+  const [diagram, setDiagram] = useState<string | null>(null);
+  const [image, setImage] = useState<{ url: string; alt: string; src: string; edit?: boolean } | null>(null);
+  const [slides, setSlides] = useState(false);
+  /** 読んだ確認の相手を選んでいる */
+  const [asking, setAsking] = useState(false);
+  /** 前に見た時からの変更。at は次に見せる場所の番号 */
+  const [changes, setChanges] = useState<{ count: number; added: number; removed: number; at: number } | null>(null);
+  const visible = useVisible();
+
+  useEffect(() => {
+    if (!exists) void pull().then(() => setMissingChecked(true));
+  }, [exists]);
+
+  const mod = useEditor();
+  const voice = useVoice(mod, viewRef);
+
+  useEffect(() => {
+    if (!exists || !host.current || !mod) return;
+    const { createEditor, applyRemoteDoc, loadToggleState } = mod;
+    touchRecent(id);
+    let toggles: SavedToggles = {};
+    let lastTyped = 0;
+    let lastPing = 0;
+    const view = createEditor({
+      parent: host.current,
+      doc: state.pages.get(id)!.body,
+      saved: undoStates.get(id),
+      env: {
+        pageId: id,
+        pages: () => state.pages.values(),
+        navigate,
+        createPage: (title) => createPage({ title, body: newNoteBody(), folder: state.pages.get(id)?.folder }),
+        upload: (file) =>
+          uploadFile(file).catch((e) => {
+            const why = errorText(e);
+            toast(`「${file.name || "画像"}」を添付できませんでした。${why}`);
+            throw new Error(why);
+          }),
+        replaceInPage: (from, to) => replaceInPage(id, from, to),
+        fileUrl,
+        people,
+        openImage: (url, alt, src) => setImage({ url, alt, src }),
+        me: () => state.me,
+        glossary: () => glossaryOf(state.pages.values(), TEMPLATE_FOLDER),
+        watchPage: subscribePage,
+        openDiagram: setDiagram,
+        openPdf: (url, name) => setPdf({ url, name }),
+        title: () => state.pages.get(id)?.title ?? "",
+        copilot: { prompts: copilotPrompts, send: (prompt, vars) => void sendToCopilot(prompt, vars, copilotUrl()), open: () => openCopilot(copilotUrl()), editPrompts: openPromptPage },
+        toggles: { get: () => toggles, save: (v) => saveToggles(id, (toggles = v)) },
+      },
+      onChange: (body) => {
+        editPage(id, { body });
+        lastTyped = Date.now();
+        if (lastTyped - lastPing > 15_000) {
+          lastPing = lastTyped;
+          pingEditing(id);
+        }
+      },
+      onFocusTitle: () => titleRef.current?.focus(),
+    });
+    viewRef.current = view;
+    setScrollProbe(() => mod.scrollSpot(view));
+    const restore = takeRestore();
+    const jump = takeJump(id);
+    // トグルの開閉状態は人ごと・端末ごと。読み込みを待たずにエディタを出し、届いたら反映する
+    void loadToggles(id).then((v) => {
+      if (viewRef.current !== view) return;
+      toggles = v;
+      view.dispatch({ effects: loadToggleState.of(v) });
+      // 開閉で高さが変わるので、見せる場所へはその後に移る
+      if (restore) mod.restoreSpot(view, restore);
+      else if (jump) mod.jumpTo(view, jump);
+    });
+    const p = state.pages.get(id)!;
+    const anchor = currentAnchor();
+    if (!restore && !jump) scrollTo(0, 0);
+    if (anchor && !restore && !jump) requestAnimationFrame(() => goHeading(anchor, false));
+    else if (!p.title && isBlankNote(p.body)) titleRef.current?.focus();
+    else if (isBlankNote(p.body)) {
+      // 作成日時だけの新規ノートは日時の下から書き始める
+      if (p.body) view.dispatch({ selection: { anchor: view.state.doc.length } });
+      view.focus();
+    }
+    // 中身のあるページは読む状態で開く。うっかり押したキーが本文に入って全員に届くのを防ぎ、スマホでキーボードも出さない。
+    // 左メニューなど、押した所に残ったフォーカスはページへ移す（矢印やスペースで画面が動く）
+    else article.current?.focus({ preventScroll: true });
+    const unsub = subscribePage(id, (np, remote) => {
+      if (remote && state.pages.has(id)) applyRemoteDoc(view, np.body);
+    });
+    const unwatch = watchPresence(id, () => Date.now() - lastTyped < 30_000);
+    return () => {
+      voice.stop();
+      mod.finishCell(view); // 書きかけの表のセルを捨てない
+      setScrollProbe(null);
+      unsub();
+      unwatch();
+      undoStates.delete(id);
+      if (state.pages.has(id)) undoStates.set(id, mod.saveState(view));
+      if (undoStates.size > 20) undoStates.delete(undoStates.keys().next().value!);
+      view.destroy();
+      viewRef.current = null;
+    };
+  }, [id, exists, mod]);
+
+  useEffect(() => {
+    const onUndo = (e: Event) => viewRef.current && mod?.undoEdit(viewRef.current, (e as CustomEvent<boolean>).detail);
+    addEventListener("edit-undo", onUndo);
+    return () => removeEventListener("edit-undo", onUndo);
+  }, [mod]);
+
+  // 印刷（⋯ メニューと Ctrl/Cmd+P）。題名と本文だけを、記号や操作の部品なしで紙に出す
+  const printing = useRef(false);
+  const print = async () => {
+    const v = viewRef.current;
+    if (!v || !mod || printing.current) return;
+    printing.current = true;
+    const back = lightForNow(); // 図も明るい配色で描き直す
+    let restore: (() => void) | undefined;
+    try {
+      restore = await mod.prepareForPrint(v);
+      window.print();
+    } finally {
+      restore?.();
+      back();
+      printing.current = false;
+    }
+  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== "p" || !viewRef.current) return;
+      e.preventDefault();
+      if (!e.repeat) void print();
+    };
+    addEventListener("keydown", onKey);
+    return () => removeEventListener("keydown", onKey);
+  });
+
+  // 読んでいる時（本文にカーソルが無い時）のキー。Enter で書き始め、Ctrl/Cmd+F は本文全体を探せるアプリの検索を開く
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const v = viewRef.current;
+      if (!v || !mod || e.isComposing || e.defaultPrevented || e.shiftKey || e.altKey || isTypingTarget(e.target)) return;
+      if (document.querySelector(".palette-backdrop, .drawer-backdrop, .image-view, .diagram-view, .slides, .notice-pop, .menu")) return;
+      const cmd = e.metaKey || e.ctrlKey;
+      if (cmd && e.key.toLowerCase() === "f") {
+        e.preventDefault();
+        mod.openFind(v);
+      } else if (!cmd && e.key === "Enter" && !e.repeat && (e.target === document.body || e.target === article.current)) {
+        e.preventDefault();
+        mod.startWriting(v);
+      } else if (e.key === "Escape") mod.clearHits(v);
+    };
+    addEventListener("keydown", onKey);
+    return () => removeEventListener("keydown", onKey);
+  });
+
+  /** 見出しへ移動。URL の # も合わせる（そのままアドレス欄からコピーしても見出しの位置で開ける） */
+  const goHeading = (text: string, updateUrl = true) => {
+    const v = viewRef.current;
+    if (!v || !mod) return;
+    const h = findHeading(v.state.doc.toString(), text);
+    if (!h) return;
+    mod.scrollToLine(v, h.line);
+    if (updateUrl) setAnchor(id, h.text);
+  };
+  // 同じページ内の見出しリンク（/p/ID#見出し）をたどった時
+  const anchorNow = useAnchor();
+  useEffect(() => {
+    if (!viewRef.current || !mod) return; // 開いた時の位置はエディタを作る時に決める
+    const restore = takeRestore();
+    if (restore) mod.restoreSpot(viewRef.current, restore);
+    else if (anchorNow) goHeading(anchorNow, false);
+  }, [anchorNow]);
+  // 開いているページの中を、検索・お知らせから指した時
+  useEffect(
+    () =>
+      onJump(() => {
+        const jump = viewRef.current && takeJump(id);
+        if (jump) mod?.jumpTo(viewRef.current!, jump);
+      }),
+    [id, mod],
+  );
+
+  // 見ていない間に変わっていたら、変わった行に色を付ける。タブを裏に置いていた間の分も、戻ってきた時に出す
+  useEffect(() => {
+    setViewing(exists && visible ? id : null);
+    return () => setViewing(null);
+  }, [id, exists, visible]);
+  const changedAway = state.unseen.has(id);
+  useEffect(() => {
+    if (!exists || !mod || !visible || !changedAway) return;
+    void takeSeen(id).then((before) => {
+      const v = viewRef.current;
+      if (before === null || !v) return;
+      const c = mod.markChanges(v, before);
+      setChanges(c && { ...c, at: 0 });
+    });
+  }, [id, exists, mod, visible, changedAway]);
+  /** コピーできたら、押したボタン自身が ✓ に変わる（key は押したボタン） */
+  const [copied, markCopied] = useDone();
+  const copyLink = async (key: string, heading?: string) => {
+    const ok = await copyText(pageUrl(id, heading));
+    if (ok) markCopied(key);
+    else toast("コピーできませんでした");
+    return ok;
+  };
+  const [tocOpen, setTocOpen] = useState(false);
+  useDismiss(tocOpen, () => setTocOpen(false), ".toc, .toc-toggle");
+  const headings = useMemo(() => (page ? headingsOf(page.body) : []), [page?.body]);
+
+  const dragging = useFileDrop(id, mod, viewRef);
+
+  const tick = getTick();
+  const references = getReferenceTick(id);
+  const glossary = useMemo(() => glossaryOf(state.pages.values(), TEMPLATE_FOLDER), [references]);
+  useEffect(() => {
+    if (viewRef.current) mod?.refreshTerms(viewRef.current);
+  }, [glossary, mod]);
+  // 開いているページのお知らせは既読にする
+  useEffect(() => {
+    if (visible) markNoticesRead(id);
+  }, [id, tick, visible]);
+  const blank = !!page && isBlankNote(page.body);
+  // テンプレートを作る画面では、開発文書のひな形だけを出す（{{日付}} などは埋めずに入れる）
+  const makingTemplate = page?.folder === TEMPLATE_FOLDER;
+  const tpls = blank && !makingTemplate ? templates() : [];
+  /** 開発文書のテンプレート。押した時に読み込む */
+  const [devTpls, setDevTpls] = useState<DevTemplate[] | null>(null);
+  const templateName = (title: string) => title.replace(/\{\{[^}]*\}\}/g, "").trim();
+  const applyTemplate = (t: { title: string; body: string }) => {
+    if (!page) return;
+    const title = page.title.trim() || (makingTemplate ? t.title : fillTemplate(t.title, ""));
+    const body = makingTemplate ? t.body : fillTemplate(t.body, title);
+    editPage(id, { title, body });
+    if (viewRef.current && mod) mod.applyRemoteDoc(viewRef.current, body);
+    viewRef.current?.focus();
+  };
+
+  const folders = useMemo(() => allWorkspaces(state.pages.values()), [getWorkspaceTick()]);
+
+  if (!page) {
+    return (
+      <div class="notfound">
+        {missingChecked ? (
+          <>
+            <p>このページは見つかりません。削除されたか、まだ同期されていません。</p>
+            <a href="/trash" onClick={(e) => (e.preventDefault(), navigate("/trash"))}>
+              ゴミ箱を見る
+            </a>
+          </>
+        ) : (
+          <p class="muted">同期中…</p>
+        )}
+      </div>
+    );
+  }
+
+  const conflict = state.outbox.get(id)?.conflict;
+  const editors = editorsOf(id);
+
+  const content = (
+    <article class="page" ref={article} tabIndex={-1}>
+      <div class="page-meta">
+        <WorkspaceInput
+          key={id}
+          value={page.folder ?? ""}
+          all={folders}
+          onChange={(v) => {
+            editPage(id, { folder: v });
+            const folder = state.pages.get(id)?.folder ?? null;
+            if (folder !== page.folder) flashWorkspace(folder);
+          }}
+        />
+        <span class="spacer" />
+        {editors.length > 0 && (
+          <span class="presence" title="同時に編集すると、保存時に自動で統合します">
+            <span class="presence-dot" />
+            {editors.map((e) => nameOf(e.email)).join("、")}さんが編集中
+          </span>
+        )}
+        {voice.status !== "unavailable" && (
+          <button
+            class={"icon" + (voice.listening ? " is-rec" : "")}
+            title={voice.listening ? "音声入力を止める（Esc）" : `音声入力（${VOICE_KEY}）音声は端末の外に出しません`}
+            aria-pressed={voice.listening}
+            onClick={voice.toggle}
+          >
+            <Icon name="mic" />
+          </button>
+        )}
+        {headings.length >= 2 && (
+          <button class={"icon toc-toggle" + (tocOpen ? " is-on" : "")} title="目次" aria-expanded={tocOpen} aria-controls="page-toc" onClick={() => setTocOpen(!tocOpen)}>
+            <Icon name="toc" />
+          </button>
+        )}
+        <button class={"icon" + (pins.has(id) ? " is-on" : "")} title="ピン留め（自分だけ）" aria-pressed={pins.has(id)} onClick={(e) => {
+            const on = !pins.has(id);
+            pins.set(id, on);
+            if (on) stick(e.currentTarget.querySelector(".ic"));
+          }}>
+          <Icon name="pin" filled={pins.has(id)} />
+        </button>
+        <PageMenu
+          page={page}
+          copied={copied === "page"}
+          onCopyLink={() => copyLink("page")}
+          onHistory={() => setShowHistory(true)}
+          onFiles={() => setShowFiles(true)}
+          onSlides={() => setSlides(true)}
+          onAskRead={() => setAsking(true)}
+          onEditInfo={() => viewRef.current && mod?.editOkf(viewRef.current)}
+          onPrint={() => void print()}
+        />
+      </div>
+      {/* 長い題名もスマホで切れずに折り返すよう textarea にする（改行は入れさせない） */}
+      <textarea
+        ref={titleRef}
+        class="title-input"
+        rows={1}
+        value={page.title}
+        placeholder="無題"
+        onInput={(e) => {
+          const el = e.target as HTMLTextAreaElement;
+          if (el.value.includes("\n")) el.value = el.value.replace(/\r?\n/g, " ");
+          editPage(id, { title: el.value });
+          fitHeight(el);
+        }}
+        onKeyDown={(e) => {
+          const el = e.currentTarget;
+          // ↓ は1行に収まっている時か末尾にいる時だけエディタへ（折り返した題名の中では普通に下の行へ）
+          const down = e.key === "ArrowDown" && (el.selectionEnd === el.value.length || el.scrollHeight < 70);
+          if ((e.key === "Enter" || down) && !isImeKey(e)) {
+            e.preventDefault();
+            // keydown 中にフォーカスを移すと、この Enter がエディタに改行として入るので次のタスクで移す
+            setTimeout(() => {
+              const v = viewRef.current;
+              if (v) {
+                v.focus();
+                // 作成日時だけの新規ノートは日時の下から書き始める
+                v.dispatch({ selection: { anchor: isBlankNote(v.state.doc.toString()) ? v.state.doc.length : (mod?.bodyStart(v) ?? 0) } });
+              }
+            });
+          }
+        }}
+      />
+      <LastEdit page={page} onClick={() => setShowHistory(true)} />
+      <ReadBar id={id} asking={asking} onAsked={() => setAsking(false)} />
+      {conflict && <ConflictPanel id={id} mine={page.body} theirs={conflict.body} who={conflict.updatedBy} />}
+      {changes && (
+        <div class="changes" role="status">
+          <span>
+            前に見た時から<b>{changes.count}か所</b>変わりました
+            <span class="muted">
+              {[changes.added && `追加・変更 ${changes.added}行`, changes.removed && `削除・変更前 ${changes.removed}行`].filter(Boolean).join("、")}
+            </span>
+          </span>
+          <button
+            onClick={() => {
+              if (viewRef.current) mod?.showChange(viewRef.current, changes.at);
+              setChanges({ ...changes, at: changes.at + 1 });
+            }}
+          >
+            {changes.at ? "次の変更へ" : "変更を見る"}
+          </button>
+          <button
+            class="icon"
+            title="色を消す"
+            aria-label="色を消す"
+            onClick={() => {
+              if (viewRef.current) mod?.clearChanges(viewRef.current);
+              setChanges(null);
+            }}
+          >
+            <Icon name="close" size={15} />
+          </button>
+        </div>
+      )}
+      {blank && (
+        <div class="templates">
+          <span class="muted">テンプレートから始める：</span>
+          {tpls.map((t) => (
+            <button key={t.id} onClick={() => applyTemplate(t)}>{templateName(t.title) || "無題"}</button>
+          ))}
+          {devTpls ? (
+            devTpls.filter((d) => !tpls.some((t) => templateName(t.title) === d.name)).map((d) => <button key={d.name} onClick={() => applyTemplate(d)}>{d.name}</button>)
+          ) : (
+            <button class="is-more" onClick={() => void import("../templates/domain/devTemplates").then((m) => setDevTpls(m.DEV_TEMPLATES))}>
+              開発文書…
+            </button>
+          )}
+        </div>
+      )}
+      {dragging && <div class="drop-hint">ここに落とすと添付します（PDF・Excel・画像など、100MBまで）。.md は新しいページになります</div>}
+      <div class="editor-host" ref={host} />
+      {mod && <FormatBar view={() => viewRef.current} formats={mod.FORMATS} />}
+      {page && page.folder !== TEMPLATE_FOLDER && <TeamsTalks folder={page.folder} />}
+      <Backlinks page={page} />
+      {diagram && <DiagramView svg={diagram} onClose={() => setDiagram(null)} />}
+      {image && !image.edit && <ImageView {...image} onClose={() => setImage(null)} onEdit={canDraw(image.src) ? () => setImage({ ...image, edit: true }) : undefined} />}
+      {image?.edit && (
+        <ImageEdit
+          {...image}
+          pageId={id}
+          onClose={() => setImage(null)}
+          onSave={(url) => {
+            if (viewRef.current && mod) mod.replaceUrl(viewRef.current, image.src, url);
+          }}
+        />
+      )}
+      {slides && mod && <SlideView title={page.title} body={page.body} render={(text, done) => mod.renderRead(text, { pages: () => state.pages.values(), fileUrl, navigate: (path) => (setSlides(false), navigate(path)) }, { embeds: true, done })} onClose={() => setSlides(false)} />}
+      {pdf && <PdfView {...pdf} onClose={() => setPdf(null)} />}
+      {showFiles && <Attachments page={page} onClose={() => setShowFiles(false)} />}
+      {showHistory && (
+        <History
+          current={page}
+          onClose={() => setShowHistory(false)}
+          onRestore={(title, body) => {
+            setShowHistory(false);
+            restoreFromHistory(id, title, body);
+            if (viewRef.current && mod) mod.applyRemoteDoc(viewRef.current, body);
+          }}
+        />
+      )}
+    </article>
+  );
+
+  return (
+    <div class="page-layout">
+      {content}
+      {headings.length >= 2 && (
+        <nav id="page-toc" class={"toc" + (tocOpen ? " is-open" : "")} aria-label="目次">
+          <div class="toc-head">目次</div>
+          {headings.map((h, i) => (
+            <div key={i} class={`toc-item lv${h.level}`}>
+              <a
+                href={pageUrl(id, h.text)}
+                onClick={(e) => {
+                  e.preventDefault();
+                  goHeading(h.text);
+                  setTocOpen(false);
+                }}
+              >
+                {h.text}
+              </a>
+              <button class={"toc-copy" + (copied === `h${i}` ? " did" : "")} title="この見出しへのリンクをコピー（Teams やメールに貼るとこの位置で開きます）" onClick={() => void copyLink(`h${i}`, h.text)}>
+                <Icon name={copied === `h${i}` ? "done" : "link"} size={14} />
+              </button>
+            </div>
+          ))}
+        </nav>
+      )}
+    </div>
+  );
+}

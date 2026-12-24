@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Page } from "../shared/types";
-import { dateTime, isNoteHead, placeLabel, quoteBody, splitMessage, talksIn, teamsPlace } from "../src/lib/teamsLink";
+import { dateTime, isNoteHead, placeLabel, quoteBody, splitMessage, talksIn, teamsPlace } from "../src/features/teams/domain/teamsLink";
 
 const AT = new Date(2026, 11, 24, 15, 30).getTime();
 const chat = (thread: string, at = AT) => `https://teams.microsoft.com/l/message/${thread}/${at}?context=%7B%22contextType%22%3A%22chat%22%7D`;

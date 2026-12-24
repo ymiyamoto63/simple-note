@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { findTerms, locate } from "../src/lib/find";
-import { matcher, parsePeriod, parseQuery } from "../src/lib/query";
+import { findTerms, locate } from "../src/note/find";
+import { matcher, parsePeriod, parseQuery } from "../src/features/search/domain/query";
 
 const texts = (body: string, terms: string[]) => findTerms(body, terms).map((r) => body.slice(r.from, r.to));
 

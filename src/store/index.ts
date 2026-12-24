@@ -1,0 +1,22 @@
+/**
+ * ローカル優先のストア。画面・機能からはここだけを読む（中の分け方は外に見せない）。
+ * - 全ページをメモリに持ち、画面はここから同期的に描く（遷移・検索で待たない）
+ * - 変更は即メモリと IndexedDB に入れ、outbox に積んで少し止まったらサーバーへ送る（send.ts）
+ * - 他の人の変更は、中継からの「変わった」の合図か定期確認で、サーバーの差分を取りに行く（pull.ts）
+ */
+export { type OutboxItem, type SaveState, type Notice, state, subscribe, getTick, getWorkspaceTick, getReferenceTick, notify, subscribePage } from "./state";
+export { recordUndo, undo, redo } from "./undo";
+export { pins, isWatched, setWatched, rememberMine, touchRecent, loadToggles, saveToggles } from "./mine";
+export { markNoticesRead, unreadCount } from "./notices";
+export { setViewing, takeSeen } from "./seen";
+export { watchPresence, pingEditing, editorsOf } from "./presence";
+export { scheduleFlush, saveNow, type Unsaved, unsavedPages, retrySave, chooseVersion } from "./send";
+export { pull } from "./pull";
+export { deletePage, restorePage, listTrash, purgePage } from "./trash";
+export { checkTask, people, createPage, copyPages, movePages, editPage, replaceInPage, restoreFromHistory } from "./pages";
+export { renameWorkspace, deleteWorkspace } from "./workspaces";
+export { backlinksOf, mentionsOf } from "./links";
+export { TEMPLATE_FOLDER, templates, fillTemplate } from "./templates";
+export { pageFiles, removeFile, uploadFile, fileUrl } from "./files";
+export { usedNames, serverStatus, listVersions, versionContent, fetchReads, sendAskRead, sendMarkRead } from "./server";
+export { onReadsChanged, boot, login } from "./boot";

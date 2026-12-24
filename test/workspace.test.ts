@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Page } from "../shared/types";
-import { allWorkspaces, ancestors, buildTree, droppedInto, folderAfterWorkspaceDeletion, isUnder, movedFolder } from "../src/lib/workspace";
+import { allWorkspaces, ancestors, buildTree, droppedInto, folderAfterWorkspaceDeletion, isUnder, movedFolder } from "../src/note/workspace";
 
 const page = (id: string, title: string, folder: string | null): Page => ({
   id, title, body: "", folder, pinned: false, etag: null, itemId: null, updatedBy: "", createdAt: 0, updatedAt: 0,

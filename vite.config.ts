@@ -2,13 +2,13 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { defineConfig, type Rolldown } from "vite";
 import preact from "@preact/preset-vite";
-import { defaultHosts, ensureLocalCerts } from "./server/tls.ts";
+import { defaultHosts, ensureLocalCerts } from "./server/http/tls.ts";
 
 // `npm run dev:https` の時だけ、サーバーと同じローカル CA（./data/tls）の証明書で https にし、LAN の他の端末からも開けるようにする。
 // スマホでマイク・クリップボードを試す用（PC の localhost は http のままでも使える）
 const tls = process.env.DEV_HTTPS === "1" ? ensureLocalCerts("data/tls", defaultHosts(process.env.TLS_HOSTS)) : null;
 
-/** エディタ（後から読み込む）と、それが直に使う部品のファイル */
+/** エディタ（後から読み込む）と、それが直に使う部品のファイル。サーバーが止まっていても手元のページを書き出せるよう、zip の部品も含める */
 function editorFiles(bundle: Rolldown.OutputBundle): string[] {
   const files = new Set<string>();
   const add = (name: string) => {
@@ -19,6 +19,9 @@ function editorFiles(bundle: Rolldown.OutputBundle): string[] {
   };
   for (const c of Object.values(bundle)) if (c.type === "chunk" && c.facadeModuleId?.replaceAll("\\", "/").endsWith("/src/editor/index.ts")) add(c.fileName);
   if (!files.size) throw new Error("エディタの部品が見つかりません（src/editor/index.ts）");
+  const zip = Object.values(bundle).find((c) => c.type === "chunk" && c.moduleIds.some((id) => id.replaceAll("\\", "/").includes("/node_modules/fflate/")));
+  if (!zip) throw new Error("zip の部品が見つかりません（fflate）");
+  add(zip.fileName);
   return [...files].map((f) => `/${f}`);
 }
 

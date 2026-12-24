@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { codeLang, fenced } from "../src/lib/codePaste";
+import { codeLang, fenced } from "../src/editor/codePaste";
 
 describe("貼った文字がコードか", () => {
   it.each([

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayOff, holidayName } from "../src/lib/holiday";
+import { dayOff, holidayName } from "../src/features/tasks/domain/holiday";
 
 /** 内閣府「国民の祝日」の一覧と同じになること */
 const YEARS: Record<number, string> = {

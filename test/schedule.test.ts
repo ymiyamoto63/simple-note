@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { dayOf } from "../src/lib/due";
-import { dayWidth, isNumberColumn, readSchedule, scheduleColumns, ticks } from "../src/lib/schedule";
+import { dayOf } from "../src/features/tasks/domain/due";
+import { dayWidth, isNumberColumn, readSchedule, scheduleColumns, ticks } from "../src/features/schedule/domain/schedule";
 
 const now = new Date(2026, 11, 24);
 const ymd = (d: Date | null) => d && `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;

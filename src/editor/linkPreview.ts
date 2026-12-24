@@ -1,8 +1,8 @@
 import { ViewPlugin } from "@codemirror/view";
 import { readOkf } from "../../shared/okf";
-import { fenceScanner } from "../lib/fence";
-import { findHeading } from "../lib/headings";
-import { isBlankNote } from "../lib/newNote";
+import { fenceScanner } from "../note/fence";
+import { findHeading } from "../note/headings";
+import { isBlankNote } from "../note/newNote";
 import { markdownToHtml } from "./copyHtml";
 import { editorEnv } from "./env";
 
@@ -12,7 +12,7 @@ const WAIT = 350;
 const LINES = 14;
 
 /** 小窓に出す部分。作成日時の行とメタデータは飛ばし、コードブロックの途中で切れたら閉じる */
-export function excerpt(body: string, heading = ""): string {
+function excerpt(body: string, heading = ""): string {
   const at = heading ? findHeading(body, heading) : null;
   let lines = (at ? body.split("\n").slice(at.line - 1) : body.slice(readOkf(body)?.end ?? 0).split("\n")).map((l) => (l.length > 300 ? l.slice(0, 300) + "…" : l));
   if (!at && lines[0]?.trim() && isBlankNote(lines[0])) lines = lines.slice(1);

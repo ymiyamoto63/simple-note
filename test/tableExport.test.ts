@@ -1,6 +1,6 @@
 import { strFromU8, unzipSync } from "fflate";
 import { describe, expect, it } from "vitest";
-import { toCsv, toXlsx } from "../src/lib/tableExport";
+import { toCsv, toXlsx } from "../src/features/tables/domain/tableExport";
 
 const rows = [
   ["品目", "金額", "メモ"],
