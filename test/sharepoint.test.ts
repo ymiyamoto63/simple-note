@@ -76,6 +76,32 @@ describe("SharePoint への自動コピー", () => {
     expect(log).toEqual([]);
   });
 
+  it("ゴミ箱から完全に消したページと添付は、コピーも消す", async () => {
+    const db = new Db(":memory:");
+    const log: string[] = [];
+    const graph = {
+      json: async (path: string) => (path.includes("drives") ? { value: [{ id: "d1", name: "n" }] } : { id: "s" }),
+      async raw(path: string, init: RequestInit) {
+        log.push(`${init.method} ${decodeURIComponent(path.replace(/^\/drives\/d1\/root:\//, "").replace(/:\/content$/, ""))}`);
+        return new Response(null, { status: 200 });
+      },
+    } as unknown as Graph;
+    const sp = sharepointCopy(db, graph, { site: "x", library: "n" }, dir, { info() {} } as unknown as Console);
+    const id = "D".repeat(26);
+    db.save({ id, title: "機密", body: "", folder: null, pinned: false, createdAt: 0 }, null, "x");
+    await sp.run();
+    log.length = 0;
+    // 次のコピーを待たずに、ゴミ箱へ移してすぐ消す
+    db.trash(id, "x");
+    db.purgeOne(id);
+    db.removeFile("f.xlsx", 0);
+    await sp.run();
+    expect(log).toEqual(["DELETE 機密.md", "PUT index.md", "DELETE attachments/f.xlsx"]);
+    log.length = 0;
+    await sp.run();
+    expect(log).toEqual([]);
+  });
+
   it("同名のページを保存し直しても名前を変えず、大文字小文字だけの改名で消さない", async () => {
     const db = new Db(":memory:");
     const log: string[] = [];

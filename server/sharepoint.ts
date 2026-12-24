@@ -105,6 +105,14 @@ export function sharepointCopy(db: Db, graph: Graph, cfg: CopyConfig, dataDir: s
           failed.push({ id: r.id, title: r.title || "無題", error: e.message.slice(0, 200) });
         }
       }
+      // ゴミ箱から完全に消したページで、まだコピーが残っているもの
+      const orphans = db.sql.prepare("SELECT page_id, path FROM exports WHERE page_id NOT IN (SELECT id FROM pages)").all() as { page_id: string; path: string }[];
+      for (const o of orphans) {
+        await remove(driveId, o.path);
+        db.sql.prepare("DELETE FROM exports WHERE page_id = ?").run(o.page_id);
+        taken.delete(o.path.toLowerCase());
+        removed++;
+      }
       db.set("sp:failed", failed);
       const paths = new Map((db.sql.prepare("SELECT page_id, path FROM exports").all() as { page_id: string; path: string }[]).map((r) => [r.page_id, r.path]));
       const index = okfIndex(db.pageHeads().flatMap((p) => {
@@ -125,6 +133,10 @@ export function sharepointCopy(db: Db, graph: Graph, cfg: CopyConfig, dataDir: s
       db.set("sp:seq", target);
       db.set("sp:format", format);
 
+      for (const name of db.removedFiles("sharepoint")) {
+        await remove(driveId, `attachments/${name}`);
+        db.fileRemovedFrom("sharepoint", name);
+      }
       const files = db.sql.prepare("SELECT name FROM files WHERE exported = 0").all() as { name: string }[];
       let copied = 0;
       for (const f of files) {

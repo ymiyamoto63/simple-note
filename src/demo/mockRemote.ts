@@ -138,6 +138,10 @@ export const mockRemote: Remote = {
       .filter((f) => f.trashed)
       .map((f) => ({ itemId: f.page.itemId!, title: f.page.title, deletedAt: f.trashed!, deletedBy: ME }));
   },
+  async purge(itemId) {
+    delete db.files[itemId];
+    persist();
+  },
   async versions(p): Promise<VersionMeta[]> {
     const f = p.itemId ? db.files[p.itemId] : null;
     const out: VersionMeta[] = [];

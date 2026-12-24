@@ -25,3 +25,5 @@ export function fitHeight(el: HTMLTextAreaElement | null) {
   el.style.height = "auto";
   el.style.height = el.scrollHeight + "px";
 }
+
+export const fileSize = (n: number) => (n >= 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(1)} GB` : n >= 1024 ** 2 ? `${Math.round(n / 1024 ** 2)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);

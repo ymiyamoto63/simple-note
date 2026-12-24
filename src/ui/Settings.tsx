@@ -5,9 +5,8 @@ import { serverStatus, state } from "../lib/store";
 import { setTheme } from "../lib/theme";
 import { NameForm } from "./NameForm";
 import { useTheme } from "./useTheme";
-import { timeAgo } from "./util";
+import { fileSize as size, timeAgo } from "./util";
 
-const size = (n: number) => (n >= 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(1)} GB` : n >= 1024 ** 2 ? `${Math.round(n / 1024 ** 2)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 const when = (t: number) => new Date(t).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
 const space = (d: DiskSpace) => (d ? `空き ${size(d.free)} / ${size(d.total)}` : "分かりません");
 
@@ -77,7 +76,10 @@ export function Settings() {
               {b && (
                 <>
                   <dt>バックアップ先のディスク</dt>
-                  <dd>{space(status.backupDisk)}</dd>
+                  <dd>
+                    {space(status.backupDisk)}
+                    {status.sameDisk && <div class="muted">本体と同じディスクのようです。故障すると両方失うので、NAS など別のディスクを勧めます（.env の BACKUP_PATH）</div>}
+                  </dd>
                 </>
               )}
             </dl>

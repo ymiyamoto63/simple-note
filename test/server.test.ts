@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { createApp } from "../server/app.ts";
 import { Db } from "../server/db.ts";
+import { allowedHost } from "../server/hosts.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "notes-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -28,6 +29,72 @@ describe("添付を保存する時の名前", () => {
     expect(await name(`?name=${encodeURIComponent("12月の見積")}`)).toBe("attachment; filename*=UTF-8''12月の見積.xlsx");
     expect(await name(`?name=${encodeURIComponent("a/b\r\n\"x.exe")}`)).toBe("attachment; filename*=UTF-8''a_b___x.exe.xlsx");
     expect(await name("")).toBe("attachment");
+  });
+});
+
+describe("開く名前と、よそのサイトからの通信", () => {
+  const names = ["notes.example.co.jp", "*.corp.example.com"];
+  it.each([
+    ["192.168.1.10:8080", true],
+    ["[fe80::1]:8443", true],
+    ["localhost:8080", true],
+    ["notes-server:8080", true],
+    ["notes.example.local", true],
+    ["NOTES.example.co.jp:8443", true],
+    ["a.corp.example.com", true],
+    ["a.b.corp.example.com", false],
+    ["corp.example.com", false],
+    ["evil.example", false],
+    ["notes.example.co.jp.evil.example", false],
+    ["", false],
+  ])("%s → %s", (host, ok) => expect(allowedHost(host, names)).toBe(ok));
+
+  it("知らない名前では中身を返さず、よそのサイトからの書き込みを断る", async () => {
+    const { app } = setup();
+    const res = await app.request("/api/pages?since=0", { headers: { host: "evil.example" } });
+    expect(res.status).toBe(503);
+    expect(await res.text()).toContain("TLS_HOSTS に evil.example");
+    const post = (origin: string) => app.request("/api/files", { method: "POST", headers: { host: "notes:8080", origin }, body: "x" });
+    expect((await post("https://evil.example")).status).toBe(403);
+    expect((await post("null")).status).toBe(403);
+    expect((await post("http://notes:8080")).status).toBe(200);
+  });
+});
+
+describe("添付を完全に消す", () => {
+  it("ゴミ箱のページを消すと、そのページだけで使っていた添付も消える", async () => {
+    const { app, put } = setup();
+    const only = await upload(app, "only.xlsx");
+    const old = await upload(app, "old.xlsx");
+    const shared = await upload(app, "shared.xlsx");
+    const e = (await (await put(ID, { title: "a", body: `[見積](${only}) [前](${old}) [共通](${shared})`, baseEtag: null })).json()).etag;
+    await put(ID, { title: "a", body: `[見積](${only}) [共通](${shared})`, baseEtag: e }, "鈴木");
+    await put("01JTESTPAGE000000000000001", { title: "b", body: `[共通](${shared})`, baseEtag: null });
+    expect(await (await app.request(`/api/pages/${ID}/files`)).json()).toMatchObject([
+      { label: "見積", current: true, others: 0 },
+      { label: "共通", current: true, others: 1 },
+      { label: "前", current: false, others: 0 },
+    ]);
+    const purge = () => app.request(`/api/trash/${ID}`, { method: "DELETE" });
+    expect((await purge()).status).toBe(404); // ゴミ箱に無い
+    await app.request(`/api/pages/${ID}`, { method: "DELETE" });
+    expect((await purge()).status).toBe(204);
+    expect(await Promise.all([only, old, shared].map(async (u) => (await app.request(u)).status))).toEqual([404, 404, 200]);
+  });
+
+  it("添付だけを消し、同じ物を貼り直せる", async () => {
+    const { app, db } = setup();
+    const url = await upload(app, "secret.xlsx");
+    const name = url.slice(3);
+    const remove = (n: string) => app.request(`/api/files/${n}`, { method: "DELETE" });
+    expect((await remove("..%2Fnotes.db")).status).toBe(404);
+    expect((await remove(name)).status).toBe(204);
+    expect((await app.request(url)).status).toBe(404);
+    expect(db.removedFiles("backup")).toEqual([name]);
+    expect(db.removedFiles("sharepoint")).toEqual([name]);
+    expect(await upload(app, "secret.xlsx")).toBe(url);
+    expect((await app.request(url)).status).toBe(200);
+    expect(db.removedFiles("backup")).toEqual([]);
   });
 });
 
@@ -119,7 +186,7 @@ describe("社内サーバー API", () => {
     await put(ID, { title: "a", body: "x", baseEtag: null });
     const seen = db.seq;
     db.trash(ID, "佐藤", 0);
-    expect(db.purge()).toBe(1);
+    expect(db.purge()).toEqual({ pages: 1, files: [] });
     expect(db.changes(seen).removed).toEqual([ID]);
     expect(db.changes(0).removed).toEqual([]);
     // 書き残しが後から届いて作り直されたら、消えたとは伝えない

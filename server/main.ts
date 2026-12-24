@@ -12,6 +12,9 @@ import { Db } from "./db.ts";
 import { folderCopy } from "./folder-copy.ts";
 import { graphClient } from "./graph.ts";
 import { meetingImporter } from "./meetings.ts";
+import { allowedHost, ownOrigin } from "./hosts.ts";
+import { removeFile } from "./files.ts";
+import { settingsText } from "./settings.ts";
 import { sharepointCopy } from "./sharepoint.ts";
 import { defaultHosts, ensureLocalCerts, loadCerts, type TlsFiles } from "./tls.ts";
 
@@ -58,13 +61,15 @@ const hub: Hub = {
 
 const keepDays = Number(env.BACKUP_KEEP_DAYS || 14);
 const BACKUP_DIR = env.BACKUP_DIR ?? "/backups";
+/** 利用者がこのサーバーを開く名前（TLS_HOSTS・この機械の名前・証明書にある名前） */
+const hostNames = () => [...defaultHosts(env.TLS_HOSTS), ...(tls?.hosts ?? [])];
 const app = createApp(db, hub, DATA_DIR, STATIC_DIR, tls ? { httpsPort: PUBLIC_HTTPS_PORT, caCert: tls.ca } : null, {
   dataDir: DATA_DIR,
   backupDir: keepDays > 0 ? BACKUP_DIR : null,
   keepDays,
   startedAt: Date.now(),
   sharepoint: !!(env.M365_TENANT_ID && env.M365_CLIENT_ID && env.M365_CLIENT_SECRET && env.SP_SITE),
-});
+}, hostNames);
 const httpServer = serve(
   { fetch: (req, e) => (tls && httpsRedirect(req, PUBLIC_HTTPS_PORT)) || app.fetch(req, e), port: PORT, hostname: "0.0.0.0" },
   (i) => console.info(`軽量ノート: http://0.0.0.0:${i.port}${tls ? "（画面は https へ転送）" : ""}`),
@@ -95,7 +100,8 @@ if (httpsServer) {
 const wss = new WebSocketServer({ noServer: true, maxPayload: 4096 });
 function onUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer) {
   const url = URL.parse(req.url ?? "/", "http://x");
-  if (url?.pathname !== "/api/ws") return socket.destroy();
+  const host = req.headers.host ?? "";
+  if (url?.pathname !== "/api/ws" || !allowedHost(host, hostNames()) || !ownOrigin(req.headers.origin, host, hostNames())) return socket.destroy();
   wss.handleUpgrade(req, socket, head, (ws) => {
     const c: Client = { ws, id: url.searchParams.get("client") || randomUUID(), name: userName(url.searchParams.get("name") ?? "") };
     clients.add(c);
@@ -142,13 +148,14 @@ const every = (ms: number, name: string, fn: () => Promise<unknown>) => {
 };
 
 every(6 * 3600_000, "purge", async () => {
-  const n = db.purge();
-  if (n) console.info(`[purge] ゴミ箱から ${n} ページを完全に削除`);
+  const { pages, files } = db.purge();
+  for (const name of files) removeFile(db, DATA_DIR, name, keepDays * 86400_000);
+  if (pages) console.info(`[purge] ゴミ箱から ${pages} ページと添付 ${files.length} 件を完全に削除`);
 });
 
 // 毎晩のバックアップ（BACKUP_DIR、既定 /backups。compose では ./backups）。BACKUP_KEEP_DAYS=0 で止める
 if (keepDays > 0) {
-  const backup = backupJob(db, { dir: BACKUP_DIR, dataDir: DATA_DIR, keepDays, hour: Number(env.BACKUP_HOUR || 3) });
+  const backup = backupJob(db, { dir: BACKUP_DIR, dataDir: DATA_DIR, keepDays, hour: Number(env.BACKUP_HOUR || 3), settings: settingsText(env), certs: useOwnCert ? [env.TLS_CERT!, env.TLS_KEY!] : [] });
   every(10 * 60_000, "backup", async () => {
     if (backup.due()) backup.run();
   });

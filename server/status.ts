@@ -1,4 +1,4 @@
-import { statfsSync } from "node:fs";
+import { statfsSync, statSync } from "node:fs";
 import type { ServerStatus } from "../shared/types.ts";
 import type { BackupError, BackupResult } from "./backup.ts";
 import type { CopyFailure } from "./sharepoint.ts";
@@ -20,6 +20,14 @@ function disk(dir: string) {
   }
 }
 
+function onSameDisk(a: string, b: string) {
+  try {
+    return statSync(a).dev === statSync(b).dev;
+  } catch {
+    return false;
+  }
+}
+
 /** サーバーの調子。設定の画面と、困った時だけホームに出す知らせに使う */
 export function serverStatus(db: Db, cfg: StatusConfig, now = Date.now()): ServerStatus {
   const last = db.get<BackupResult>("backup:last");
@@ -36,5 +44,5 @@ export function serverStatus(db: Db, cfg: StatusConfig, now = Date.now()): Serve
   if (backupDisk && backupDisk.free < LOW_BYTES) warnings.push("バックアップ先のディスクの空きが 1GB を切りました");
   const skipped = cfg.sharepoint ? (db.get<CopyFailure[]>("sp:failed") ?? []).map(({ title, error }) => ({ title, error })) : [];
   if (skipped.length) warnings.push(`SharePoint にコピーできていないページや添付が${skipped.length}件あります`);
-  return { skipped, backup: cfg.backupDir ? { last, error, keepDays: cfg.keepDays } : null, dataDisk, backupDisk, warnings };
+  return { skipped, backup: cfg.backupDir ? { last, error, keepDays: cfg.keepDays } : null, dataDisk, backupDisk, sameDisk: !!cfg.backupDir && onSameDisk(cfg.dataDir, cfg.backupDir), warnings };
 }

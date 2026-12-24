@@ -1,5 +1,5 @@
-import { copyFileSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { basename, join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import type { Db } from "./db.ts";
@@ -8,10 +8,11 @@ import type { Db } from "./db.ts";
  * 毎晩の自動バックアップ。
  *   <BACKUP_DIR>/notes-YYYY-MM-DD.db   … その日の DB（SQLite の VACUUM INTO で、動かしたまま安全にコピー）
  *   <BACKUP_DIR>/files/                … 添付（中身の sha256 が名前で変わらないので、新しい物だけ足していく）
- * 指定した日数より古い DB は消す。添付は消さない（どの日の DB からでも戻せるように）。
+ *   <BACKUP_DIR>/settings/             … .env の控え（env.txt）と、証明書（tls/）
+ * 指定した日数より古い DB は消す。添付は、アプリで完全に消したものだけを消す（それ以外は、どの日の DB からでも戻せるように残す）。
  * BACKUP_DIR は ./data とは別のディスク（NAS など）にしておくのがおすすめ。
  */
-export type BackupConfig = { dir: string; dataDir: string; keepDays: number; hour: number };
+export type BackupConfig = { dir: string; dataDir: string; keepDays: number; hour: number; settings?: string; certs?: string[] };
 
 /** 最後に成功したバックアップ（kv の backup:last）と、その後の失敗（backup:error。成功すると消える） */
 export type BackupResult = { at: number; name: string; size: number; pages: number };
@@ -70,6 +71,11 @@ export function backupJob(db: Db, cfg: BackupConfig, log = console) {
         }
       }
     }
+    for (const name of db.removedFiles("backup", now.getTime())) {
+      rmSync(join(cfg.dir, "files", name), { force: true });
+      db.fileRemovedFrom("backup", name);
+    }
+    copySettings();
     // DB は最後に名前を付ける。ここまで来ていなければ due() が次の回でやり直す
     renameSync(tmp, join(cfg.dir, name));
 
@@ -87,6 +93,24 @@ export function backupJob(db: Db, cfg: BackupConfig, log = console) {
     log.info(`[backup] ${name}（${Math.round(size / 1024)} KB）、添付 ${copied} 件を追加、古い ${removed} 件を削除`);
     db.set("backup:last", { at: now.getTime(), name, size, pages } satisfies BackupResult);
     return { name, copied, removed };
+  }
+
+  /** サーバーを作り直す時に要る物。証明書の鍵が入るので、持ち主だけが読めるようにする */
+  function copySettings() {
+    const dir = join(cfg.dir, "settings");
+    const write = (to: string, body: Buffer | string) => {
+      rmSync(`${to}.tmp`, { force: true });
+      writeFileSync(`${to}.tmp`, body, { mode: 0o600 });
+      renameSync(`${to}.tmp`, to);
+    };
+    const own = join(cfg.dataDir, "tls");
+    const certs = new Set([...(existsSync(own) ? readdirSync(own).map((f) => join(own, f)) : []), ...(cfg.certs ?? [])].filter((f) => existsSync(f) && statSync(f).isFile()));
+    if (certs.size) mkdirSync(join(dir, "tls"), { recursive: true, mode: 0o700 });
+    for (const f of certs) write(join(dir, "tls", basename(f)), readFileSync(f));
+    if (cfg.settings) {
+      mkdirSync(dir, { recursive: true, mode: 0o700 });
+      write(join(dir, "env.txt"), cfg.settings);
+    }
   }
 
   return { due, run };
