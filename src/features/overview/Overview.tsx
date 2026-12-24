@@ -1,6 +1,8 @@
 import type { ComponentChildren } from "preact";
-import { useMemo, useState } from "preact/hooks";
+import { lazy, Suspense } from "preact/compat";
+import { useEffect, useMemo, useState } from "preact/hooks";
 import type { Page } from "../../../shared/types";
+import { addCommands } from "../../kit/commands";
 import { Icon } from "../../kit/icons";
 import { navigate } from "../../kit/router";
 import { nameOf, timeAgo } from "../../kit/util";
@@ -13,6 +15,7 @@ import { daysLeft, dueLabel, dueOf, withoutDue } from "../tasks/domain/due";
 import { openTasks } from "../tasks/Tasks";
 import { TeamsTalks } from "../teams/TeamsTalks";
 
+const Digest = lazy(() => import("../copilot/Digest").then((m) => ({ default: m.Digest })));
 const FEW = 5;
 const lastName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
@@ -61,6 +64,8 @@ export function Overview({ path }: { path: string }) {
       children: allWorkspaces(pages).filter((ws) => isUnder(ws, path) && ws.split("/").length === depth),
     };
   }, [tick, path]);
+  const [digest, setDigest] = useState(false);
+  useEffect(() => addCommands(() => [{ label: "近況をまとめる", keys: "copilot digest きんきょう 週報 しゅうほう 引き継ぎ AI", hint: "Copilot", run: () => setDigest(true) }]), []);
   const mark = ({ page, d }: { page: Page; d: Decision }) => (
     <button class="overview-row" title="書いてある場所を開く" onClick={() => openAt(page.id, { line: d.raw })}>
       <span class="overview-text">{d.text}</span>
@@ -82,11 +87,22 @@ export function Overview({ path }: { path: string }) {
       </nav>
       <div class="overview-head">
         <h1>{lastName(path)}</h1>
+        {pages.length > 0 && (
+          <button class="ghost small" title="最近の更新・やること・未決を Copilot に渡して、週報や引き継ぎの文章にします" aria-expanded={digest} onClick={() => setDigest(!digest)}>
+            <Icon name="sparkle" size={14} />
+            近況をまとめる
+          </button>
+        )}
         <button class="ghost small" onClick={() => newPage("", path)}>
           <Icon name="plus" size={14} />
           ページを作る
         </button>
       </div>
+      {digest && (
+        <Suspense fallback={null}>
+          <Digest workspace={path} pages={pages} tasks={tasks} open={open} decided={decided} onClose={() => setDigest(false)} />
+        </Suspense>
+      )}
       {children.length > 0 && (
         <p class="overview-children">
           {children.map((ws) => (

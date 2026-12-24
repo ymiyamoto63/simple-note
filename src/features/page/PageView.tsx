@@ -1,13 +1,14 @@
 import { Icon } from "../../kit/icons";
 import { useVisible } from "../../kit/useVisible";
 import { openCopilot, sendToCopilot } from "../copilot/window";
-import { MinutesPanel } from "../copilot/MinutesPanel";
+import type { PanelKind } from "../copilot/domain/panels";
 import { useVoice } from "../voice/useVoice";
 import { Backlinks } from "./Backlinks";
 import { ConflictPanel } from "./ConflictPanel";
 import { useEditor } from "./editorModule";
 import { PageMenu } from "./PageMenu";
 import { useFileDrop } from "./useFileDrop";
+import { lazy, Suspense } from "preact/compat";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { isImeKey } from "../../kit/ime";
 import { allWorkspaces } from "../../note/workspace";
@@ -72,6 +73,9 @@ import { copilotPrompts, copilotUrl, openPromptPage } from "../copilot/promptPag
 const VOICE_KEY = isMac ? "⌘⇧Space" : "Ctrl+Shift+Space";
 /** 最近開いたページの、取り消しの記録（この画面を閉じるまで） */
 const undoStates = new Map<string, unknown>();
+/** 右クリックから最後に Copilot へ渡した部分（ページごと） */
+const lastSent = new Map<string, { part: string; from: number }>();
+const PagePanel = lazy(() => import("../copilot/PagePanel").then((m) => ({ default: m.PagePanel })));
 
 export function PageView({ id }: { id: string }) {
   useStore();
@@ -93,12 +97,15 @@ export function PageView({ id }: { id: string }) {
   const [asking, setAsking] = useState(false);
   /** 前に見た時からの変更。at は次に見せる場所の番号 */
   const [changes, setChanges] = useState<{ count: number; added: number; removed: number; at: number } | null>(null);
-  /** Copilot で議事録を仕上げている。part は選んだ部分（選んでいなければ空） */
-  const [minutes, setMinutes] = useState<{ part: string } | null>(null);
-  const startMinutes = () => {
+  /** Copilot との受け渡し。part は選んだ部分（選んでいなければ空）、from はその位置 */
+  const [copilot, setCopilot] = useState<{ kind: PanelKind; part: string; from: number } | null>(null);
+  const startCopilot = (kind: PanelKind) => {
     const v = viewRef.current;
     const { from = 0, to = 0 } = v?.state.selection.main ?? {};
-    setMinutes({ part: v?.state.sliceDoc(from, to).trim() ?? "" });
+    const part = v?.state.sliceDoc(from, to).trim() ?? "";
+    // 答えを貼る時は、選び直していなければ、さっき渡した部分と比べる
+    const sent = kind === "answer" && !part ? lastSent.get(id) : undefined;
+    setCopilot({ kind, ...(sent && v?.state.doc.toString().includes(sent.part) ? sent : { part, from }) });
   };
   const visible = useVisible();
 
@@ -141,7 +148,12 @@ export function PageView({ id }: { id: string }) {
         openDiagram: setDiagram,
         openPdf: (url, name) => setPdf({ url, name }),
         title: () => state.pages.get(id)?.title ?? "",
-        copilot: { prompts: copilotPrompts, send: (prompt, vars) => void sendToCopilot(prompt, vars, copilotUrl()), open: () => openCopilot(copilotUrl()), editPrompts: openPromptPage, minutes: startMinutes },
+        copilot: { prompts: copilotPrompts, send: (prompt, vars) => {
+            const { from, empty } = view.state.selection.main;
+            if (empty) lastSent.delete(id);
+            else lastSent.set(id, { part: vars.selection.trim(), from });
+            void sendToCopilot(prompt, vars, copilotUrl());
+          }, open: () => openCopilot(copilotUrl()), editPrompts: openPromptPage, start: startCopilot },
         toggles: { get: () => toggles, save: (v) => saveToggles(id, (toggles = v)) },
       },
       onChange: (body) => {
@@ -353,15 +365,16 @@ export function PageView({ id }: { id: string }) {
   }
 
   /** 取り込んだ所を見せて、すぐ戻せるようにする */
-  const applyMinutes = (rewrite: (body: string) => string, count: number, line: string) => {
+  const applyCopilot = (rewrite: (body: string) => string | null, message: string, line: string) => {
     const v = viewRef.current;
     if (!v || !mod) return;
     mod.finishCell(v);
     const next = rewrite(v.state.doc.toString());
+    if (next === null) return toast("元の文章が書き換わっていて、入れられませんでした。もう一度選んでからやり直してください");
     mod.rewriteDoc(v, next);
-    setMinutes(null);
+    setCopilot(null);
     mod.jumpTo(v, { line });
-    toast(`${count}件を取り込みました`, {
+    toast(message, {
       label: "元に戻す",
       run: () => {
         if (viewRef.current === v && v.state.doc.toString() === next) mod.undoEdit(v, true);
@@ -425,7 +438,7 @@ export function PageView({ id }: { id: string }) {
           onAskRead={() => setAsking(true)}
           onEditInfo={() => viewRef.current && mod?.editOkf(viewRef.current)}
           onPrint={() => void print()}
-          onMinutes={startMinutes}
+          onCopilot={startCopilot}
         />
       </div>
       {/* 長い題名もスマホで切れずに折り返すよう textarea にする（改行は入れさせない） */}
@@ -462,16 +475,20 @@ export function PageView({ id }: { id: string }) {
       <LastEdit page={page} onClick={() => setShowHistory(true)} />
       <ReadBar id={id} asking={asking} onAsked={() => setAsking(false)} />
       {conflict && <ConflictPanel id={id} mine={page.body} theirs={conflict.body} who={conflict.updatedBy} />}
-      {minutes && mod && (
-        <MinutesPanel
-          page={page}
-          part={minutes.part}
-          people={people()}
-          url={copilotUrl()}
-          toMarkdown={(html) => (mod.looksLikeRichHtml(html) ? mod.htmlToMarkdown(html) : "")}
-          onApply={applyMinutes}
-          onClose={() => setMinutes(null)}
-        />
+      {copilot && mod && (
+        <Suspense fallback={null}>
+          <PagePanel
+            key={`${copilot.kind}:${copilot.from}:${copilot.part}`}
+            {...copilot}
+            page={page}
+            people={people()}
+            glossary={glossary}
+            render={(text, done) => mod.renderRead(text, { pages: () => state.pages.values(), navigate }, { done })}
+            canDraw={mod.canDraw}
+            onApply={applyCopilot}
+            onClose={() => setCopilot(null)}
+          />
+        </Suspense>
       )}
       {changes && (
         <div class="changes" role="status">

@@ -1,5 +1,6 @@
 import { type EditorState, Facet } from "@codemirror/state";
 import type { Page } from "../../shared/types";
+import type { PanelKind } from "../features/copilot/domain/panels";
 import type { CopilotPrompt } from "../features/copilot/domain/prompts";
 import type { Glossary } from "../features/glossary/domain/glossary";
 
@@ -28,7 +29,7 @@ export type EditorEnv = {
   openDiagram: (svg: string) => void;
   /** 添付の PDF を画面の中で開く */
   openPdf: (url: string, name: string) => void;
-  copilot: { prompts: () => CopilotPrompt[]; send: (prompt: CopilotPrompt, vars: { selection: string; title: string }) => void; open: () => void; editPrompts: () => void; /** 議事録の仕上げを始める */ minutes: () => void };
+  copilot: { prompts: () => CopilotPrompt[]; send: (prompt: CopilotPrompt, vars: { selection: string; title: string }) => void; open: () => void; editPrompts: () => void; /** ページの中の受け渡し（議事録の仕上げなど）を始める */ start: (kind: PanelKind) => void };
   toggles: { get: () => SavedToggles; save: (v: ToggleOpenMap) => void };
 };
 

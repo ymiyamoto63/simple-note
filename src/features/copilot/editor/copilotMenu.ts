@@ -1,4 +1,5 @@
 import { EditorView } from "@codemirror/view";
+import { PANELS } from "../domain/panels";
 import { envOf } from "../../../editor/env";
 import { copyText } from "../../../kit/clipboard";
 import { toast } from "../../../kit/toast";
@@ -93,7 +94,8 @@ function showMenu(view: EditorView, x: number, y: number) {
   for (const p of prompts) add(p.label, () => env.copilot.send(p, { selection, title }));
   const sep = document.createElement("hr");
   el.appendChild(sep);
-  add("議事録を仕上げる…", () => env.copilot.minutes());
+  for (const p of PANELS) add(`${p.label}…`, () => env.copilot.start(p.kind));
+  el.appendChild(document.createElement("hr"));
   add("Copilot を開く", () => env.copilot.open(), "ctx-sub");
   add("メニューを編集…", () => env.copilot.editPrompts(), "ctx-sub");
 

@@ -11,6 +11,7 @@ import { nextBody, nextTitle } from "../../note/nextPage";
 import { isBlankNote } from "../../note/newNote";
 import { summaryPath } from "../../note/workspace";
 import { checkTask, createPage, deletePage, isWatched, restorePage, setWatched, state } from "../../store";
+import { type PanelKind, PANELS } from "../copilot/domain/panels";
 import { readAsk } from "../reads/reads";
 import { hasSteps, isRun, newRun } from "../runs/domain/runs";
 import { parseTasks } from "../tasks/domain/tasks";
@@ -27,7 +28,7 @@ type Props = {
   onAskRead: () => void;
   onEditInfo: () => void;
   onPrint: () => void;
-  onMinutes: () => void;
+  onCopilot: (kind: PanelKind) => void;
 };
 
 /** keys は検索欄（Ctrl+K）から呼ぶ時の別の呼び方。null は検索欄に出さない */
@@ -35,6 +36,7 @@ type Action = { label: string; keys: string | null; title?: string; danger?: boo
 type Group = { name?: string; actions: Action[] };
 
 const DEMO = import.meta.env.VITE_DEMO === "1";
+const COPILOT = "Copilot";
 const COPY = "リンクをコピー";
 
 /** ページの「⋯」メニュー。同じ操作を検索欄からも名前で呼べる */
@@ -48,8 +50,8 @@ export function PageMenu(props: Props) {
     () =>
       addCommands(() =>
         groupsOf(latest.current)
-          .flatMap((g) => g.actions)
-          .flatMap(({ label, keys, run }) => (keys === null ? [] : [{ label, keys, run }])),
+          .flatMap(({ name, actions }) => actions.map((a) => ({ ...a, hint: name === COPILOT ? name : undefined })))
+          .flatMap(({ label, keys, hint, run }) => (keys === null ? [] : [{ label, keys, hint, run }])),
       ),
     [],
   );
@@ -90,7 +92,7 @@ export function PageMenu(props: Props) {
   );
 }
 
-function groupsOf({ page, onCopyLink, onHistory, onFiles, onSlides, onAskRead, onEditInfo, onPrint, onMinutes }: Props): Group[] {
+function groupsOf({ page, onCopyLink, onHistory, onFiles, onSlides, onAskRead, onEditInfo, onPrint, onCopilot }: Props): Group[] {
   const { id } = page;
   const { folder } = page;
   const watched = isWatched(id);
@@ -120,9 +122,6 @@ function groupsOf({ page, onCopyLink, onHistory, onFiles, onSlides, onAskRead, o
           title: "題名と日時を今日に直し、見出し・参加者・リンクと、終わっていないやることだけを引き継ぎます",
           run: () => makeNext(page),
         },
-        ...(isBlankNote(page.body)
-          ? []
-          : [{ label: "Copilotで議事録を仕上げる", keys: "copilot minutes ぎじろく 議事録 決定事項 宿題 AI 会議", title: "走り書きから、決定事項・未決事項・やることを取り出して、このページに足します", run: onMinutes }]),
         ...(hasSteps(page.body) && !isRun(page.body)
           ? [{ label: "この手順を実行する", keys: "run てじゅん 手順 実行 作業記録", title: "チェックを外した写しを作り、だれがいつチェックしたかを残します。このページは変わりません", run: () => startRun(page) }]
           : []),
@@ -132,6 +131,11 @@ function groupsOf({ page, onCopyLink, onHistory, onFiles, onSlides, onAskRead, o
           run: () => navigate(`/p/${createPage({ title: `${page.title} のコピー`, body: page.body, folder: page.folder }).id}`),
         },
       ],
+    },
+    {
+      name: COPILOT,
+      // 何も書いていないページから作れるのは、図だけ
+      actions: PANELS.filter((p) => p.kind === "draft" || !isBlankNote(page.body)).map(({ kind, ...p }) => ({ ...p, run: () => onCopilot(kind) })),
     },
     {
       name: "見せる・渡す",

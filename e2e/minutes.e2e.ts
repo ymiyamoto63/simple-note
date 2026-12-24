@@ -137,7 +137,7 @@ test("走り書きを Copilot に渡し、答えから選んだ物だけをペ�
   await write(page, uniqueTitle("仕上げ"), "佐藤さんが見積もり。公開は1/20\n\n- [ ] 資料を直す");
   const before = await body(page);
   await page.getByTitle("メニュー", { exact: true }).click();
-  await page.getByRole("button", { name: "Copilotで議事録を仕上げる" }).click();
+  await page.getByRole("button", { name: "議事録を仕上げる" }).click();
   const panel = page.getByRole("region", { name: "Copilotで議事録を仕上げる" });
   await panel.getByRole("button", { name: "コピーして Copilot を開く" }).click();
   await expect(panel.getByRole("status")).toContainText("コピーしました");
