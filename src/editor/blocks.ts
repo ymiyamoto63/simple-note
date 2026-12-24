@@ -4,6 +4,7 @@ import { Decoration, type DecorationSet, EditorView, WidgetType, keymap } from "
 import { marksField, marksIn, readMarks } from "./marks";
 import { editorEnv, type SavedToggles, type ToggleOpenMap } from "./env";
 import { getTheme, onThemeChange, type Theme } from "../lib/theme";
+import { fenceScanner } from "../lib/fence";
 import { formatTable, splitRow } from "../lib/table";
 import { changeTable, finishCell, isEditingCell, openCell, placeTable, tableEditing, tableFrom } from "./tableEdit";
 import { AGG_LABEL, AGG_ORDER, type AggKind, aggregate, aggregateAcross, columnInfo, filterRows, formatNum, parseFilter, sortRows } from "../lib/tableView";
@@ -33,25 +34,18 @@ export type Toggle = {
 const OPEN_RE = /^\s*<details(\s+open)?\s*>\s*(?:<summary>(.*?)<\/summary>\s*)?$/i;
 const SUMMARY_RE = /^\s*<summary>(.*?)<\/summary>\s*$/i;
 const CLOSE_RE = /^\s*<\/details>\s*$/i;
-const FENCE_RE = /^\s*(```|~~~)/;
 const stripTags = (s: string) => s.replace(/<[^>]+>/g, "").trim();
 
 export function findToggles(doc: Text): Toggle[] {
   const out: Toggle[] = [];
   const stack: Omit<Toggle, "to" | "footerFrom">[] = [];
   const seen = new Map<string, number>();
-  let fence: string | null = null;
+  const inFence = fenceScanner();
   let index = 0;
   for (let i = 1; i <= doc.lines; i++) {
     const line = doc.line(i);
     const text = line.text;
-    const f = FENCE_RE.exec(text);
-    if (f) {
-      if (!fence) fence = f[1];
-      else if (f[1] === fence) fence = null;
-      continue;
-    }
-    if (fence) continue;
+    if (inFence(text)) continue;
     const m = OPEN_RE.exec(text);
     if (m) {
       let summary = m[2];
@@ -193,8 +187,10 @@ export function revealEffects(state: EditorState, pos: number): StateEffect<unkn
     .map((t) => setToggle.of({ key: t.key, open: true }));
 }
 
-export function flipToggle(view: EditorView, t: Toggle) {
+export function flipToggle(view: EditorView, drawnAt: Toggle) {
   const { state } = view;
+  // 描いた後に中を書き足していると終わりの位置がずれているので、今の本文で調べ直す
+  const t = findToggles(state.doc).find((x) => x.key === drawnAt.key) ?? drawnAt;
   const open = !isOpen(state, t);
   const effects: StateEffect<unknown>[] = [setToggle.of({ key: t.key, open })];
   // 閉じる時にカーソルが中（前後の端も含む）にあると生のHTMLが見えたままになるので、外へ出す。
@@ -244,18 +240,21 @@ function parseTable(doc: Text, from: number, to: number): { rows: Cell[][]; alig
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 function inlineHtml(s: string) {
+  // コードの中の * などは飾りとして読まないよう、先によけておく
+  const codes: string[] = [];
   return esc(s.replace(/\\\|/g, "|"))
     .replace(/&lt;br\s*\/?&gt;/gi, "<br>")
-    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/`([^`]+)`/g, (_m, c: string) => `\u0000${codes.push(c) - 1}\u0000`)
     .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
     .replace(/(^|[^*])\*([^*]+)\*/g, "$1<em>$2</em>")
     .replace(/~~([^~]+)~~/g, "<s>$1</s>")
-    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_m, t, u) => (/^(https?:|\/|attachments\/)/.test(u) ? `<a class="cm-link" data-href="${u}">${t}</a>` : t));
+    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_m, t, u) => (/^(https?:|\/|attachments\/)/.test(u) ? `<a class="cm-link" data-href="${u}">${t}</a>` : t))
+    .replace(/\u0000(\d+)\u0000/g, (_m, i) => `<code>${codes[Number(i)] ?? ""}</code>`);
 }
 
 /**
  * 表の見え方（並べ替え・絞り込み・集計の種類）。本文には書かず、開いている間だけ覚える。
- * 同じ見出しの表は、編集して描き直しても同じ見え方を保つ。
+ * 編集して描き直しても同じ見え方を保つよう、見出しと「同じ見出しの何個目か」で見分ける。
  */
 type TableViewState = { sort: { col: number; dir: 1 | -1 } | null; filter: string; agg: Record<number, AggKind>; rowAgg: AggKind; filterOpen: boolean; schedule: boolean; scroll: number | null };
 const tableViews = new WeakMap<EditorView, Map<string, TableViewState>>();
@@ -281,16 +280,16 @@ const drawn = new WeakMap<HTMLElement, TableWidget>();
 const PENCIL = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/></svg>`;
 
 class TableWidget extends WidgetType {
-  constructor(readonly source: string, readonly from: number, readonly to: number, readonly marks = "") {
+  constructor(readonly source: string, readonly from: number, readonly to: number, readonly marks = "", readonly key = "") {
     super();
   }
   eq(o: TableWidget) {
-    return o.source === this.source && o.from === this.from && o.marks === this.marks;
+    return o.source === this.source && o.key === this.key && o.from === this.from && o.marks === this.marks;
   }
   /** 表より上が変わって位置だけずれた時は、描き直さない（編集中のセルや絞り込みの入力を保つ） */
   updateDOM(dom: HTMLElement) {
     const w = drawn.get(dom);
-    if (w?.source !== this.source || w.marks !== this.marks) return false;
+    if (w?.source !== this.source || w.key !== this.key || w.marks !== this.marks) return false;
     drawn.set(dom, this);
     placeTable(dom, this.from, this.source);
     return true;
@@ -314,7 +313,10 @@ class TableWidget extends WidgetType {
     };
     const rowClass = (cells: Cell[]) => [lineHas(cells, found.changed) && "is-changed", lineHas(cells, found.removed) && "is-removed-here"].filter(Boolean).join(" ");
     const isHit = (c?: Cell) => !!c && found.hits.some((p) => p + this.from >= c.pos && p + this.from < c.pos + c.text.length);
-    const st = viewStateFor(view, header.map((h) => h.text).join("|"));
+    const st = viewStateFor(view, this.key);
+
+    // 並べ替えなどで後から描き直す時には、表の位置がずれていることがある。印は今のうちに決めておく
+    const looks = new Map(body.map((r) => [r, { row: rowClass(r.src), hits: r.src.map(isHit) }]));
 
     const wrap = document.createElement("div");
     wrap.className = "cm-table-wrap";
@@ -441,11 +443,11 @@ class TableWidget extends WidgetType {
       tbody.textContent = "";
       for (const r of shown) {
         const tr = document.createElement("tr");
-        tr.className = rowClass(r.src);
+        tr.className = looks.get(r)!.row;
         for (let j = 0; j < ncol; j++) {
           const c = r.src[j];
           const td = document.createElement("td");
-          if (isHit(c)) td.className = "is-hit";
+          if (looks.get(r)!.hits[j]) td.className = "is-hit";
           td.innerHTML = inlineHtml(c?.text ?? "");
           td.style.textAlign = aligns[j] ?? (infos[j].numeric ? "right" : "left");
           td.dataset.r = String(body.indexOf(r) + 1);
@@ -640,8 +642,9 @@ class TableWidget extends WidgetType {
     };
     return wrap;
   }
-  ignoreEvent() {
-    return true;
+  /** リンクのクリックだけは本文と同じ処理（index.ts の linkClicks）に任せる */
+  ignoreEvent(e: Event) {
+    return !(e.type === "mousedown" && (e.target as Element).closest?.("a.cm-link"));
   }
 }
 
@@ -665,6 +668,7 @@ function loadMermaid() {
           })
         : import("mermaid").then((m) => m.default);
     mermaidP = load;
+    load.catch(() => (mermaidP = null)); // つながらなかっただけなら、次に描く時にもう一度読む
   }
   return mermaidP;
 }
@@ -786,13 +790,17 @@ function compute(state: EditorState): Blocks {
     for (let l = firstBody; l <= lastBody; l++) out.push(Decoration.line({ class: `cm-toggle-body depth-${t.depth}` }).range(doc.line(l).from));
   }
 
+  const sameHeader = new Map<string, number>();
   tree.iterate({
     enter: (node) => {
       if (node.name === "Table") {
+        const header = splitRow(doc.lineAt(node.from).text).join("|");
+        const nth = sameHeader.get(header) ?? 0;
+        sameHeader.set(header, nth + 1);
         const from = doc.lineAt(node.from).from;
         const to = doc.lineAt(node.to).to;
         if (isCollapsed(from)) return false;
-        if (!inside(from, to)) out.push(Decoration.replace({ widget: new TableWidget(doc.sliceString(from, to), from, to, marksIn(state, from, to)), block: true }).range(from, to));
+        if (!inside(from, to)) out.push(Decoration.replace({ widget: new TableWidget(doc.sliceString(from, to), from, to, marksIn(state, from, to), `${header}#${nth}`), block: true }).range(from, to));
         return false;
       }
       if (node.name === "FencedCode") {
@@ -846,6 +854,7 @@ function tableTab(dir: 1 | -1) {
     if (!table) return false;
     const { from, to } = table as { from: number; to: number };
     const text = state.doc.sliceString(from, to);
+    if (/^\s*>/.test(text)) return false; // 引用の中の表は、行頭の > まで表の一部として崩してしまう
     const formatted = formatTable(text);
     // 今のセル番号を数えてから整形し、整形後の次のセルへ移る
     const before = state.doc.sliceString(from, head);
@@ -859,7 +868,7 @@ function tableTab(dir: 1 | -1) {
     if (target.line === 1) target.line += dir; // 区切り行は飛ばす
     let insert = formatted;
     if (target.line >= lines.length) {
-      insert = formatted + "\n" + "| " + Array(cols).fill("   ").join(" | ") + " |";
+      insert = formatted + "\n" + /^\s*/.exec(formatted)![0] + "| " + Array(cols).fill("   ").join(" | ") + " |";
     }
     const newLines = insert.split("\n");
     const tl = Math.max(0, Math.min(target.line, newLines.length - 1));

@@ -1,12 +1,12 @@
 import type { Page } from "../../shared/types";
 import { withoutDue } from "./due";
+import { fenceScanner } from "./fence";
 import { mentions, sameName } from "./people";
 
 /** 本文の未完了チェック（- [ ]）。line は 0 始まりの行番号、raw はその行そのもの */
 export type Task = { line: number; raw: string; text: string };
 
 const TASK = /^\s*(?:>\s*)*(?:[-*+]|\d+[.)])\s+\[ \]\s+(\S.*)$/;
-const FENCE = /^\s*(`{3,}|~{3,})/;
 
 /** 表示用に、リンク・強調などの記号を外す */
 export const plainText = (s: string) =>
@@ -19,15 +19,9 @@ export const plainText = (s: string) =>
 export function parseTasks(body: string): Task[] {
   if (!body.includes("[ ]")) return [];
   const out: Task[] = [];
-  let fence = "";
+  const inFence = fenceScanner();
   body.split("\n").forEach((raw, line) => {
-    const f = FENCE.exec(raw)?.[1];
-    if (f) {
-      if (!fence) fence = f;
-      else if (f[0] === fence[0] && f.length >= fence.length) fence = "";
-      return;
-    }
-    if (fence) return;
+    if (inFence(raw)) return;
     const m = TASK.exec(raw);
     if (m) out.push({ line, raw, text: plainText(m[1]) || m[1] });
   });
@@ -93,13 +87,11 @@ export function listProgress(at: (line: number) => string, count: number, line: 
   };
   const to = edge(1);
   const p: ListProgress = { first: -1, to, done: 0, total: 0 };
-  let fence = "";
+  const inFence = fenceScanner();
   for (let i = edge(-1); i <= to; i++) {
     const l = text(i);
     // 項目の中のコードブロックに書いた [ ] は数えない
-    const f = FENCE.exec(l)?.[1];
-    if (f && (!fence || (f[0] === fence[0] && f.length >= fence.length))) fence = fence ? "" : f;
-    const mark = fence ? undefined : CHECK.exec(l)?.[1];
+    const mark = inFence(l) ? undefined : CHECK.exec(l)?.[1];
     if (!mark) continue;
     if (p.first < 0) p.first = i;
     p.total++;

@@ -13,6 +13,12 @@ import { GraphError, type Graph } from "./graph.ts";
  */
 export type CopyConfig = { site: string; library: string };
 
+/** コピーできずに飛ばしたページ（kv の sp:failed）。次の回にもう一度試す */
+export type CopyFailure = { id: string; title: string; error: string };
+
+/** そのページだけの問題か。つながらない・権限が無い・混んでいる時は、残りも同じなので全体を止める */
+const onlyThis = (e: unknown): e is GraphError => e instanceof GraphError && e.status >= 400 && e.status < 500 && ![401, 403, 429].includes(e.status);
+
 export function sharepointCopy(db: Db, graph: Graph, cfg: CopyConfig, dataDir: string, log = console) {
   let loc: { driveId: string } | null = null;
   let running = false;
@@ -48,14 +54,15 @@ export function sharepointCopy(db: Db, graph: Graph, cfg: CopyConfig, dataDir: s
       const { driveId } = await locate();
       const since = db.get<number>("sp:seq") ?? 0;
       const target = db.seq;
-      const rows = db.sql.prepare("SELECT id, title, body, folder, pinned, created_at, deleted_at FROM pages WHERE seq > ? ORDER BY seq").all(since) as {
+      const rows = db.sql.prepare("SELECT id, title, body, folder, pinned, created_at, deleted_at FROM pages WHERE seq > ? OR id IN (SELECT value FROM json_each(?)) ORDER BY seq").all(since, JSON.stringify((db.get<CopyFailure[]>("sp:failed") ?? []).map((f) => f.id))) as {
         id: string; title: string; body: string; folder: string | null; pinned: number; created_at: number; deleted_at: number | null;
       }[];
       const prevPath = (id: string) => (db.sql.prepare("SELECT path FROM exports WHERE page_id = ?").get(id) as { path: string } | undefined)?.path;
       const taken = new Set((db.sql.prepare("SELECT path FROM exports").all() as { path: string }[]).map((r) => r.path.toLowerCase()));
       let pages = 0;
       let removed = 0;
-      for (const r of rows) {
+      const failed: CopyFailure[] = [];
+      const copyPage = async (r: (typeof rows)[number]) => {
         const old = prevPath(r.id);
         if (r.deleted_at != null) {
           if (old) {
@@ -64,36 +71,55 @@ export function sharepointCopy(db: Db, graph: Graph, cfg: CopyConfig, dataDir: s
             taken.delete(old.toLowerCase());
             removed++;
           }
-          continue;
+          return;
         }
         const dir = dirFor(r.folder); // ワークスペースの入れ子はそのままフォルダの入れ子にする
         let path = dir + fileNameFor(r.title);
-        // 同じ名前のページが別にあれば (2) を付ける
+        // 同じ名前のページが別にあれば (2) を付ける。SharePoint は大文字小文字を区別しない
+        const isOld = (x: string) => x.toLowerCase() === old?.toLowerCase();
         if (path !== old) {
-          for (let n = 2; taken.has(path.toLowerCase()); n++) path = `${dir}${fileNameFor(r.title).replace(/\.md$/, "")} (${n}).md`;
+          for (let n = 2; taken.has(path.toLowerCase()) && !isOld(path); n++) path = `${dir}${fileNameFor(r.title).replace(/\.md$/, "")} (${n}).md`;
         }
         const text = serialize({ id: r.id, title: r.title, body: r.body, folder: r.folder, pinned: !!r.pinned, createdAt: r.created_at });
         // 本文中の /f/… は SharePoint 上の attachments/… を指すように書き換える
         const rel = "../".repeat(dir.split("/").length - 1) + "attachments/";
         await put(driveId, path, relativeAttachmentLinks(text, rel), "text/markdown; charset=utf-8");
-        if (old && old !== path) {
+        if (old && !isOld(path)) {
           await remove(driveId, old);
           taken.delete(old.toLowerCase());
         }
         db.sql.prepare("INSERT INTO exports (page_id, path) VALUES (?, ?) ON CONFLICT(page_id) DO UPDATE SET path = excluded.path").run(r.id, path);
         taken.add(path.toLowerCase());
         pages++;
+      };
+      for (const r of rows) {
+        try {
+          await copyPage(r);
+        } catch (e) {
+          if (!onlyThis(e)) throw e;
+          failed.push({ id: r.id, title: r.title || "無題", error: e.message.slice(0, 200) });
+        }
       }
+      db.set("sp:failed", failed);
       db.set("sp:seq", target);
 
       const files = db.sql.prepare("SELECT name FROM files WHERE exported = 0").all() as { name: string }[];
+      let copied = 0;
       for (const f of files) {
-        await put(driveId, `attachments/${f.name}`, readFileSync(join(dataDir, "files", f.name)), "application/octet-stream");
-        db.sql.prepare("UPDATE files SET exported = 1 WHERE name = ?").run(f.name);
+        try {
+          await put(driveId, `attachments/${f.name}`, readFileSync(join(dataDir, "files", f.name)), "application/octet-stream");
+          db.sql.prepare("UPDATE files SET exported = 1 WHERE name = ?").run(f.name);
+          copied++;
+        } catch (e) {
+          if (!onlyThis(e)) throw e;
+          failed.push({ id: "", title: `添付 ${f.name}`, error: e.message.slice(0, 200) }); // exported が 0 のままなので次の回にも試す
+        }
       }
-      if (pages || files.length || removed) log.info(`[sharepoint] ${pages} ページ・${files.length} 添付をコピー、${removed} 件を削除`);
+      db.set("sp:failed", failed);
+      if (failed.length) log.warn(`[sharepoint] ${failed.length} 件をコピーできず飛ばしました: ${failed.map((f) => `${f.title}（${f.error}）`).join("、").slice(0, 500)}`);
+      if (pages || copied || removed) log.info(`[sharepoint] ${pages} ページ・${copied} 添付をコピー、${removed} 件を削除`);
       db.set("sp:last", { at: Date.now(), ok: true });
-      return { pages, files: files.length, removed };
+      return { pages, files: copied, removed };
     } catch (e) {
       db.set("sp:last", { at: Date.now(), ok: false, error: String(e).slice(0, 300) });
       throw e;

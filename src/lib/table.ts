@@ -11,7 +11,8 @@ export function width(s: string) {
 /** Excel・スプレッドシートからの TSV か。2列以上ある行が1行以上 */
 export function looksLikeTsv(text: string) {
   const lines = text.replace(/\r?\n$/, "").split(/\r?\n/);
-  return lines.some((l) => l.includes("\t")) && lines.every((l) => !/^\s*[-*>#|]/.test(l) || l.includes("\t"));
+  // 行頭のタブは字下げ（ソースコードなど）。文字の後ろにタブがある行が無ければ表ではない
+  return lines.some((l) => /[^\t]\t/.test(l)) && lines.every((l) => !/^\s*[-*>#|]/.test(l) || l.includes("\t"));
 }
 
 /** TSV（Excel はセル内改行を "..." で囲む）を行×セルに分ける */
@@ -110,14 +111,7 @@ function formatRows(header: string[], body: string[][], aligns: string[]) {
 
 /** Tab で列幅を揃える */
 export function formatTable(text: string): string {
-  const lines = text.split("\n");
-  if (lines.length < 2) return text;
-  const header = splitRow(lines[0]);
-  const aligns = splitRow(lines[1]).map((a) => a.replace(/\s/g, ""));
-  const body = lines.slice(2).map(splitRow);
-  const cols = Math.max(header.length, ...body.map((r) => r.length));
-  const fill = (r: string[]) => Array.from({ length: cols }, (_, i) => r[i] ?? "");
-  return formatRows(fill(header), body.map(fill), fill(aligns).map((a) => a || "---"));
+  return text.includes("\n") ? buildGrid(parseGrid(text)) : text;
 }
 
 // ---------- 表をその場で編集する時の、Markdown の書き換え ----------

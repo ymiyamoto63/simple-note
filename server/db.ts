@@ -64,6 +64,7 @@ export class Db {
       CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS files (name TEXT PRIMARY KEY, size INTEGER NOT NULL, created_at INTEGER NOT NULL, exported INTEGER NOT NULL DEFAULT 0);
       CREATE TABLE IF NOT EXISTS exports (page_id TEXT PRIMARY KEY, path TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS purged (id TEXT PRIMARY KEY, seq INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS meetings (insight_id TEXT PRIMARY KEY, page_id TEXT, at INTEGER NOT NULL);
     `);
   }
@@ -115,14 +116,17 @@ export class Db {
         if (since > 0) removed.push(r.id);
       } else pages.push(toPage(r));
     }
+    // 30日より長く開いていなかった端末にも、完全に消したページを伝える
+    if (since > 0) for (const r of this.sql.prepare("SELECT id FROM purged WHERE seq > ?").all(since) as { id: string }[]) removed.push(r.id);
     return { pages, removed, seq: this.seq, epoch: this.epoch };
   }
 
   /**
    * 保存。baseEtag が今の版と違えば競合として今の中身を返す（ブラウザ側で3方向マージする）。
    * 履歴は「前回の控えから10分経った」か「書いた人が替わった」ときだけ前の版を控える。
+   * keep なら必ず控える（履歴から戻す・ぶつかった時に相手の版を選ぶ、のように前の版を丸ごと置き換える時）。
    */
-  save(p: SaveInput, baseEtag: string | null, author: string, now = Date.now()): SaveOutcome {
+  save(p: SaveInput, baseEtag: string | null, author: string, now = Date.now(), keep = false): SaveOutcome {
     this.sql.exec("BEGIN IMMEDIATE");
     try {
       const cur = this.row(p.id);
@@ -138,13 +142,14 @@ export class Db {
       }
       const seq = this.nextSeq();
       if (!cur) {
+        this.sql.prepare("DELETE FROM purged WHERE id = ?").run(p.id);
         this.sql
           .prepare("INSERT INTO pages (id, title, body, folder, pinned, version, updated_by, created_at, updated_at, seq) VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?)")
           .run(p.id, p.title, p.body, p.folder, p.pinned ? 1 : 0, author, p.createdAt || now, now, seq);
       } else {
         const last = this.sql.prepare("SELECT created_at FROM versions WHERE page_id = ? ORDER BY created_at DESC LIMIT 1").get(p.id) as { created_at: number } | undefined;
         const changedText = cur.title !== p.title || cur.body !== p.body;
-        if (changedText && (deleted || cur.updated_by !== author || now - (last?.created_at ?? cur.created_at) >= SNAPSHOT_GAP_MS)) {
+        if (changedText && (keep || deleted || cur.updated_by !== author || now - (last?.created_at ?? cur.created_at) >= SNAPSHOT_GAP_MS)) {
           this.sql.prepare("INSERT INTO versions (page_id, title, body, author, created_at) VALUES (?, ?, ?, ?, ?)").run(p.id, cur.title, cur.body, cur.updated_by, cur.updated_at);
         }
         this.sql
@@ -178,16 +183,24 @@ export class Db {
     return rows.map((r) => ({ itemId: r.id, title: r.title, deletedAt: r.deleted_at!, deletedBy: r.deleted_by ?? "" }));
   }
 
-  /** ゴミ箱に30日あったページと、その履歴を消す */
+  /** ゴミ箱に30日あったページと、その履歴を消す。消したことは id だけ残す */
   purge(now = Date.now()) {
     const cutoff = now - TRASH_DAYS * 86400_000;
     this.sql.prepare("DELETE FROM versions WHERE page_id IN (SELECT id FROM pages WHERE deleted_at < ?)").run(cutoff);
+    this.sql.prepare("INSERT OR REPLACE INTO purged (id, seq) SELECT id, seq FROM pages WHERE deleted_at < ?").run(cutoff);
     return Number(this.sql.prepare("DELETE FROM pages WHERE deleted_at < ?").run(cutoff).changes);
   }
 
   /** 書いたことのある人の名前（履歴に残っている分も） */
   names(): string[] {
     return (this.sql.prepare("SELECT updated_by AS n FROM pages UNION SELECT author FROM versions").all() as { n: string }[]).map((r) => r.n);
+  }
+
+  /** ページは変えずに、使われなかった版を履歴に残す */
+  addVersion(id: string, title: string, body: string, author: string, now = Date.now()) {
+    if (!this.row(id)) return false;
+    this.sql.prepare("INSERT INTO versions (page_id, title, body, author, created_at) VALUES (?, ?, ?, ?, ?)").run(id, title, body, author, now);
+    return true;
   }
 
   versions(id: string): VersionMeta[] {

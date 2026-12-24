@@ -1,5 +1,6 @@
 import { zipSync, strToU8 } from "fflate";
 import type { Page } from "../../shared/types";
+import { stampOf } from "./newNote";
 import { dirFor } from "../../shared/frontmatter";
 
 const safe = (s: string) => (s || "無題").replace(/[\\/:*?"<>|\n\r\t]/g, "_").slice(0, 80);
@@ -18,12 +19,12 @@ export function exportZip(pages: Iterable<Page>) {
   for (const p of pages) {
     const dir = dirFor(p.folder); // ワークスペースの入れ子はフォルダの入れ子に
     let name = `${dir}${safe(p.title)}.md`;
-    for (let i = 2; used.has(name); i++) name = `${dir}${safe(p.title)} (${i}).md`;
-    used.add(name);
+    for (let i = 2; used.has(name.toLowerCase()); i++) name = `${dir}${safe(p.title)} (${i}).md`;
+    used.add(name.toLowerCase()); // Windows は大文字小文字を区別しない
     files[name] = strToU8(frontMatter(p) + p.body);
   }
   const zip = zipSync(files, { level: 6 });
-  download(new Blob([zip as BlobPart], { type: "application/zip" }), `notes-${new Date().toISOString().slice(0, 10)}.zip`);
+  download(new Blob([zip as BlobPart], { type: "application/zip" }), `notes-${stampOf().slice(0, 10)}.zip`);
 }
 
 export function exportPage(p: Page) {
