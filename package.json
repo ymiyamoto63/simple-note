@@ -37,6 +37,7 @@
     "@preact/preset-vite": "^2.10.6",
     "@types/node": "^26.6.12",
     "@types/ws": "^8.18.2",
+    "dompurify": "^3.5.2",
     "fflate": "^0.8.4",
     "happy-dom": "^21.0.4",
     "mermaid": "^13.0.0",

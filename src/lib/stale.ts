@@ -21,5 +21,5 @@ export function monthsLater(n: number, now = new Date()): Date {
 /** 見直す日だけを書き換える */
 export function withStale(body: string, at: Date): string {
   const end = readOkf(body)?.end ?? 0;
-  return body.slice(0, end).replace(/^stale_after:.*(?:\n[ \t]+.*)*$/m, `stale_after: ${dayKey(at)}`) + body.slice(end);
+  return body.slice(0, end).replace(/^stale_after:.*(?:\n[ \t].*)*$/m, `stale_after: ${dayKey(at)}`) + body.slice(end);
 }
