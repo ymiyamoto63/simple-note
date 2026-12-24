@@ -128,3 +128,43 @@ test("やることを人で絞る", async ({ page }) => {
   await page.getByRole("button", { name: /^すべて/ }).click();
   await expect(page.locator(".tasks")).toContainText("ほかの用事");
 });
+
+test("走り書きを Copilot に渡し、答えから選んだ物だけをページに足せる", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  // Copilot の窓は開かず、行き先だけを控える
+  await page.addInitScript("window.open = (url) => { (window.opened ??= []).push(url); return null; }");
+  await login(page);
+  await write(page, uniqueTitle("仕上げ"), "佐藤さんが見積もり。公開は1/20\n\n- [ ] 資料を直す");
+  const before = await body(page);
+  await page.getByTitle("メニュー", { exact: true }).click();
+  await page.getByRole("button", { name: "Copilotで議事録を仕上げる" }).click();
+  const panel = page.getByRole("region", { name: "Copilotで議事録を仕上げる" });
+  await panel.getByRole("button", { name: "コピーして Copilot を開く" }).click();
+  await expect(panel.getByRole("status")).toContainText("コピーしました");
+  expect(await page.evaluate("window.opened.at(-1)")).toContain("https://");
+  expect(await page.evaluate("navigator.clipboard.readText()")).toContain("佐藤さんが見積もり。公開は1/20");
+  // 答えの代わりに、渡した文をそのまま貼った時
+  await page.keyboard.press("Control+v");
+  await expect(panel.getByRole("alert")).toContainText("Copilot に渡す文です");
+  // 書式付きの答え
+  const html = "<p>整理しました。</p><h2>決定事項</h2><ul><li>公開は<strong>1/20</strong></li><li>いらない件</li></ul><h2>やること</h2><ul><li><input type='checkbox'>見積もりを送る @架空 〆12/25</li><li><input type='checkbox'>資料を直す @仮名</li></ul>";
+  await page.evaluate(`navigator.clipboard.write([new ClipboardItem({ "text/html": new Blob([${JSON.stringify(html)}], { type: "text/html" }), "text/plain": new Blob(["整理しました。"], { type: "text/plain" }) })])`);
+  await panel.getByRole("textbox").focus();
+  await page.keyboard.press("Control+v");
+  await expect(panel.getByRole("checkbox")).toHaveCount(4);
+  await panel.getByText("いらない件").click();
+  await panel.getByRole("button", { name: "3件を取り込む" }).click();
+  await expect(panel).toHaveCount(0);
+  await waitSaved(page);
+  await expect.poll(() => body(page)).toBe(`${before?.replace("資料を直す", "資料を直す @仮名")}\n\n## 決定事項\n\n- 公開は**1/20**\n\n## やること\n\n- [ ] 見積もりを送る @架空 〆12/25\n`);
+  await page.getByRole("button", { name: "元に戻す" }).click();
+  await waitSaved(page);
+  await expect.poll(() => body(page)).toBe(before);
+  // 選んだ部分だけを渡す。右クリックからも始められる
+  const line = editor(page).getByText("資料を直す");
+  await line.click();
+  await page.keyboard.press("Shift+Home");
+  await line.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "議事録を仕上げる…" }).click();
+  await expect(panel).toContainText("選んだ部分");
+});

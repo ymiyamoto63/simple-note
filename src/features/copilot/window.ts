@@ -37,12 +37,17 @@ export function openCopilot(url: string = COPILOT_URL): void {
   win = found;
 }
 
-/** プロンプトを組み立ててクリップボードへ入れ、Copilot の窓を出す */
-export async function sendToCopilot(prompt: CopilotPrompt, vars: { selection: string; title: string }, url?: string) {
-  const text = fillPrompt(prompt.template, vars);
+/** 文をクリップボードへ入れ、Copilot の窓を出す。コピーできたかを返す */
+export async function handToCopilot(text: string, url?: string): Promise<boolean> {
   // 先にコピーする（窓を前に出すとこちらのフォーカスが外れ、クリップボードに書けなくなる）。
   // クリックから数秒は操作中とみなされるので、その後に窓を開いてもポップアップとして止められない
   const ok = await copyText(text);
   openCopilot(url);
+  return ok;
+}
+
+/** プロンプトを組み立ててクリップボードへ入れ、Copilot の窓を出す */
+export async function sendToCopilot(prompt: CopilotPrompt, vars: { selection: string; title: string }, url?: string) {
+  const ok = await handToCopilot(fillPrompt(prompt.template, vars), url);
   toast(ok ? `「${prompt.label}」をコピーしました。Copilot の入力欄に貼り付けて（Ctrl+V）送信してください` : "クリップボードに入れられませんでした");
 }
