@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyEntries, isOwnPrompt, minutesPrompt, minutesSource, planMinutes, taskText } from "../src/features/copilot/domain/minutes";
+import { applyEntries, minutesPrompt, minutesSource, planMinutes, taskText } from "../src/features/copilot/domain/minutes";
 import { parseDecisions } from "../src/features/decisions/domain/decisions";
 import { parseTasks } from "../src/features/tasks/domain/tasks";
 
@@ -17,8 +17,6 @@ describe("Copilot で議事録を仕上げる", () => {
     const p = minutesPrompt(source, "定例", now);
     expect(p).toContain("2026年12月24日（木）");
     expect(p).toContain('メモ（題名：定例）：\n\n"""\n佐藤さんが見積もり\n"""');
-    expect(isOwnPrompt(p)).toBe(true);
-    expect(isOwnPrompt(ANSWER)).toBe(false);
   });
 
   it("見出しが無ければ最後に作り、今の一覧で読める", () => {

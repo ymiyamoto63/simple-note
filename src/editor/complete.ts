@@ -3,7 +3,7 @@ import { Prec } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
 import { headingsOf } from "../note/headings";
 import { type EditorEnv, envOf } from "./env";
-import { diagramCode, findDiagrams, type Diagram } from "../features/diagrams/editor/diagrams";
+import { diagramCode, findDiagrams, type Diagram } from "../features/diagrams/domain/diagrams";
 import { editOkf } from "./okf";
 import { openCell } from "../features/tables/editor/tableEdit";
 import { endsInFence } from "../note/fence";

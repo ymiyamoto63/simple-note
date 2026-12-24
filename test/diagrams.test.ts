@@ -3,7 +3,8 @@ import { CompletionContext } from "@codemirror/autocomplete";
 import { EditorState } from "@codemirror/state";
 import { describe, expect, it } from "vitest";
 import { slashSource } from "../src/editor/complete";
-import { DIAGRAMS, diagramCode, diagramSource } from "../src/features/diagrams/editor/diagrams";
+import { DIAGRAMS, diagramCode } from "../src/features/diagrams/domain/diagrams";
+import { diagramSource } from "../src/features/diagrams/editor/diagrams";
 
 const at = (doc: string, explicit = false) => {
   const pos = doc.indexOf("^");

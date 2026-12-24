@@ -24,6 +24,7 @@ import { changedSpots } from "../note/merge";
 import type { ScrollSpot } from "../kit/router";
 import { codeLangSource, codeLanguages } from "./codeLang";
 import { okfRange, okfSource } from "./okf";
+import { drawMermaid } from "../features/diagrams/editor/mermaid";
 import { diagramSource } from "../features/diagrams/editor/diagrams";
 import { embedSource } from "./embed";
 import { terms } from "../features/glossary/editor/terms";
@@ -327,7 +328,8 @@ export function restoreSpot(view: EditorView, s: ScrollSpot) {
 }
 export { finishCell } from "../features/tables/editor/tableEdit";
 export { editOkf } from "./okf";
-export { htmlToMarkdown, looksLikeRichHtml } from "./htmlToMarkdown";
+/** 図として描けるか（書き方の誤りを、入れる前に見つける） */
+export const canDraw = (code: string) => drawMermaid(getTheme(), code).then(() => true, () => false);
 export { renderRead } from "./readView";
 export { refreshTerms } from "../features/glossary/editor/terms";
 /** 本文の URL を差し替える（書き込みをした画像） */

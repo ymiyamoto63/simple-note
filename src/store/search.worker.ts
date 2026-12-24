@@ -10,7 +10,7 @@ type Doc = Omit<SearchDoc, "body"> & { display: string; folded: string };
 const docs = new Map<string, Doc>();
 
 export type SearchDoc = { id: string; title: string; body: string; folder: string | null; updatedBy: string; updatedAt: number };
-export type SearchHit = { id: string; title: string; snippet: string; matchStart: number; matchEnd: number };
+export type SearchHit = { id: string; title: string; snippet: string; matchStart: number; matchEnd: number; score: number };
 export type WorkerIn =
   | { type: "upsert"; docs: SearchDoc[] }
   | { type: "remove"; ids: string[] }
@@ -33,7 +33,7 @@ self.onmessage = (e: MessageEvent<WorkerIn>) => {
       return find ? [{ find, exact: searchFold(t) }] : [];
     });
     const wanted = matcher(m.filter);
-    const hits: (SearchHit & { score: number })[] = [];
+    const hits: SearchHit[] = [];
     for (const d of docs.values()) {
       if (!wanted(d)) continue;
       let first = -1;

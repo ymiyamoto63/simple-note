@@ -12,19 +12,25 @@ import { dueOf, dueText, withDue, withoutDue } from "../../tasks/domain/due";
 import { pageOwners, parseTasks, plainText, replaceLine } from "../../tasks/domain/tasks";
 
 /**
- * 議事録の仕上げ。走り書きを指示文と一緒に Copilot へ渡し、返ってきた決定事項・未決事項・やることを、
- * 今の一覧（決定事項・やること）に載る書き方で本文へ足す。元の文章は消さない。
+ * 議事録の仕上げと、設計書のレビュー。文章を指示文と一緒に Copilot へ渡し、返ってきた項目（決定事項・未決事項・やること、
+ * またはレビュー指摘）を、今の一覧（決定事項・やること）に載る書き方で本文へ足す。元の文章は消さない。
  */
 
-export type Kind = "decided" | "open" | "task";
-export const KINDS: { kind: Kind; name: string }[] = [
+export type Kind = "decided" | "open" | "task" | "finding";
+type KindName = { kind: Kind; name: string };
+export const MINUTES: KindName[] = [
   { kind: "decided", name: "決定事項" },
   { kind: "open", name: "未決事項" },
   { kind: "task", name: "やること" },
 ];
+export const REVIEW: KindName[] = [{ kind: "finding", name: "レビュー指摘" }];
+/** チェックの付く種類 */
+const isTask = (kind: Kind) => kind === "task" || kind === "finding";
 
 const TASK_HEAD = /^(?:やること|やる事|宿題|to-?do(?:リスト)?|タスク|アクション(?:アイテム|プラン)?|対応事項|次のアクション|ネクストアクション|action items?)$/i;
-const kindOfHead = (heading: string): Kind | null => kindOf(heading) ?? (TASK_HEAD.test(bareHeading(heading)) ? "task" : null);
+const FINDING_HEAD = /^(?:設計書?)?(?:レビュー)?(?:結果|指摘|指摘事項|の指摘)$/;
+const kindOfHead = (heading: string): Kind | null =>
+  kindOf(heading) ?? (TASK_HEAD.test(bareHeading(heading)) ? "task" : FINDING_HEAD.test(bareHeading(heading)) ? "finding" : null);
 
 // ---- 渡す文 ----
 
@@ -66,8 +72,42 @@ ${source}
 """`;
 }
 
-/** 答えではなく、渡した文をそのまま貼っている */
-export const isOwnPrompt = (text: string) => text.includes(ASK);
+// ---- 設計書のレビュー ----
+
+export const REVIEW_POINTS = `書かれていない前提や条件、あいまいな言葉
+エラー・異常時の扱い
+データの整合性、同時に操作した時の動き
+件数やアクセスが増えた時の性能
+権限、個人情報、セキュリティ
+運用（監視・バックアップ・切り戻し）
+章どうしの食い違い、用語の揺れ`;
+
+/** points は確認の観点（1行に1つ）、terms は本文に出てくる用語とその意味 */
+export function reviewPrompt(source: string, title: string, points: string, terms: { term: string; meaning: string }[]): string {
+  const lines = points.split("\n").map((l) => l.replace(/^\s*[-*・]\s*/, "").trim()).filter(Boolean);
+  return `次の設計書をレビューして、直した方がよい所を指摘してください。
+
+確認の観点：
+${lines.map((l) => `- ${l}`).join("\n")}
+
+守ること：
+- 設計書に書いてあることを根拠にし、推測だけの指摘はしない。
+- 大事な順に、多くても15件。1件を1行で書く。
+- どの見出しの話かを【】で書き、→ の後に直し方の案を書く。
+- 指摘が無ければ「- なし」とだけ書く。
+- 次の形のコードブロック1つだけで答える。前後の説明は書かない。
+
+\`\`\`markdown
+## レビュー指摘
+- [ ] 【見出し】指摘 → 直し方の案
+\`\`\`
+${terms.length ? `\nこの設計書で使う用語：\n${terms.map((t) => `- ${t.term}：${t.meaning}`).join("\n")}\n` : ""}
+設計書（題名：${title.trim() || "無題"}）：
+
+"""
+${source}
+"""`;
+}
 
 // ---- 答えを読む ----
 
@@ -81,11 +121,12 @@ type Item = { kind: Kind; text: string; subs: string[] };
 const BULLET = /^(\s*)(?:[-*+•◦●○]\s*(?=\[)|[-*+•◦●○]\s+|\d+[.)．]\s+|・\s*|(?=[☐☑✅]))(?:\[([ xX])\]\s*|[☐☑✅]\s*)?(.*)$/;
 const RULE = /^(?=.*-)(?=.*\|)[\s:|-]+$/;
 
-/** 答えの中の項目。見出しの書き方（## ・ 太字 ・ 文字だけ）、コードブロックの有無、表は問わない */
-function readAnswer(answer: string): Item[] {
+/** 答えの中の項目。見出しの書き方（## ・ 太字 ・ 文字だけ）、コードブロックの有無、表は問わない。1種類だけなら、どの見出しの下でもその種類とみなす */
+function readAnswer(answer: string, kinds: KindName[]): Item[] {
   const out: Item[] = [];
   const lines = answer.replace(/\r\n?/g, "\n").split("\n");
-  let kind: Kind | null = null;
+  const only = kinds.length === 1 ? (kinds[0]?.kind ?? null) : null;
+  let kind: Kind | null = only;
   let base = 0;
   let last: Item | null = null;
   let columns: string[] = [];
@@ -97,7 +138,7 @@ function readAnswer(answer: string): Item[] {
     const m = BULLET.exec(raw);
     const head = m && !h ? null : kindOfHead(h?.[2] ?? raw);
     if (h || head || (!m && LABEL.test(raw))) {
-      kind = head;
+      kind = only ?? (kinds.some((k) => k.kind === head) ? head : null);
       last = null;
       columns = [];
       listed = false;
@@ -116,13 +157,13 @@ function readAnswer(answer: string): Item[] {
     const [, lead = "", check = "", rest = raw] = m ?? [];
     if (!m) {
       if (last && /^\s/.test(raw)) last.subs.push(raw.trim());
-      else if (!listed) out.push({ kind, text: raw.trim(), subs: [] });
+      else if (!listed && !only) out.push({ kind, text: raw.trim(), subs: [] });
       return;
     }
     if (!listed) base = lead.length;
     listed = true;
     if (lead.length > base && last) last.subs.push(rest.trim());
-    else if (kind === "task" && check.trim()) last = null;
+    else if (isTask(kind) && check.trim()) last = null;
     else out.push((last = { kind, text: rest.trim(), subs: [] }));
   });
   return out.filter((x) => !NONE.test(plainText(x.text)));
@@ -178,7 +219,7 @@ export function taskText(text: string, people: string[], now = new Date()): stri
 const keyWith = (at: RegExp) => (text: string) => fold(withoutDue(plainText(text)).replace(at, "")).replace(/[\s。、.,，．]+/g, "");
 
 /** 答えを本文と比べ、足す物・書き換える物を決める */
-export function planMinutes(body: string, answer: string, people: string[], now = new Date()): Plan {
+export function planMinutes(body: string, answer: string, people: string[], now = new Date(), kinds = MINUTES): Plan {
   const at = atNames(people);
   const keyOf = keyWith(at);
   const entries: Entry[] = [];
@@ -190,17 +231,17 @@ export function planMinutes(body: string, answer: string, people: string[], now 
   const owners = pageOwners(body, ownerFinder(people));
   const seen = new Set<string>();
 
-  for (const item of readAnswer(answer)) {
+  for (const item of readAnswer(answer, kinds)) {
     const { kind } = item;
     // 「担当」「期限」を字下げした行に分けて書いた物は、1行にまとめる
-    const fields = kind === "task" ? item.subs.filter((s) => FIELD.test(s)) : [];
+    const fields = isTask(kind) ? item.subs.filter((s) => FIELD.test(s)) : [];
     const subs = item.subs.filter((s) => !fields.includes(s)).map((s) => `  - ${s}`);
-    const text = kind === "task" ? taskText(item.text + (fields.length ? `（${fields.join("、")}）` : ""), people, now) : item.text;
+    const text = isTask(kind) ? taskText(item.text + (fields.length ? `（${fields.join("、")}）` : ""), people, now) : item.text;
     const key = keyOf(text);
     const id = `${kind}:${key}`;
     if (!key || seen.has(id)) continue;
     seen.add(id);
-    if (kind !== "task") {
+    if (kind === "decided" || kind === "open") {
       if (inBody[kind].has(key)) same++;
       else entries.push({ id, kind, lines: [`- ${text}`, ...subs] });
       continue;
@@ -241,7 +282,7 @@ const metaLines = (body: string) => body.slice(0, readOkf(body)?.end ?? 0).split
 export function applyEntries(body: string, entries: Entry[]): string {
   let out = body;
   for (const e of entries) if (e.before !== undefined) out = replaceLine(out, 0, e.before, e.lines[0] ?? e.before) ?? out;
-  for (const { kind, name } of KINDS) {
+  for (const { kind, name } of [...MINUTES, ...REVIEW]) {
     const add = entries.filter((e) => e.kind === kind && e.before === undefined).flatMap((e) => e.lines);
     if (add.length) out = addUnder(out, kind, name, add);
   }

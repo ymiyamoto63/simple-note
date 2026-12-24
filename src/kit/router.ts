@@ -4,7 +4,7 @@ import { useEffect, useState } from "preact/hooks";
 const HASH_MODE = import.meta.env.VITE_DEMO === "1";
 
 /** ページ以外の画面 */
-const SCREENS = new Set(["/trash", "/tasks", "/decisions", "/review", "/settings", "/help"]);
+const SCREENS = new Set(["/trash", "/tasks", "/decisions", "/review", "/settings", "/help", "/ask"]);
 
 const listeners = new Set<() => void>();
 
