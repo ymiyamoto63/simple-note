@@ -20,6 +20,8 @@ export type ServerStatus = {
   backup: { last: { at: number; name: string; size: number; pages: number } | null; error: { at: number; message: string } | null; keepDays: number } | null;
   dataDisk: DiskSpace;
   backupDisk: DiskSpace;
+  /** SharePoint にコピーできずに飛ばした物。次の回にまた試す */
+  skipped: { title: string; error: string }[];
   /** 管理者に知らせてほしいこと。無ければ空 */
   warnings: string[];
 };

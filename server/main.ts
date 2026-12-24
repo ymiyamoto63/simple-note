@@ -63,6 +63,7 @@ const app = createApp(db, hub, DATA_DIR, STATIC_DIR, tls ? { httpsPort: PUBLIC_H
   backupDir: keepDays > 0 ? BACKUP_DIR : null,
   keepDays,
   startedAt: Date.now(),
+  sharepoint: !!(env.M365_TENANT_ID && env.M365_CLIENT_ID && env.M365_CLIENT_SECRET && env.SP_SITE),
 });
 const httpServer = serve(
   { fetch: (req, e) => (tls && httpsRedirect(req, PUBLIC_HTTPS_PORT)) || app.fetch(req, e), port: PORT, hostname: "0.0.0.0" },

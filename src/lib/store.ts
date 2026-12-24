@@ -758,7 +758,7 @@ async function sendOne(item: OutboxItem, page: Page) {
     appToast(`「${latest.title || "無題"}」は他の人が削除しましたが、書いた内容を残すため元に戻しました`);
     return;
   }
-  resolveConflict(now, latest, res.current);
+  await resolveConflict(now, latest, res.current);
 }
 
 const appToast = (text: string, ms = 6000) => window.dispatchEvent(new CustomEvent("app-toast", { detail: { text, ms } }));
@@ -843,7 +843,7 @@ function recoverUploads() {
 }
 
 /** eTag 不一致: まず行単位の 3-way merge。重ならなければ黙って統合して再送する */
-function resolveConflict(item: OutboxItem, page: Page, theirs: Page) {
+async function resolveConflict(item: OutboxItem, page: Page, theirs: Page) {
   // 返事が届かなかっただけで、サーバーにあるのは自分が送った版。そこからの続きとして扱う
   const arrived = item.lost?.some((l) => l.title === theirs.title && l.body === theirs.body);
   const body = arrived ? page.body : merge3(item.baseBody, page.body, theirs.body);
@@ -855,6 +855,17 @@ function resolveConflict(item: OutboxItem, page: Page, theirs: Page) {
     putOutbox({ ...item, baseEtag: theirs.etag, baseTitle: theirs.title, baseBody: theirs.body, baseFolder: theirs.folder, lost: undefined, savedTitle: theirs.title, rev: item.rev + 1 });
     emitPage(merged, true);
     indexSoon(merged);
+  } else if (item.auto) {
+    // 本人は書いていない（リンク名の追従・一覧でのチェックなど）ので、選ばせずに相手の版を使う。こちらの版は履歴に残す
+    await remote.keepVersion?.(page);
+    if (state.outbox.get(item.id)?.rev !== item.rev) return; // 待っている間に書き始めた。送り直して、改めて比べる
+    const back: Page = { ...theirs, folder };
+    putPage(back);
+    if (folder === theirs.folder) dropOutbox(item.id);
+    else putOutbox({ id: item.id, baseEtag: theirs.etag, baseTitle: theirs.title, baseBody: theirs.body, baseFolder: theirs.folder, savedTitle: theirs.title, rev: item.rev + 1, auto: true });
+    emitPage(back, true);
+    indexSoon(back);
+    appToast(`「${theirs.title || "無題"}」は${theirs.updatedBy.split("@")[0]}さんが同じ行を書き換えたため、そちらを残しました（こちらの変更は履歴にあります）`);
   } else {
     putOutbox({ ...item, conflict: theirs });
   }

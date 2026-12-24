@@ -95,6 +95,13 @@ export function createApp(db: Db, hub: Hub, dataDir: string, staticDir: string |
   });
 
   app.get("/api/pages/:id/versions", (c) => c.json(db.versions(c.req.param("id"))));
+  app.post("/api/pages/:id/versions", async (c) => {
+    const text = await c.req.text();
+    if (text.length > MAX_BODY) return c.json({ error: "too large" }, 413);
+    const b = JSON.parse(text) as { title?: unknown; body?: unknown };
+    if (typeof b.title !== "string" || typeof b.body !== "string") return c.json({ error: "bad request" }, 400);
+    return db.addVersion(c.req.param("id"), b.title.slice(0, 300), b.body, who(c.req.header("x-user"))) ? c.body(null, 204) : c.json({ error: "not found" }, 404);
+  });
   app.get("/api/pages/:id/versions/:vid", (c) => {
     const v = db.version(c.req.param("id"), c.req.param("vid"));
     return v ? c.json(v) : c.json({ error: "not found" }, 404);

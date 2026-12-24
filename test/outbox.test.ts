@@ -230,6 +230,17 @@ describe("他の人の変更との行き違い", () => {
     expect(db.versions(p.id).map((v) => db.version(p.id, v.id)!.body)).toContain("自分");
   });
 
+  it("自動の書き換えだけがぶつかったら、選ばせずに相手の版を使い、こちらの版は履歴に残す", async () => {
+    const p = store.createPage({ title: "a", body: "[旧](/p/1)" });
+    await sent();
+    other(p.id, { body: "[旧](/p/1) 相手の追記" });
+    store.editPage(p.id, { body: "[新](/p/1)" }, { auto: true });
+    await sent();
+    expect(store.state.pages.get(p.id)!.body).toBe("[旧](/p/1) 相手の追記");
+    expect(db.page(p.id)).toMatchObject({ body: "[旧](/p/1) 相手の追記", updatedBy: "鈴木" });
+    expect(db.versions(p.id).map((v) => db.version(p.id, v.id)!.body)).toContain("[新](/p/1)");
+  });
+
   it("続けて履歴から戻しても、戻す前の版が履歴に残る", async () => {
     const p = store.createPage({ title: "a", body: "1" });
     await sent();

@@ -39,6 +39,8 @@ export interface Remote {
   names?(): Promise<string[]>;
   /** サーバーの調子。デモには無い */
   status?(): Promise<ServerStatus | null>;
+  /** ページは変えずに、使われなかった版を履歴に残す。デモには無い */
+  keepVersion?(p: Page): Promise<void>;
   versions(p: Page): Promise<VersionMeta[]>;
   versionContent(p: Page, versionId: string): Promise<{ title: string; body: string }>;
   /** 添付を保存し、本文に書く URL を返す */

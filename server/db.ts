@@ -196,6 +196,13 @@ export class Db {
     return (this.sql.prepare("SELECT updated_by AS n FROM pages UNION SELECT author FROM versions").all() as { n: string }[]).map((r) => r.n);
   }
 
+  /** ページは変えずに、使われなかった版を履歴に残す */
+  addVersion(id: string, title: string, body: string, author: string, now = Date.now()) {
+    if (!this.row(id)) return false;
+    this.sql.prepare("INSERT INTO versions (page_id, title, body, author, created_at) VALUES (?, ?, ?, ?, ?)").run(id, title, body, author, now);
+    return true;
+  }
+
   versions(id: string): VersionMeta[] {
     const rows = this.sql.prepare("SELECT id, author, created_at FROM versions WHERE page_id = ? ORDER BY created_at DESC LIMIT 200").all(id) as { id: number; author: string; created_at: number }[];
     return rows.map((r) => ({ id: String(r.id), author: r.author, createdAt: r.created_at, count: 1 }));
