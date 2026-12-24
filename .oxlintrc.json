@@ -9,6 +9,8 @@
   "rules": {
     "typescript/no-misused-promises": ["error", { "checksVoidReturn": false }],
     "eqeqeq": ["error", "always", { "null": "ignore" }],
+    // null かもしれない値を「!」で黙らせない。無い時にどうするかを書く
+    "typescript/no-non-null-assertion": "error",
 
     // ---- このアプリでは意図した書き方なので外す ----
     // ストアの変更を番号（tick）で伝えており、値の依存は書かない
@@ -38,6 +40,10 @@
     "jsx-a11y/control-has-associated-label": "off"
   },
   "overrides": [
+    {
+      "files": ["test/**", "e2e/**"],
+      "rules": { "typescript/no-non-null-assertion": "off" } // 無ければテストが落ちるので、それでよい
+    },
     {
       "files": ["test/**"],
       "rules": {

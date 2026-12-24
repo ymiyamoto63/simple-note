@@ -36,9 +36,10 @@ export function readOkf(text: string): Okf | null {
     const last = entries[entries.length - 1];
     const m = /^([A-Za-z_][\w.-]*):(?:\s|$)/.exec(line);
     if (m) {
-      if (keys.has(m[1])) return null;
-      keys.add(m[1]);
-      entries.push({ key: m[1], lines: [line] });
+      const [, key = ""] = m;
+      if (keys.has(key)) return null;
+      keys.add(key);
+      entries.push({ key, lines: [line] });
     } else if (!line.trim() || line.startsWith("#")) {
       if (last) last.lines.push(line);
     } else if (last && /^(?: +\S|- |-$)/.test(line)) last.lines.push(line);
@@ -47,7 +48,9 @@ export function readOkf(text: string): Okf | null {
   return null;
 }
 
-const head = (e: Entry) => e.lines[0].slice(e.key.length + 1).trim();
+const firstLine = (e: Entry) => e.lines[0] ?? "";
+const indentOf = (line: string) => line.length - line.replace(/^ +/, "").length;
+const head = (e: Entry) => firstLine(e).slice(e.key.length + 1).trim();
 const isBlock = (v: string) => /^[|>][+-]?\d?[+-]?(?:\s+#.*)?$/.test(v);
 
 /** 1つの項目の値を文字列で。書いていない・一覧などの入れ子は "" */
@@ -120,7 +123,7 @@ function scalar(raw: string): string {
   if (v.startsWith('"')) {
     const m = /^("(?:[^"\\]|\\.)*")(?:\s+#.*)?$/.exec(v);
     try {
-      if (m) return JSON.parse(m[1]), v;
+      if (m?.[1]) return JSON.parse(m[1]), v;
     } catch {
       // 下で引用符を付け直す
     }
@@ -136,22 +139,21 @@ function entryLines(e: Entry): string[] {
   const lines = e.lines.slice(1).filter((l) => l.trim());
   if (isBlock(v)) {
     // 字下げの無い行や、1行目より浅い行があると YAML として読めないので、字下げをそろえる
-    const depth = (l: string) => /^ */.exec(l)![0].length;
-    const min = Number(/\d/.exec(v.split("#")[0])?.[0]) || Math.max(depth(lines[0] ?? ""), 1);
-    if (lines.every((l) => depth(l) >= min)) return e.lines;
-    return [e.lines[0], ...e.lines.slice(1).map((l) => (l.trim() && depth(l) < min ? " ".repeat(min) + l.trim() : l))];
+    const min = Number(/\d/.exec(v.split("#")[0] ?? "")?.[0]) || Math.max(indentOf(lines[0] ?? ""), 1);
+    if (lines.every((l) => indentOf(l) >= min)) return e.lines;
+    return [firstLine(e), ...e.lines.slice(1).map((l) => (l.trim() && indentOf(l) < min ? " ".repeat(min) + l.trim() : l))];
   }
   const comments = lines.map((l) => l.trim()).filter((l) => l.startsWith("#"));
   const more = lines.filter((l) => !l.trim().startsWith("#"));
   if (v || !more.length) {
     const fixed = scalar([v, ...more.map((l) => l.trim())].join(" "));
     // 1行で書いてある値は、読めるなら元の行のまま
-    return [!more.length && fixed === v ? e.lines[0].trimEnd() : `${e.key}: ${fixed}`, ...comments];
+    return [!more.length && fixed === v ? firstLine(e).trimEnd() : `${e.key}: ${fixed}`, ...comments];
   }
   // 入れ子の一覧・項目
   const nested = more.map((l) => {
-    const m = /^(\s*(?:- +)*)([A-Za-z_][\w.-]*:(?=\s|$)\s*)?(.*)$/.exec(l)!;
-    return `${m[1]}${m[2] ?? ""}${scalar(m[3])}`;
+    const [, lead = "", key = "", value = l] = /^(\s*(?:- +)*)([A-Za-z_][\w.-]*:(?=\s|$)\s*)?(.*)$/.exec(l) ?? [];
+    return `${lead}${key}${scalar(value)}`;
   });
   return isTree(nested) ? [`${e.key}:`, ...nested, ...comments] : [`${e.key}: ${quote(more.map((l) => l.trim()).join(" "))}`, ...comments];
 }
@@ -161,10 +163,10 @@ function isTree(lines: string[]): boolean {
   /** 開いている段。col = 字下げ、list = 一覧か、open = 次に深い段を置けるか */
   const stack: { col: number; list: boolean; open: boolean; keys: Set<string> }[] = [];
   for (const [n, line] of lines.entries()) {
-    let col = /^ */.exec(line)![0].length;
+    let col = indentOf(line);
     let rest = line.slice(col);
     for (let first = true; ; first = false) {
-      if (first) while (stack.length && stack[stack.length - 1].col > col) stack.pop();
+      if (first) while ((stack.at(-1)?.col ?? -1) > col) stack.pop();
       const list = /^-(?:\s|$)/.test(rest);
       const key = list ? null : (/^([A-Za-z_][\w.-]*):(?:\s|$)/.exec(rest)?.[1] ?? null);
       let top = stack[stack.length - 1];
@@ -180,7 +182,7 @@ function isTree(lines: string[]): boolean {
         stack.push((top = { col, list, open: false, keys: new Set() }));
       } else if (top.col !== col || top.list !== list) return false;
       if (list) {
-        const m = /^-\s*/.exec(rest)![0];
+        const m = /^-\s*/.exec(rest)?.[0] ?? "";
         rest = rest.slice(m.length);
         top.open = !rest;
         if (!/^(?:- |-$|[A-Za-z_][\w.-]*:(?:\s|$))/.test(rest)) break;

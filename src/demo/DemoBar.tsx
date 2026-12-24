@@ -23,7 +23,7 @@ export function DemoBar({ pageId }: { pageId: string | null }) {
           // ホームで押すと、自分が書いた「はじめに」を佐藤さんが更新する（🔔 のお知らせを見せる）
           const target = pageId ?? WELCOME_ID;
           if (!pageId) rememberMine(WELCOME_ID);
-          colleagueEdits(target, LINES[n % LINES.length]);
+          colleagueEdits(target, LINES[n % LINES.length] ?? "");
           setN(n + 1);
           setNote(pageId ? "佐藤さんが末尾に追記中…" : "佐藤さんが「はじめに」を更新しました。右上の 🔔 を見てください");
           setTimeout(() => setNote(""), 2500);

@@ -22,13 +22,14 @@ export function SlideView({ title, body, render, onClose }: { title: string; bod
     while (el.scrollHeight > el.clientHeight + 1 && (scale = Math.round((scale - 0.05) * 100) / 100) >= MIN);
   };
   useLayoutEffect(() => {
-    text.current?.replaceChildren(...(slide.body ? [render(slide.body, fit)] : []));
+    text.current?.replaceChildren(...(slide?.body ? [render(slide.body, fit)] : []));
     if (box.current) box.current.scrollTop = 0;
     fit();
   }, [slide]);
 
   useEffect(() => {
-    const el = root.current!;
+    const el = root.current;
+    if (!el) return;
     el.focus();
     let full = false;
     // 全画面にできない端末（iPhone など）では、画面いっぱいに出すだけにする
@@ -64,7 +65,7 @@ export function SlideView({ title, body, render, onClose }: { title: string; bod
   return (
     <div class="slides" ref={root} role="dialog" aria-label="発表" tabIndex={-1}>
       <div class={"slide" + (n ? "" : " is-title")} ref={box}>
-        <h1>{slide.title}</h1>
+        <h1>{slide?.title}</h1>
         <div ref={text} />
       </div>
       <div class="slides-bar">

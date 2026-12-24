@@ -11,6 +11,8 @@ export const AGG_LABEL: Record<AggKind, string> = {
   avg: "平均",
 };
 export const AGG_ORDER: AggKind[] = ["sum", "avg"];
+/** 押すたびに切り替わる、次の集計 */
+export const nextAgg = (kind: AggKind): AggKind => AGG_ORDER[(AGG_ORDER.indexOf(kind) + 1) % AGG_ORDER.length] ?? kind;
 
 /** セルの文字から書式（**太字**・`コード`・リンク）を落とす */
 export const plain = stripMarks;
@@ -35,7 +37,7 @@ export function parseNum(raw: string): Num | null {
   let value = Number(int + frac);
   if (m[2] === "-" || m[2] === "−") value = -value;
   if (neg) value = -value;
-  return { value, prefix: m[1] || m[3], suffix: m[6], decimals: frac ? frac.length - 1 : 0 };
+  return { value, prefix: m[1] || m[3] || "", suffix: m[6] ?? "", decimals: frac ? frac.length - 1 : 0 };
 }
 
 export type ColInfo = { numeric: boolean; prefix: string; suffix: string; decimals: number };
@@ -107,10 +109,11 @@ export function parseFilter(q: string, header: string[]): Cond[] {
     }
     const m = /^([^:=<>!]+?)(!=|>=|<=|:|=|>|<)(.*)$/.exec(tok);
     if (m) {
-      const name = fold(m[1]);
+      const [, key = "", op, value = ""] = m;
+      const name = fold(key);
       const col = heads.findIndex((h) => h === name) >= 0 ? heads.findIndex((h) => h === name) : heads.findIndex((h) => h.startsWith(name));
       if (col >= 0) {
-        out.push({ col, op: m[2] as Cond["op"], value: m[3], not });
+        out.push({ col, op: op as Cond["op"], value, not });
         continue;
       }
     }

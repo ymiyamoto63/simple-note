@@ -64,19 +64,21 @@ function write(itemId: string | null, p: Page, author: string, baseEtag: string 
   const now = Date.now();
   if (!itemId) {
     itemId = `item-${++db.n}`;
-    const page = { ...p, itemId, etag: `"e${db.n}-1"`, updatedBy: author, updatedAt: now };
+    const etag = `"e${db.n}-1"`;
+    const page = { ...p, itemId, etag, updatedBy: author, updatedAt: now };
     db.files[itemId] = { page, trashed: null, versions: [] };
     persist();
-    return { ok: true, etag: page.etag!, itemId, updatedAt: now };
+    return { ok: true, etag, itemId, updatedAt: now };
   }
   const f = db.files[itemId];
   if (!f || f.trashed) return { ok: false, current: null };
   if (baseEtag && f.page.etag !== baseEtag) return { ok: false, current: f.page };
   // 保存のたびに前の版が履歴に残る
   f.versions.unshift({ id: `v${++db.n}`, title: f.page.title, body: f.page.body, author: f.page.updatedBy, at: f.page.updatedAt });
-  f.page = { ...p, itemId, etag: `"e${++db.n}"`, updatedBy: author, updatedAt: now };
+  const etag = `"e${++db.n}"`;
+  f.page = { ...p, itemId, etag, updatedBy: author, updatedAt: now };
   persist();
-  return { ok: true, etag: f.page.etag!, itemId, updatedAt: now };
+  return { ok: true, etag, itemId, updatedAt: now };
 }
 
 let handlers: RelayHandlers | null = null;
@@ -90,9 +92,9 @@ export function colleagueEdits(pageId: string, line: string) {
   editingNow.set(pageId, at);
   handlers?.onPresencePing(pageId, COLLEAGUE, at);
   setTimeout(() => {
-    const cur = db.files[f.page.itemId!].page;
+    const cur = f.page;
     write(cur.itemId, { ...cur, body: cur.body.replace(/\n*$/, "") + "\n" + line + "\n" }, COLLEAGUE, cur.etag);
-    dirty.add(cur.itemId!);
+    if (cur.itemId) dirty.add(cur.itemId);
     handlers?.onChanged();
   }, 700);
   return true;
@@ -109,7 +111,7 @@ export const mockRemote: Remote = {
     if (!pulledOnce) {
       pulledOnce = true;
       items = Object.values(db.files).filter((f) => !f.trashed);
-    } else items = [...dirty].map((id) => db.files[id]).filter((f) => f && !f.trashed);
+    } else items = [...dirty].map((id) => db.files[id]).filter((f) => f !== undefined).filter((f) => !f.trashed);
     const removed = [...gone];
     dirty.clear();
     gone.clear();
@@ -134,9 +136,7 @@ export const mockRemote: Remote = {
     return f.page;
   },
   async listTrash(): Promise<TrashItem[]> {
-    return Object.values(db.files)
-      .filter((f) => f.trashed)
-      .map((f) => ({ itemId: f.page.itemId!, title: f.page.title, deletedAt: f.trashed!, deletedBy: ME }));
+    return Object.entries(db.files).flatMap(([itemId, f]) => (f.trashed ? [{ itemId, title: f.page.title, deletedAt: f.trashed, deletedBy: ME }] : []));
   },
   async purge(itemId) {
     delete db.files[itemId];
@@ -170,7 +170,7 @@ export const mockRemote: Remote = {
     return out;
   },
   async versionContent(p, vid) {
-    const v = db.files[p.itemId!]?.versions.find((x) => x.id === vid);
+    const v = db.files[p.itemId ?? ""]?.versions.find((x) => x.id === vid);
     return { title: v?.title ?? p.title, body: v?.body ?? "" };
   },
   async upload(file, name) {

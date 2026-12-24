@@ -87,8 +87,8 @@ export const serverRemote: Remote = {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ title: p.title, body: p.body, folder: p.folder, pinned: p.pinned, createdAt: p.createdAt, baseEtag, keep }),
     });
-    const j = await res.json();
-    if (res.status === 409) return { ok: false, current: j.current as Page | null };
+    if (res.status === 409) return { ok: false, current: ((await res.json()) as { current: Page | null }).current };
+    const j = (await res.json()) as { etag: string; itemId: string; updatedAt: number };
     return { ok: true, etag: j.etag, itemId: j.itemId, updatedAt: j.updatedAt };
   },
   async trash(p) {

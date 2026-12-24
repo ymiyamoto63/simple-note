@@ -14,10 +14,10 @@ export function headingsOf(body: string, maxLevel = 3): Heading[] {
   const inFence = fenceScanner();
   body.split("\n").forEach((l, i) => {
     if (i < start || inFence(l)) return;
-    const m = /^(#{1,6})\s+(.+)$/.exec(l);
-    if (m && m[1].length <= maxLevel) {
-      const text = headingText(m[2]);
-      if (text) out.push({ level: m[1].length, text, line: i + 1 });
+    const [, marks = "", raw = ""] = /^(#{1,6})\s+(.+)$/.exec(l) ?? [];
+    if (marks && marks.length <= maxLevel) {
+      const text = headingText(raw);
+      if (text) out.push({ level: marks.length, text, line: i + 1 });
     }
   });
   return out;

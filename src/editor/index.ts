@@ -9,7 +9,7 @@ import { closeSearchPanel, openSearchPanel, searchKeymap, highlightSelectionMatc
 import { finishCell } from "../features/tables/editor/tableEdit";
 import { searchPanel } from "./searchPanel";
 import { tags as t } from "@lezer/highlight";
-import { editorEnv, type EditorEnv } from "./env";
+import { editorEnv, type EditorEnv, envOf } from "./env";
 import { copyHtml } from "./copyHtml";
 import { moveLines } from "./moveLines";
 import { linkPreview } from "./linkPreview";
@@ -70,7 +70,7 @@ const linkClicks = EditorView.domEventHandlers({
     const lineActive = view.hasFocus && view.state.selection.ranges.some((r) => view.state.doc.lineAt(r.head).number === view.state.doc.lineAt(pos).number);
     if (lineActive && !(e.metaKey || e.ctrlKey)) return false;
     e.preventDefault();
-    const env = view.state.facet(editorEnv);
+    const env = envOf(view.state);
     const pdf = /^\/f\/[^?#]+\.pdf$/i.test(href);
     // 画面の中で PDF を出せないブラウザ（Android など）では、今までどおりダウンロードになる
     if (pdf && navigator.pdfViewerEnabled) {
@@ -272,8 +272,9 @@ export function markChanges(view: EditorView, before: string) {
 export const clearChanges = (view: EditorView) => view.dispatch({ effects: setSpots.of([]) });
 /** n 番目（0 始まり。最後まで行ったら先頭に戻る）の変わった場所を出す */
 export function showChange(view: EditorView, n: number) {
-  const at = spotStarts(view.state);
-  if (at.length) showPos(view, at[n % at.length]);
+  const starts = spotStarts(view.state);
+  const at = starts[n % starts.length];
+  if (at !== undefined) showPos(view, at);
 }
 
 /**

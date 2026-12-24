@@ -126,7 +126,7 @@ export function flashWorkspace(folder: string | null) {
   // 移した先が初めてのワークスペースなら、行ができるのは次の描画のあと
   requestAnimationFrame(() =>
     requestAnimationFrame(() => {
-      const rows = new Map([...document.querySelectorAll<HTMLElement>(".ws-row[data-ws]")].map((el) => [el.dataset.ws!, el]));
+      const rows = new Map([...document.querySelectorAll<HTMLElement>(".ws-row[data-ws]")].map((el) => [el.dataset.ws ?? "", el]));
       let path = folder ?? "";
       while (path && !rows.has(path)) path = path.slice(0, Math.max(0, path.lastIndexOf("/")));
       if (folder && !path) return;

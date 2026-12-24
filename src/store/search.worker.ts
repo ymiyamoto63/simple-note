@@ -28,7 +28,10 @@ self.onmessage = (e: MessageEvent<WorkerIn>) => {
   else if (m.type === "remove") m.ids.forEach((id) => docs.delete(id));
   else if (m.type === "query") {
     const t0 = performance.now();
-    const terms = m.terms.map((t) => ({ find: finder(t), exact: searchFold(t) })).filter((t) => t.find);
+    const terms = m.terms.flatMap((t) => {
+      const find = finder(t);
+      return find ? [{ find, exact: searchFold(t) }] : [];
+    });
     const wanted = matcher(m.filter);
     const hits: (SearchHit & { score: number })[] = [];
     for (const d of docs.values()) {
@@ -38,7 +41,7 @@ self.onmessage = (e: MessageEvent<WorkerIn>) => {
       let score = 0;
       let ok = true;
       for (const t of terms) {
-        const hit = t.find!(d.folded, 0);
+        const hit = t.find(d.folded, 0);
         if (!hit) {
           ok = false;
           break;
@@ -49,7 +52,7 @@ self.onmessage = (e: MessageEvent<WorkerIn>) => {
         }
         // 出現回数を数えて加点（上限あり）。打ったとおりの書き方があるページを、表記の揺れだけで合うページより上に出す
         let n = 0;
-        for (let p: typeof hit | null = hit; p && n < 20; p = t.find!(d.folded, p.at + p.length)) n++;
+        for (let p: typeof hit | null = hit; p && n < 20; p = t.find(d.folded, p.at + p.length)) n++;
         score += n + (d.folded.includes(t.exact) ? 20 : 0);
       }
       if (!ok) continue;

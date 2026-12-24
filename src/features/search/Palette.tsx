@@ -69,9 +69,11 @@ export function Palette({ onClose }: { onClose: () => void }) {
         .slice(0, 8);
       // 自分が書いたページの未読の更新を一番上に
       const noticed = state.notices
-        .filter((n) => !n.read && state.pages.has(n.pageId))
-        .slice(0, 5)
-        .map((n) => ({ n, page: state.pages.get(n.pageId)! }));
+        .flatMap((n) => {
+          const page = n.read ? undefined : state.pages.get(n.pageId);
+          return page ? [{ n, page }] : [];
+        })
+        .slice(0, 5);
       const noticedIds = new Set(noticed.map((x) => x.page.id));
       return [
         ...noticed.map(({ n, page }) => ({ kind: "page" as const, page, hint: noticeText(n), section: "お知らせ", jump: noticeJump(n) })),
@@ -104,9 +106,11 @@ export function Palette({ onClose }: { onClose: () => void }) {
     const titleItems: Item[] = scored.slice(0, 10).map(({ page }) => ({ kind: "page", page, hint: hint(page) }));
     const titleIds = new Set(titleItems.map((i) => (i as { page: Page }).page.id));
     const hitItems: Item[] = hits
-      .filter((h) => !titleIds.has(h.id) && state.pages.has(h.id))
-      .slice(0, 20)
-      .map((hit) => ({ kind: "hit", page: state.pages.get(hit.id)!, hit }));
+      .flatMap((hit): Item[] => {
+        const page = titleIds.has(hit.id) ? undefined : state.pages.get(hit.id);
+        return page ? [{ kind: "hit", page, hit }] : [];
+      })
+      .slice(0, 20);
     const exact = pages.some((p) => fold(p.title) === fold(parsed.text));
     const create: Item[] = parsed.text && !exact ? [{ kind: "create", title: parsed.text, folder: parsed.folder ?? currentFolder() }] : [];
     return [...create, ...titleItems, ...hitItems];

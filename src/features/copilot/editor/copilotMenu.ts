@@ -1,5 +1,5 @@
 import { EditorView } from "@codemirror/view";
-import { editorEnv } from "../../../editor/env";
+import { envOf } from "../../../editor/env";
 import { copyText } from "../../../kit/clipboard";
 import { toast } from "../../../kit/toast";
 import { isMac } from "../../../kit/util";
@@ -52,7 +52,7 @@ function closeMenu() {
 
 function showMenu(view: EditorView, x: number, y: number) {
   closeMenu();
-  const env = view.state.facet(editorEnv);
+  const env = envOf(view.state);
   const sel = view.state.selection.main;
   const selection = sel.empty ? view.state.doc.toString() : view.state.sliceDoc(sel.from, sel.to);
   const title = env.title();
@@ -105,7 +105,7 @@ function showMenu(view: EditorView, x: number, y: number) {
   let idx = -1;
   const focusAt = (i: number) => {
     idx = (i + items.length) % items.length;
-    items[idx].focus();
+    items[idx]?.focus();
   };
   const onKey = (e: KeyboardEvent) => {
     if (e.key === "Escape") {

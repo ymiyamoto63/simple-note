@@ -3,12 +3,13 @@ import { type EditorView, WidgetType } from "@codemirror/view";
 import { editorEnv } from "../../../editor/env";
 import { readMarks } from "../../../editor/marks";
 import { downloadBlob } from "../../../kit/download";
+import { escapeHtml } from "../../../note/html";
 import { isImeKey } from "../../../kit/ime";
 import { isNumberColumn, readSchedule, scheduleColumns } from "../../schedule/domain/schedule";
 import { drawSchedule } from "../../schedule/editor/scheduleView";
 import { markTerms } from "../../glossary/editor/terms";
 import { splitRow } from "../domain/table";
-import { AGG_LABEL, AGG_ORDER, type AggKind, aggregate, aggregateAcross, columnInfo, filterRows, formatNum, parseFilter, sortRows } from "../domain/tableView";
+import { AGG_LABEL, AGG_ORDER, type AggKind, aggregate, aggregateAcross, columnInfo, filterRows, formatNum, nextAgg, parseFilter, sortRows } from "../domain/tableView";
 import { changeTable, finishCell, isEditingCell, openCell, placeTable, tableFrom } from "./tableEdit";
 
 type Cell = { text: string; pos: number };
@@ -40,11 +41,10 @@ function parseTable(doc: Text, from: number, to: number): { rows: Cell[][]; alig
   return { rows, aligns };
 }
 
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 function inlineHtml(s: string) {
   // コードの中の * などは飾りとして読まないよう、先によけておく
   const codes: string[] = [];
-  return esc(s.replace(/\\\|/g, "|"))
+  return escapeHtml(s.replace(/\\\|/g, "|"))
     .replace(/&lt;br\s*\/?&gt;/gi, "<br>")
     .replace(/`([^`]+)`/g, (_m, c: string) => `\u0000${codes.push(c) - 1}\u0000`)
     .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
@@ -245,13 +245,14 @@ export class TableWidget extends WidgetType {
       tbody.textContent = "";
       for (const r of shown) {
         const tr = document.createElement("tr");
-        tr.className = looks.get(r)!.row;
+        const look = looks.get(r);
+        tr.className = look?.row ?? "";
         for (let j = 0; j < ncol; j++) {
           const c = r.src[j];
           const td = document.createElement("td");
-          if (looks.get(r)!.hits[j]) td.className = "is-hit";
+          if (look?.hits[j]) td.className = "is-hit";
           td.innerHTML = inlineHtml(c?.text ?? "");
-          td.style.textAlign = aligns[j] ?? (infos[j].numeric ? "right" : "left");
+          td.style.textAlign = aligns[j] ?? (infos[j]?.numeric ? "right" : "left");
           td.dataset.r = String(body.indexOf(r) + 1);
           td.dataset.c = String(j);
           markTerms(td, view);
@@ -270,25 +271,25 @@ export class TableWidget extends WidgetType {
         tbody.appendChild(tr);
       }
       htr.querySelectorAll<HTMLElement>("th[data-col]").forEach((th, j) => {
-        const on = st.sort?.col === j;
-        th.classList.toggle("is-sorted", on);
-        th.querySelector(".cm-sort-mark")!.textContent = on ? (st.sort!.dir === 1 ? " ▲" : " ▼") : "";
+        const dir = st.sort?.col === j ? st.sort.dir : 0;
+        th.classList.toggle("is-sorted", dir !== 0);
+        th.querySelector(".cm-sort-mark")?.replaceChildren(dir === 1 ? " ▲" : dir ? " ▼" : "");
       });
-      if (hasNumeric) htr.querySelector<HTMLElement>("th[data-row-agg]")!.textContent = `行集計: ${AGG_LABEL[st.rowAgg]}`;
+      htr.querySelector("th[data-row-agg]")?.replaceChildren(`行集計: ${AGG_LABEL[st.rowAgg]}`);
       // 集計行: 数の列ごとに表示中の行を集計する
       tfoot.textContent = "";
       if (infos.some((i) => i.numeric) && body.length > 1) {
         const tr = document.createElement("tr");
         const cells = shown.map((r) => r.cells);
-        for (let j = 0; j < ncol; j++) {
+        for (const [j, info] of infos.entries()) {
           const td = document.createElement("td");
-          td.style.textAlign = infos[j].numeric ? "right" : "left";
-          if (infos[j].numeric) {
+          td.style.textAlign = info.numeric ? "right" : "left";
+          if (info.numeric) {
             const kind = aggOf(j);
             const v = aggregate(cells, j, kind);
             td.dataset.agg = String(j);
             td.title = `クリックで ${AGG_ORDER.map((k) => AGG_LABEL[k]).join("→")}`;
-            td.innerHTML = `<span class="cm-agg-label">${AGG_LABEL[kind]}</span> ${v === null ? "—" : esc(formatNum(v, infos[j], kind))}`;
+            td.innerHTML = `<span class="cm-agg-label">${AGG_LABEL[kind]}</span> ${v === null ? "—" : escapeHtml(formatNum(v, info, kind))}`;
           }
           tr.appendChild(td);
         }
@@ -307,19 +308,22 @@ export class TableWidget extends WidgetType {
     const renderPlan = (shown: typeof body) => {
       chart?.remove();
       chart = null;
-      const on = !!plan && st.schedule;
-      wrap.classList.toggle("is-schedule", on);
+      const on = plan && st.schedule;
+      wrap.classList.toggle("is-schedule", !!on);
       planBtn.textContent = on ? "表に戻る" : "予定表";
       planBtn.title = on ? "" : "開始と終了の列を、横棒の予定表で見る（本文は変わりません）";
       if (!on) return;
-      const s = readSchedule(shown.map((r) => r.cells), plan!);
+      const s = readSchedule(shown.map((r) => r.cells), plan);
       if (s) chart = drawSchedule(s);
       else {
         chart = document.createElement("div");
         chart.className = "cm-schedule is-empty";
         chart.textContent = st.filter ? "条件に合う、日付の入った行がありません" : "開始・終了に日付（12/25 や 2026-12-25）を入れると、ここに予定が並びます";
       }
-      chart.querySelectorAll<HTMLElement>("[data-row]").forEach((e) => (e.dataset.row = String(body.indexOf(shown[Number(e.dataset.row)]) + 1)));
+      chart.querySelectorAll<HTMLElement>("[data-row]").forEach((e) => {
+        const row = shown[Number(e.dataset.row)];
+        e.dataset.row = String(row ? body.indexOf(row) + 1 : 0);
+      });
       grid.before(chart);
       // 描き直しても見ていた所を保つ。初めて開く時は今日のあたりを出す
       const box = chart;
@@ -382,7 +386,7 @@ export class TableWidget extends WidgetType {
         st.schedule = false;
         render();
         view.requestMeasure();
-        if (editable) openCell(view, lineOf(Number(row.dataset.row)), plan!.start);
+        if (editable && plan) openCell(view, lineOf(Number(row.dataset.row)), plan.start);
         return;
       }
       const headEdit = target.closest<HTMLElement>(".cm-th-edit")?.closest<HTMLElement>("th");
@@ -427,12 +431,12 @@ export class TableWidget extends WidgetType {
       const agg = target.closest<HTMLElement>("[data-agg]");
       if (agg) {
         const j = Number(agg.dataset.agg);
-        st.agg[j] = AGG_ORDER[(AGG_ORDER.indexOf(aggOf(j)) + 1) % AGG_ORDER.length];
+        st.agg[j] = nextAgg(aggOf(j));
         render();
         return;
       }
       if (target.closest("[data-row-agg]")) {
-        st.rowAgg = AGG_ORDER[(AGG_ORDER.indexOf(st.rowAgg) + 1) % AGG_ORDER.length];
+        st.rowAgg = nextAgg(st.rowAgg);
         render();
         return;
       }

@@ -30,7 +30,11 @@ export function findTerms(body: string, terms: string[], max = 500): Range[] {
   }
   const out: Range[] = [];
   for (const t of wanted) {
-    for (let m = t(folded, 0); m && out.length < max; m = t(folded, m.at + m.length)) out.push({ from: at[m.at], to: end[m.at + m.length - 1] });
+    for (let m = t(folded, 0); m && out.length < max; m = t(folded, m.at + m.length)) {
+      const from = at[m.at];
+      const to = end[m.at + m.length - 1];
+      if (from !== undefined && to !== undefined) out.push({ from, to });
+    }
   }
   return out;
 }
@@ -49,7 +53,8 @@ export function locate(body: string, j: Jump): { main: Range; hits: Range[] } | 
       return { main: line, hits: inside.length ? inside : [line] };
     }
   }
-  return hits.length ? { main: hits[0], hits } : null;
+  const [first] = hits;
+  return first ? { main: first, hits } : null;
 }
 
 const HALF = "ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜｦﾝｧｨｩｪｫｬｭｮｯｰ";

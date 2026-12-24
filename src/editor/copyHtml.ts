@@ -3,6 +3,7 @@ import { type EditorView, ViewPlugin } from "@codemirror/view";
 import { readOkf } from "../../shared/okf";
 import { imageName, imageWidth } from "../note/imageSize";
 import { OWN_HTML } from "./ownHtml";
+import { escapeHtml as escape } from "../note/html";
 import { cellSpans, splitRow } from "../features/tables/domain/table";
 import { cjkMarkdown } from "./cjk";
 import { inCodeBlock } from "./paste";
@@ -14,7 +15,7 @@ import { inCodeBlock } from "./paste";
 const parser = base.configure([GFM, cjkMarkdown]);
 
 type Node = ReturnType<typeof parser.parse>["topNode"];
-const escape = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
 const CELL = 'style="border:1px solid #bbb;padding:4px 8px;text-align:';
 /** 表示しない記号 */
 const MARKS = new Set(["EmphasisMark", "StrikethroughMark", "CodeMark", "LinkMark", "HeaderMark", "QuoteMark", "ListMark", "TaskMarker", "URL", "LinkTitle"]);
@@ -46,19 +47,23 @@ export function markdownToHtml(text: string, origin = "", read = false): string 
       if (c.to <= from || c.from >= to) continue;
       out += plain(src.slice(at, c.from));
       at = c.name === "QuoteMark" && src[c.to] === " " ? c.to + 1 : c.to;
-      if (INLINE[c.name]) out += `<${INLINE[c.name]}>${inline(c)}</${INLINE[c.name]}>`;
+      const tag = INLINE[c.name];
+      if (tag) out += `<${tag}>${inline(c)}</${tag}>`;
       else if (c.name === "InlineCode") out += `<code>${escape(slice(c).replace(/^(`+)([^]*)\1$/, "$2"))}</code>`;
       else if (c.name === "Link" || c.name === "Image") {
-        const marks = c.getChildren("LinkMark");
+        const [open, close] = c.getChildren("LinkMark");
         const url = c.getChild("URL");
         // [ ] だけで URL の無いものは、ただの文字
-        if (!url || marks.length < 2) out += plain(slice(c));
-        else if (read && c.name === "Image") {
-          const alt = src.slice(marks[0].to, marks[1].from);
+        if (!url || !open || !close) {
+          out += plain(slice(c));
+          continue;
+        }
+        const alt = src.slice(open.to, close.from);
+        if (read && c.name === "Image") {
           out += `<img src="${escape(slice(url))}" alt="${escape(imageName(alt))}"${imageWidth(alt) ? ` width="${imageWidth(alt)}"` : ""}>`;
         }
         // 社内サーバーの画像は貼った先から読めないことがあるので、リンクにする
-        else out += link(slice(url), c.name === "Image" ? `画像${imageName(src.slice(marks[0].to, marks[1].from)) ? `（${escape(imageName(src.slice(marks[0].to, marks[1].from)))}）` : ""}` : inline(c, marks[0].to, marks[1].from));
+        else out += link(slice(url), c.name === "Image" ? `画像${imageName(alt) ? `（${escape(imageName(alt))}）` : ""}` : inline(c, open.to, close.from));
       } else if (c.name === "URL") out += link(slice(c), escape(slice(c)));
       else if (c.name === "Autolink") out += link(slice(c).slice(1, -1), escape(slice(c).slice(1, -1)));
       else if (c.name === "Escape") out += escape(slice(c).slice(1));
@@ -96,8 +101,10 @@ export function markdownToHtml(text: string, origin = "", read = false): string 
       case "Blockquote":
         return `<blockquote>${blocks(n)}</blockquote>`;
       case "FencedCode":
-      case "CodeBlock":
-        return `<pre${read && n.getChild("CodeInfo") ? ` data-lang="${escape(slice(n.getChild("CodeInfo")!)).trim().toLowerCase()}"` : ""}><code>${n.getChildren("CodeText").map((c) => escape(slice(c))).join("")}</code></pre>`;
+      case "CodeBlock": {
+        const info = read && n.getChild("CodeInfo");
+        return `<pre${info ? ` data-lang="${escape(slice(info)).trim().toLowerCase()}"` : ""}><code>${n.getChildren("CodeText").map((c) => escape(slice(c))).join("")}</code></pre>`;
+      }
       case "HorizontalRule":
         return "<hr>";
       case "Table":
@@ -127,7 +134,8 @@ export function markdownToHtml(text: string, origin = "", read = false): string 
       const cells = r.getChildren("TableCell");
       const spans = cellSpans(slice(r));
       return `<tr>${align.map((a, i) => {
-        const cell = spans[i] && cells.find((c) => c.from >= r.from + spans[i].from && c.to <= r.from + spans[i].to);
+        const span = spans[i];
+        const cell = span && cells.find((c) => c.from >= r.from + span.from && c.to <= r.from + span.to);
         return `<${tag} ${CELL}${a}">${cell ? inline(cell) : ""}</${tag}>`;
       }).join("")}</tr>`;
     };

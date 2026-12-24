@@ -94,7 +94,8 @@ test("ワークスペースは一覧から選べて、長い名前も最後ま�
   await page.keyboard.press("Escape");
   // 新しいページは、見ていたページと同じ場所に作られる
   await expect(field).toHaveValue(ws);
-  await field.fill(ws.split("/")[0]);
+  const top = ws.split("/")[0] ?? ws;
+  await field.fill(top);
   await expect(page.getByRole("option")).toHaveCount(3);
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
@@ -102,8 +103,8 @@ test("ワークスペースは一覧から選べて、長い名前も最後ま�
   await page.keyboard.press("Enter");
   await expect(field).toHaveValue(ws);
   await field.click();
-  await page.getByRole("option", { name: ws.split("/")[0], exact: true }).click();
-  await expect(field).toHaveValue(ws.split("/")[0]);
+  await page.getByRole("option", { name: top, exact: true }).click();
+  await expect(field).toHaveValue(top);
   await field.click();
   await field.fill("");
   await page.getByRole("option", { name: "ワークスペースから外す" }).click();

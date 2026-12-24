@@ -98,7 +98,7 @@ function list(el: Element, depth: number): string {
     const pad = " ".repeat(marker.length);
     const [first, ...rest] = body.split("\n");
     // 項目の中の段落の間の空行は詰める（緩いリストにしない）
-    const restLines = rest.filter((l, i) => !(l === "" && rest[i + 1] !== undefined && /^\s*([-*+]|\d+\.) /.test(rest[i + 1])));
+    const restLines = rest.filter((l, i) => !(l === "" && /^\s*([-*+]|\d+\.) /.test(rest[i + 1] ?? "")));
     lines.push(marker + (first ?? "") + restLines.map((l) => "\n" + (l ? pad + l : "")).join(""));
   }
   return lines.join("\n");
@@ -111,7 +111,7 @@ function table(el: Element): string {
   const width = Math.max(...cells.map((r) => r.length));
   if (!width) return "";
   const fill = (r: string[]) => [...r, ...Array(width - r.length).fill("")];
-  const [head, ...body] = cells.map(fill);
+  const [head = [], ...body] = cells.map(fill);
   const line = (r: string[]) => "| " + r.join(" | ") + " |";
   return [line(head), line(Array(width).fill("---")), ...body.map(line)].join("\n");
 }
@@ -125,8 +125,8 @@ function inlines(nodes: Node[]): string {
 }
 
 function wrap(mark: string, inner: string) {
-  const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(inner)!;
-  return m[2] ? `${m[1]}${mark}${m[2]}${mark}${m[3]}` : inner;
+  const [, before = "", text = "", after = ""] = /^(\s*)([\s\S]*?)(\s*)$/.exec(inner) ?? [];
+  return text ? `${before}${mark}${text}${mark}${after}` : inner;
 }
 
 function inline(n: Node): string {

@@ -4,7 +4,7 @@ import { headingsOf } from "../note/headings";
 import { fuzzyScore, searchFold } from "../note/normalize";
 import { type Embed, embedText } from "../note/section";
 import { onThemeChange } from "../kit/theme";
-import { editorEnv } from "./env";
+import { envOf } from "./env";
 import { embedBox } from "./readView";
 
 /** ほかのページの一部の差し込み。本文にはリンクの1行だけを書き、中身は元のページから毎回描く */
@@ -18,7 +18,7 @@ export class EmbedWidget extends WidgetType {
     return o.embed.id === this.embed.id && o.embed.heading === this.embed.heading && o.embed.label === this.embed.label;
   }
   toDOM(view: EditorView) {
-    const env = view.state.facet(editorEnv);
+    const env = envOf(view.state);
     const wrap = document.createElement("div");
     wrap.className = "cm-embed";
     const edit = document.createElement("button");
@@ -57,8 +57,8 @@ export function embedSource(ctx: CompletionContext): CompletionResult | null {
   const line = ctx.state.doc.lineAt(ctx.pos);
   const m = /^差し込み[：:]([^[\]]*)$/.exec(line.text.slice(0, ctx.pos - line.from));
   if (!m) return null;
-  const env = ctx.state.facet(editorEnv);
-  const [first = "", ...rest] = searchFold(m[1]).trim().split(/[\s›]+/);
+  const env = envOf(ctx.state);
+  const [first = "", ...rest] = searchFold(m[1] ?? "").trim().split(/[\s›]+/);
   const want = rest.join(" ");
   const pages = [];
   for (const p of env.pages()) {

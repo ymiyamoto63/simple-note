@@ -8,7 +8,7 @@ const W = 640;
 const H = 300;
 
 type Sky = { top: string; low: string; orb: string; hills: [string, string, string]; ink: string; night?: boolean };
-const SKIES: Sky[] = [
+const SKIES: [Sky, ...Sky[]] = [
   { top: "#f7c9a9", low: "#fdeedd", orb: "#fff6e6", hills: ["#e9ab8c", "#c97f6b", "#8f5a5c"], ink: "#5e3d47" }, // 朝焼け
   { top: "#9fd0e6", low: "#eef8f6", orb: "#fffbe6", hills: ["#a9d3bd", "#74b096", "#4a8573"], ink: "#2f5a55" }, // 昼
   { top: "#e8865a", low: "#fbd58c", orb: "#fff0c2", hills: ["#c9695a", "#8f4a5c", "#54344f"], ink: "#3a2540" }, // 夕焼け
@@ -29,7 +29,8 @@ function random(seed: number) {
 type Draw = { sky: Sky; r: () => number; ground: (x: number) => number; front: string };
 const span = (n: number) => Array.from({ length: n }, (_, i) => i);
 
-const SCENES: ((d: Draw) => ComponentChildren)[] = [
+type Scene = (d: Draw) => ComponentChildren;
+const SCENES: [Scene, ...Scene[]] = [
   // 森
   ({ sky, r, ground }) =>
     span(26).map((i) => {
@@ -120,16 +121,17 @@ export function artOf(d: Date) {
 }
 
 export function DayArt({ date }: { date: Date }) {
-  const { day, scene, sky: s } = artOf(date);
-  const sky = SKIES[s];
-  const r = random(day);
+  const art = artOf(date);
+  const sky = SKIES[art.sky] ?? SKIES[0];
+  const scene = SCENES[art.scene] ?? SCENES[0];
+  const r = random(art.day);
   const orb = { x: 90 + r() * 460, y: 58 + r() * 50, r: 20 + r() * 12 };
   const wave = (base: number, size: number) => {
     const a = r() * 6;
     const b = r() * 6;
     return (x: number) => base + Math.sin(x / 95 + a) * size + Math.sin(x / 41 + b) * size * 0.35;
   };
-  const hills = [wave(178, 22), wave(206, 17), wave(238, 12)];
+  const hills = [wave(178, 22), wave(206, 17), wave(238, 12)] as const;
   const hill = (f: (x: number) => number) => `M0 ${H}` + span(33).map((i) => `L${i * 20} ${f(i * 20).toFixed(1)}`).join("") + `V${H}z`;
   return (
     <svg class="day-art" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="今日の一枚">
@@ -150,7 +152,7 @@ export function DayArt({ date }: { date: Date }) {
           return <path key={i} d={`M${x} ${y}h70a11 11 0 0 0-14-14 18 18 0 0 0-34-4 14 14 0 0 0-22 18z`} fill="#fff" opacity=".6" />;
         })}
       {hills.map((f, i) => <path key={i} d={hill(f)} fill={sky.hills[i]} />)}
-      {SCENES[scene]({ sky, r, ground: hills[2], front: hill(hills[2]) })}
+      {scene({ sky, r, ground: hills[2], front: hill(hills[2]) })}
     </svg>
   );
 }

@@ -49,7 +49,8 @@ type SavedToggles = Record<string, boolean> | (boolean | null)[];
 const toggleCache = new Map<string, SavedToggles>();
 
 export async function loadToggles(pageId: string): Promise<SavedToggles> {
-  if (toggleCache.has(pageId)) return toggleCache.get(pageId)!;
+  const cached = toggleCache.get(pageId);
+  if (cached) return cached;
   const v = (await idb.kvGet<SavedToggles>(`toggle:${pageId}`)) ?? {};
   toggleCache.set(pageId, v);
   return v;

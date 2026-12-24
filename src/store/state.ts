@@ -68,7 +68,8 @@ export const getWorkspaceTick = () => workspaceTick;
 export const getReferenceTick = (id: string) => referenceTick - (ownReferenceChanges.get(id) ?? 0);
 
 export function pageChanged(before: Page | undefined, after: Page | undefined) {
-  const id = (after ?? before)!.id;
+  const id = (after ?? before)?.id;
+  if (!id) return;
   if (!before || !after || before.title !== after.title || before.folder !== after.folder) workspaceTick++;
   if (!before || !after || before.body !== after.body || before.title !== after.title || before.folder !== after.folder || before.updatedAt !== after.updatedAt) {
     referenceTick++;
@@ -90,10 +91,10 @@ export function notify() {
 const pageListeners = new Map<string, Set<(p: Page, remote: boolean) => void>>();
 
 export function subscribePage(id: string, fn: (p: Page, remote: boolean) => void) {
-  let set = pageListeners.get(id);
-  if (!set) pageListeners.set(id, (set = new Set()));
+  const set = pageListeners.get(id) ?? new Set();
+  pageListeners.set(id, set);
   set.add(fn);
-  return () => set!.delete(fn);
+  return () => set.delete(fn);
 }
 
 export const emitPage = (p: Page, isRemote: boolean) => pageListeners.get(p.id)?.forEach((f) => f(p, isRemote));

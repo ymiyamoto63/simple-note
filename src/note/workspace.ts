@@ -41,7 +41,7 @@ export function buildTree(pages: Iterable<Page>): { roots: WsNode[]; loose: Page
       continue;
     }
     nodeOf(p.folder).pages.push(p);
-    for (const a of ancestors(p.folder)) nodes.get(a)!.total++;
+    for (const a of ancestors(p.folder)) nodeOf(a).total++;
   }
   const title = (a: Page, b: Page) => byText(a.title || "無題", b.title || "無題");
   for (const n of nodes.values()) {
@@ -62,15 +62,15 @@ export function allWorkspaces(pages: Iterable<Page>): string[] {
 
 /** ワークスペースの名前を変えた時の、ページの新しい置き場所。配下の入れ子も一緒に移る。対象外なら undefined */
 export function movedFolder(folder: string | null, from: string, to: string): string | null | undefined {
-  if (!isUnder(folder, from)) return undefined;
-  return normalizeWorkspace(to + folder!.slice(from.length));
+  if (!folder || !isUnder(folder, from)) return undefined;
+  return normalizeWorkspace(to + folder.slice(from.length));
 }
 
 /** ワークスペースを削除した時、配下のページを置き場所の外へ出さず一段上へ移す。 */
 export function folderAfterWorkspaceDeletion(folder: string | null, ws: string): string | null | undefined {
-  if (!isUnder(folder, ws)) return undefined;
+  if (!folder || !isUnder(folder, ws)) return undefined;
   const parent = ws.includes("/") ? ws.slice(0, ws.lastIndexOf("/")) : null;
-  const rest = folder!.slice(ws.length);
+  const rest = folder.slice(ws.length);
   if (!rest) return normalizeWorkspace(parent);
   return normalizeWorkspace((parent ?? "") + rest);
 }

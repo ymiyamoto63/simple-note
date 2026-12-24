@@ -13,7 +13,7 @@ export const COPILOT_URL = "https://m365.cloud.microsoft/chat";
 
 /** 最初の `## 見出し` より前に書かれた `URL: https://…` */
 export function parseCopilotUrl(body: string): string | null {
-  const head = body.split(/^##\s/m)[0];
+  const [head = ""] = body.split(/^##\s/m);
   return /^\s*URL\s*[:：]\s*<?(https:\/\/[^\s>]+)>?\s*$/im.exec(head)?.[1] ?? null;
 }
 
@@ -57,7 +57,7 @@ export function parsePrompts(body: string): CopilotPrompt[] {
     const m = !fence && /^##\s+(.+?)\s*#*\s*$/.exec(line);
     if (m) {
       push();
-      cur = { label: m[1], lines: [] };
+      cur = { label: m[1] ?? "", lines: [] };
     } else cur?.lines.push(line);
   }
   push();

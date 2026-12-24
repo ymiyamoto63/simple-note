@@ -16,7 +16,8 @@ export function WsMenu({ at, items, onClose }: { at: WsMenuAt; items: { label: s
     ".ws-menu, .ws-more-act",
   );
   useLayoutEffect(() => {
-    const box = el.current!;
+    const box = el.current;
+    if (!box) return;
     const r = box.getBoundingClientRect();
     box.style.left = `${Math.max(8, Math.min(at.x, innerWidth - r.width - 8))}px`;
     box.style.top = `${Math.max(8, Math.min(at.y, innerHeight - r.height - 8))}px`;
@@ -36,8 +37,8 @@ export function WsMenu({ at, items, onClose }: { at: WsMenuAt; items: { label: s
         const step = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
         if (!step) return;
         e.preventDefault();
-        const all = [...el.current!.querySelectorAll("button")];
-        all[(all.indexOf(document.activeElement as HTMLButtonElement) + step + all.length) % all.length].focus();
+        const all = [...e.currentTarget.querySelectorAll("button")];
+        all[(all.indexOf(document.activeElement as HTMLButtonElement) + step + all.length) % all.length]?.focus();
       }}
     >
       {items.map((it) => (

@@ -105,7 +105,7 @@ export function setAnchor(id: string, heading: string) {
   try {
     if (HASH_MODE) {
       history.replaceState(null, "", `#p-${id}${a ? "~" + a : ""}`);
-      entry = keyOf()!;
+      entry = keyOf() ?? newKey();
     } else history.replaceState(history.state, "", `/p/${id}${a ? "#" + a : ""}`);
   } catch {
     /* 枠の中で使えない時は何もしない */
@@ -113,7 +113,7 @@ export function setAnchor(id: string, heading: string) {
 }
 
 export function navigate(path: string, replace = false) {
-  const [base, anchor = ""] = path.split("#");
+  const [base = "", anchor = ""] = path.split("#");
   if (HASH_MODE) {
     const hash = base.startsWith("/p/") ? `#p-${base.slice(3)}${anchor ? "~" + anchor : ""}` : SCREENS.has(base) ? `#${base.slice(1)}` : "";
     if (hash === location.hash || (!hash && !location.hash)) return;
@@ -126,7 +126,7 @@ export function navigate(path: string, replace = false) {
         location.hash = hash;
       }
     } else location.hash = hash || "home";
-    entry = keyOf()!;
+    entry = keyOf() ?? newKey();
     emit();
     return;
   }

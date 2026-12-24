@@ -12,7 +12,9 @@ async function shrink(file: File): Promise<Blob> {
     const w = Math.round(bmp.width * scale);
     const h = Math.round(bmp.height * scale);
     const canvas = new OffscreenCanvas(w, h);
-    canvas.getContext("2d")!.drawImage(bmp, 0, 0, w, h);
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return file; // 縮められない環境では、そのまま送る
+    ctx.drawImage(bmp, 0, 0, w, h);
     bmp.close();
     const out = await canvas.convertToBlob({ type: "image/webp", quality: 0.85 });
     return out.size < file.size || scale < 1 ? out : file;

@@ -12,8 +12,8 @@ export function DiagramView({ svg, onClose }: { svg: string; onClose: () => void
   const box = useRef<HTMLDivElement>(null);
   const close = useRef<HTMLButtonElement>(null);
   const size = useMemo(() => {
-    const v = /viewBox="([^"]+)"/.exec(svg)?.[1].trim().split(/[\s,]+/).map(Number);
-    return v && v[2] > 0 && v[3] > 0 ? { w: v[2], h: v[3] } : { w: 800, h: 600 };
+    const [, , w = 0, h = 0] = /viewBox="([^"]+)"/.exec(svg)?.[1]?.trim().split(/[\s,]+/).map(Number) ?? [];
+    return w > 0 && h > 0 ? { w, h } : { w: 800, h: 600 };
   }, [svg]);
   const fit = () => Math.min((innerWidth - PAD * 2) / size.w, (innerHeight - PAD * 2 - 48) / size.h);
   const [scale, setScale] = useState(() => clamp(fit(), 1, 2));
@@ -47,19 +47,19 @@ export function DiagramView({ svg, onClose }: { svg: string; onClose: () => void
       e.preventDefault();
       zoom((s) => s * Math.exp(-e.deltaY / 300));
     };
-    const el = box.current!;
+    const el = box.current;
     addEventListener("keydown", key);
-    el.addEventListener("wheel", wheel, { passive: false });
+    el?.addEventListener("wheel", wheel, { passive: false });
     return () => {
       removeEventListener("keydown", key);
-      el.removeEventListener("wheel", wheel);
+      el?.removeEventListener("wheel", wheel);
     };
   }, []);
 
   /** マウスはドラッグで動かす（指はブラウザのスクロールに任せる） */
   const drag = (e: PointerEvent) => {
-    const el = box.current!;
-    if (e.pointerType !== "mouse" || e.button !== 0) return;
+    const el = box.current;
+    if (!el || e.pointerType !== "mouse" || e.button !== 0) return;
     if (e.target === el) return onClose();
     e.preventDefault();
     const from = { x: e.clientX + el.scrollLeft, y: e.clientY + el.scrollTop };

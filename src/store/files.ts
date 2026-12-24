@@ -12,8 +12,8 @@ export async function removeFile(id: string, name: string) {
   const p = state.pages.get(id);
   const body = p && withoutFile(p.body, name);
   if (!p || body === p.body) return;
-  editPage(id, { body });
-  emitPage(state.pages.get(id)!, true); // 開いている画面にも反映
+  const next = editPage(id, { body });
+  if (next) emitPage(next, true); // 開いている画面にも反映
 }
 
 export const uploadFile = (file: Blob, name: string) => remoteP.then((r) => r.upload(file, name));

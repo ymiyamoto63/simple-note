@@ -3,6 +3,7 @@ import type { IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
 import { WebSocketServer, type WebSocket } from "ws";
 import { allowedHost, ownOrigin } from "./http/hosts.ts";
+import { jsonFields } from "./http/json.ts";
 import { userName } from "./http/user.ts";
 
 /** 変更の合図を配る先（WebSocket の集まり）。テストでは空の実装を渡す */
@@ -39,12 +40,7 @@ export function liveHub(hosts: () => string[]) {
   }
   function onMessage(c: Client, raw: string) {
     if (raw === "ping") return c.ws.send("pong");
-    let m: { type?: string; pageId?: unknown; editing?: unknown };
-    try {
-      m = JSON.parse(raw);
-    } catch {
-      return;
-    }
+    const m = jsonFields(raw);
     if (m.type !== "presence" || typeof m.pageId !== "string" || m.pageId.length > 64) return;
     const now = Date.now();
     let map = presence.get(m.pageId);
