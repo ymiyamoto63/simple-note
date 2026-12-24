@@ -5,7 +5,7 @@ import { normalizeWorkspace } from "../../../shared/frontmatter";
 import { navigate } from "../../kit/router";
 import { copyPages, deletePage, deleteWorkspace, getWorkspaceTick, movePages, recordUndo, renameWorkspace, restorePage, state, undo } from "../../store";
 import { importNotes, pickNotes } from "../transfer/importNotes";
-import { allWorkspaces, ancestors, buildTree, droppedInto, movedFolder, type WsNode } from "../../note/workspace";
+import { allWorkspaces, ancestors, buildTree, droppedInto, movedFolder, summaryPath, type WsNode } from "../../note/workspace";
 import { flashWorkspace, shrinkPageRow } from "../../kit/feel";
 import { land, lift } from "./lift";
 import { useStore } from "../../store/useStore";
@@ -567,6 +567,7 @@ export function Sidebar({ currentId, onNavigate, onResize }: { currentId: string
           at={menu}
           onClose={() => setMenu(null)}
           items={[
+            { label: "まとめを見る", run: () => (navigate(summaryPath(menu.path)), onNavigate()) },
             { label: "名前を変える", run: () => setRenaming(menu.path) },
             {
               label: "この中にワークスペースを作る",

@@ -48,9 +48,9 @@ test("決定事項と未決事項を集め、押すとその行を開く", async
   await write(page, uniqueTitle("定例"), `## 決定事項\n\n- ${word}にする\n\n## 未決事項\n\n- ${word}の日程\n\n## メモ\n\n- ${word}の雑談`);
   await page.locator(".sidebar").getByRole("link", { name: "決定事項" }).click();
   await page.getByLabel("絞り込み").fill(word);
-  await expect(page.locator(".decisions .task")).toHaveText([`${word}にする`]);
+  await expect(page.locator(".decisions .task-text")).toHaveText([`${word}にする`]);
   await page.getByRole("button", { name: /^未決/ }).click();
-  await expect(page.locator(".decisions .task")).toHaveText([`${word}の日程`]);
+  await expect(page.locator(".decisions .task-text")).toHaveText([`${word}の日程`]);
   await page.locator(".decisions .task-text").click();
   await expect(page.locator(".cm-hit")).toContainText(`${word}の日程`);
 });

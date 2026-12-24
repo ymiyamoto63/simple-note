@@ -84,3 +84,14 @@ export function droppedInto(ws: string, into: string | null): string | null {
   const name = ws.slice(ws.lastIndexOf("/") + 1);
   return into ? `${into}/${name}` : name;
 }
+
+/** ワークスペースのまとめ画面の URL と、その逆 */
+export const summaryPath = (ws: string) => `/w/${ws.split("/").map(encodeURIComponent).join("/")}`;
+export function summaryOf(path: string): string | null {
+  if (!path.startsWith("/w/")) return null;
+  try {
+    return normalizeWorkspace(decodeURIComponent(path.slice(3)));
+  } catch {
+    return null; // 途中で切れた URL
+  }
+}

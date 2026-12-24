@@ -6,8 +6,9 @@ import { Palette } from "../features/search/Palette";
 import { PageView } from "../features/page/PageView";
 import { Home } from "../features/home/Home";
 import { Trash } from "../features/trash/Trash";
-import { Tasks } from "../features/tasks/Tasks";
+import { openCalendar, Tasks } from "../features/tasks/Tasks";
 import { Decisions } from "../features/decisions/Decisions";
+import { Overview } from "../features/overview/Overview";
 import { Review } from "../features/review/Review";
 import { SaveStatus } from "./SaveStatus";
 import { NameForm } from "../features/settings/NameForm";
@@ -22,14 +23,43 @@ import { copilotUrl } from "../features/copilot/promptPage";
 import { openCopilot } from "../features/copilot/window";
 import { Notices } from "../features/notices/Notices";
 import { currentFolder, newPage } from "../features/page/newPage";
+import { exportZip } from "../features/transfer/export";
+import { pickNotes } from "../features/transfer/importNotes";
+import { addCommands, type Command } from "../kit/commands";
+import { allWorkspaces, summaryOf, summaryPath } from "../note/workspace";
 import { toast as showToast, type ToastAction } from "../kit/toast";
-import { setTheme } from "../kit/theme";
+import { getTheme, setTheme } from "../kit/theme";
 import { useTheme } from "../kit/useTheme";
 import { Icon } from "../kit/icons";
 
 const DemoBar = import.meta.env.VITE_DEMO === "1" ? lazy(() => import("../demo/DemoBar").then((m) => ({ default: m.DemoBar }))) : null;
 const Help = lazy(() => import("./Help").then((m) => ({ default: m.Help })));
 const SCREEN_TITLES: Record<string, string> = { "/tasks": "やること", "/decisions": "決定事項", "/review": "見直し", "/trash": "ゴミ箱", "/settings": "設定", "/help": "使い方" };
+
+/** どの画面からでも、検索欄に名前を打って呼べる操作 */
+function commands(): Command[] {
+  const to = (label: string, keys: string, path: string): Command => ({ label, keys, run: () => navigate(path) });
+  const next = getTheme() === "dark" ? "light" : "dark";
+  return [
+    to("ホーム", "home ほーむ トップ", "/"),
+    to("やること", "todo task タスク 期限", "/tasks"),
+    { label: "やることのカレンダー", keys: "calendar カレンダー かれんだー 予定 期限", run: openCalendar },
+    to("決定事項", "decision けってい 未決 みけつ 決まったこと", "/decisions"),
+    to("見直し", "review みなおし 古いページ", "/review"),
+    to("使い方", "help つかいかた ヘルプ ショートカット", "/help"),
+    to("設定", "settings せってい 名前を変える バックアップ サーバーの状態", "/settings"),
+    to("ゴミ箱", "trash ごみばこ 削除したページ", "/trash"),
+    { label: "新しいページ", keys: "new しんき 新規作成", run: () => newPage("", currentFolder()) },
+    { label: "Markdownを取り込む", keys: "import とりこみ 取り込み notion zip インポート", run: () => pickNotes(currentFolder()) },
+    { label: "すべてMarkdownでダウンロード", keys: "export 書き出し エクスポート", run: () => void exportZip(state.pages.values()) },
+    { label: next === "dark" ? "ダークモードにする" : "ライトモードにする", keys: "theme dark light ダーク ライト 配色 明るさ", run: () => setTheme(next) },
+    { label: "Copilot を開く", keys: "copilot ai", run: () => openCopilot(copilotUrl()) },
+    ...allWorkspaces(state.pages.values()).map((ws) => {
+      const at = ws.lastIndexOf("/");
+      return { label: `${ws.slice(at + 1)} のまとめ`, keys: "まとめ", hint: ws.slice(0, Math.max(0, at)), run: () => navigate(summaryPath(ws)) };
+    }),
+  ];
+}
 const MemoSidebar = memo(Sidebar);
 
 export function App() {
@@ -131,9 +161,12 @@ export function App() {
     return () => removeEventListener("keydown", onKey);
   }, [palette]);
 
+  useEffect(() => addCommands(commands), []);
+
+  const workspace = summaryOf(path);
   const pageId = path.startsWith("/p/") ? path.slice(3) : null;
   // タブ・ブックマーク・閲覧履歴で見分けられるように
-  const title = pageId ? state.pages.get(pageId)?.title.trim() || "無題" : (SCREEN_TITLES[path] ?? "");
+  const title = pageId ? state.pages.get(pageId)?.title.trim() || "無題" : workspace ? `${workspace} のまとめ` : (SCREEN_TITLES[path] ?? "");
   useEffect(() => {
     document.title = title && state.ready ? `${title} - ノート` : "ノート";
   }, [title, state.ready]);
@@ -215,6 +248,8 @@ export function App() {
               </div>
             ) : pageId ? (
               <PageView key={pageId} id={pageId} />
+            ) : workspace ? (
+              <Overview path={workspace} />
             ) : path === "/trash" ? (
               <Trash />
             ) : path === "/tasks" ? (

@@ -47,14 +47,14 @@ export const ITEMS: Item[] = [
   { label: "今日の日付", keys: "date today ひづけ 日付 今日", code: "Semicolon", keyLabel: ";", kind: "inline", insert: "date" },
 ];
 
-/** 予定表（WBS）にできる表。/ メニューには「/予定」「/wbs」のように打った時だけ出す */
-const SCHEDULE: Item = { label: "予定表", keys: "wbs schedule milestone gantt よてい すけじゅーる 予定 工程表 スケジュール マイルストーン ガントチャート", code: "", keyLabel: "", kind: "block", insert: "schedule" };
+/** 予定表（WBS）にできる表。/ メニューには「/予定」「/wbs」のように打った時か、「ほかの項目…」を選んだ時だけ出す */
+const SCHEDULE: Item = { label: "予定表", keys: "ほか wbs schedule milestone gantt よてい すけじゅーる 予定 工程表 スケジュール マイルストーン ガントチャート", code: "", keyLabel: "", kind: "block", insert: "schedule" };
 
 /** 先頭のメタデータ（OKF）。めったに使わないので、これも「/okf」「/情報」のように打った時だけ出す */
-const OKF: Item = { label: "ページ情報", keys: "okf metadata meta yaml type status めたでーた じょうほう メタデータ 情報 ステータス 種類 フロントマター", code: "", keyLabel: "", kind: "block", insert: "okf" };
+const OKF: Item = { label: "ページ情報", keys: "ほか okf metadata meta yaml type status めたでーた じょうほう メタデータ 情報 ステータス 種類 フロントマター", code: "", keyLabel: "", kind: "block", insert: "okf" };
 
 /** ほかのページの一部の差し込み。これも「/差し込み」「/embed」のように打った時だけ出す */
-const EMBED: Item = { label: "差し込み", keys: "embed include transclude さしこみ 差し込み 埋め込み うめこみ ほかのページ", code: "", keyLabel: "", kind: "block", insert: EMBED_LABEL };
+const EMBED: Item = { label: "差し込み", keys: "ほか embed include transclude さしこみ 差し込み 埋め込み うめこみ ほかのページ", code: "", keyLabel: "", kind: "block", insert: EMBED_LABEL };
 
 /** メニューに出すショートカット表記（Mac は ⌘⌥1、他は Ctrl+Alt+1） */
 const shortcutLabel = (it: Item) => (isMac ? `⌘⌥${it.keyLabel}` : `Ctrl+Alt+${it.keyLabel}`);
@@ -241,6 +241,17 @@ export function slashSource(ctx: CompletionContext): CompletionResult | null {
     ...extras.filter((x) => x.s > 0).map(({ it, detail, s }) => ({ s, label: it.label, detail, apply: (view: EditorView, from: number, to: number) => applyItem(it, view, from, to) })),
     ...kinds.map(({ d, s }) => ({ s, label: d.label, detail: "図", apply: (view: EditorView, from: number, to: number) => applyDiagram(d, view, from, to) })),
   ].sort((a, b) => b.s - a.s);
+  // 名前を知らないと出せない物への入口。「/ほか」に置き換えて、候補を出し直す
+  if (!q && !dot)
+    found.push({
+      s: 0,
+      label: "ほかの項目…",
+      detail: "予定表など",
+      apply: (view, from, to) => {
+        view.dispatch({ changes: { from, to, insert: "/ほか" }, selection: { anchor: from + 3 }, userEvent: "input.complete" });
+        setTimeout(() => startCompletion(view));
+      },
+    });
   if (!found.length) return null;
   return {
     from: slashAt,

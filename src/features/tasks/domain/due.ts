@@ -103,3 +103,17 @@ export function dueChoices(now = new Date()): DueChoice[] {
   }
   return out;
 }
+
+/** 本文に書く形（〆12/25）。年を省くと別の年に読める遠い日には、年も付ける */
+export function dueText(at: Date, now = new Date()) {
+  const day = `${at.getMonth() + 1}/${at.getDate()}`;
+  return +(dueOf(`〆${day}`, now)?.at ?? 0) === +startOf(at) ? `〆${day}` : `〆${at.getFullYear()}/${day}`;
+}
+
+/** 1行の期限を書き換える。まだ無ければ最後に足し、null なら外す */
+export function withDue(raw: string, at: Date | null, now = new Date()) {
+  const d = dueOf(raw, now);
+  if (!d) return at ? `${raw.trimEnd()} ${dueText(at, now)}` : raw;
+  if (at) return raw.slice(0, d.from) + dueText(at, now) + raw.slice(d.to);
+  return `${raw.slice(0, d.from).trimEnd()}${raw.slice(d.to).trimEnd()}`;
+}

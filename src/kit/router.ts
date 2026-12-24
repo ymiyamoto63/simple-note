@@ -76,6 +76,7 @@ export function currentPath(): string {
   if (!HASH_MODE) return location.pathname;
   const h = location.hash.slice(1);
   if (h.startsWith("p-")) return `/p/${h.slice(2).split("~")[0]}`;
+  if (h.startsWith("w-")) return `/w/${h.slice(2)}`;
   if (SCREENS.has(`/${h}`)) return `/${h}`;
   return "/";
 }
@@ -115,7 +116,7 @@ export function setAnchor(id: string, heading: string) {
 export function navigate(path: string, replace = false) {
   const [base = "", anchor = ""] = path.split("#");
   if (HASH_MODE) {
-    const hash = base.startsWith("/p/") ? `#p-${base.slice(3)}${anchor ? "~" + anchor : ""}` : SCREENS.has(base) ? `#${base.slice(1)}` : "";
+    const hash = base.startsWith("/p/") ? `#p-${base.slice(3)}${anchor ? "~" + anchor : ""}` : base.startsWith("/w/") ? `#w-${base.slice(3)}` : SCREENS.has(base) ? `#${base.slice(1)}` : "";
     if (hash === location.hash || (!hash && !location.hash)) return;
     saveSpot();
     restore = null;
