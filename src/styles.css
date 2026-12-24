@@ -137,7 +137,8 @@ kbd { font-family: var(--font); font-size: 11px; padding: 2px 6px; border: 1px s
 @keyframes draw { from { stroke-dashoffset: 1; } }
 .did { display: inline-flex; align-items: center; gap: 6px; color: var(--ok); }
 .burst { position: fixed; z-index: 70; pointer-events: none; }
-.burst i { position: absolute; left: -3px; top: -3px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.burst b { position: absolute; bottom: 8px; left: 0; padding: 0 7px; border-radius: 99px; background: var(--burst); color: #2b1f05; font-size: 13px; line-height: 20px; font-weight: 800; white-space: nowrap; }
+.burst i { position: absolute; left: -3px; top: -3px; width: 6px; height: 6px; border-radius: 50%; background: var(--burst); }
 .burst i:nth-child(3n) { background: var(--ok); }
 .burst i:nth-child(3n + 1) { background: var(--link); }
 .icon:hover { background: var(--soft); color: var(--fg); }
@@ -294,6 +295,12 @@ input:focus-visible, .cm-content:focus-visible { outline: none; }
 .cm-task.is-checked { background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%232b1f05' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/80% no-repeat; border-color: var(--accent); animation: check .15s var(--ease); }
 @keyframes check { 50% { transform: scale(1.15); } }
 .cm-task-done { color: var(--muted); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--muted) 60%, transparent); }
+.cm-progress { display: inline-flex; align-items: center; gap: 4px; margin-left: 10px; text-indent: 0; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; vertical-align: middle; user-select: none; }
+.cm-progress svg { width: 14px; height: 14px; transform: rotate(-90deg); fill: none; stroke: var(--line); stroke-width: 2.6; }
+.cm-progress circle + circle { stroke: var(--accent); stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: var(--left); transition: stroke-dashoffset .3s var(--ease), stroke .3s; }
+.cm-progress[style*="--left: 100"] circle + circle { stroke: none; }
+.cm-progress.is-full { color: var(--ok); }
+.cm-progress.is-full circle + circle { stroke: var(--ok); }
 .cm-hr-line { display: inline-block; width: 100%; height: 1px; vertical-align: middle; background: var(--line); }
 .cm-code { font-family: var(--mono); font-size: 14px; background: var(--code-bg); padding: 0 14px !important; }
 .cm-code-first { border-radius: 8px 8px 0 0; padding-top: 6px !important; color: var(--muted); }
@@ -527,6 +534,7 @@ body.side-resizing, body.side-resizing * { cursor: col-resize !important; user-s
 .ws-paste-bar button { border: 0; background: none; color: var(--accent); cursor: pointer; }
 .ws-node.is-paste-target > .ws-row, .ws-row.is-paste-target { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
 .ws-more { border: 0; background: none; padding: 3px 8px; color: var(--muted); font-size: 12.5px; }
+.lift { position: fixed; left: 0; top: 0; z-index: 70; max-width: 220px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--fg); font-size: 14px; font-weight: 600; box-shadow: var(--shadow); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; transform-origin: left center; transition: opacity .12s; will-change: transform; }
 .ws-node.is-drop > .ws-row { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
 .ws-input { display: block; width: 100%; box-sizing: border-box; margin: 2px 0; padding: 4px 8px; border: 1px solid var(--accent); border-radius: 6px; background: var(--panel); color: var(--fg); font: inherit; outline: none; }
 .side-backdrop { display: none; }
@@ -588,6 +596,11 @@ body.side-resizing, body.side-resizing * { cursor: col-resize !important; user-s
 .task .cm-task.is-checked { background-color: var(--accent); }
 .task-text { flex: 1; min-width: 0; padding: 7px 8px; border: 0; background: none; text-align: left; line-height: 1.55; overflow-wrap: anywhere; }
 .task.is-done .task-text { color: var(--muted); text-decoration: line-through; }
+.tasks-zero { display: grid; justify-items: center; gap: 14px; margin-top: 28px; text-align: center; animation: zero-in .5s var(--ease); }
+@keyframes zero-in { from { opacity: 0; transform: translateY(10px); } }
+.tasks-zero p { display: grid; gap: 2px; margin: 0; }
+.day-art { display: block; width: 100%; height: auto; border-radius: 16px; }
+:root[data-theme="dark"] .day-art { filter: brightness(.88); }
 .tasks-empty { margin-top: 48px; text-align: center; }
 .tasks-link { margin-top: 14px; }
 .palette-foot { flex-wrap: wrap; row-gap: 6px; }

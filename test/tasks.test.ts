@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { countCombo, breakCombo } from "../src/lib/feel";
+import { artOf } from "../src/ui/DayArt";
 import { changedSpots } from "../src/lib/merge";
 import { mentions, mentionText, peopleOf } from "../src/lib/people";
-import { isMyTask, listDone, parseTasks, setTask } from "../src/lib/tasks";
+import { isMyTask, listDone, listProgress, parseTasks, setTask } from "../src/lib/tasks";
 
 const people = ["佐藤", "佐藤太郎", "山田 花子", "sato"];
 
@@ -70,5 +72,36 @@ describe("リストを全部終えたか", () => {
     expect(at("- [x] 一", 0)).toBe(false);
     expect(at("本文", 0)).toBe(false);
     expect(at("", 5)).toBe(false);
+  });
+});
+
+describe("進み具合", () => {
+  const of = (body: string, line: number) => {
+    const lines = body.split("\n");
+    return listProgress((i) => lines[i], lines.length, line);
+  };
+  it("入れ子や空行をはさんだ項目も1つのリストとして数える", () => {
+    const body = "# 題\n- 見出し役\n  - [x] 一\n  - [ ] 二\n\n- [X] 三\n\n本文\n- [ ] 別";
+    expect(of(body, 3)).toEqual({ first: 2, to: 5, done: 2, total: 3 });
+    expect(of(body, 8)).toEqual({ first: 8, to: 8, done: 0, total: 1 });
+    expect(of(body, 0)).toBeNull();
+  });
+  it("項目の中のコードブロックの [ ] は数えない", () => {
+    expect(of("- [x] 一\n  ```\n  - [ ] 例\n  ```\n- [ ] 二", 0)).toMatchObject({ done: 1, total: 2 });
+  });
+});
+
+describe("連続チェックと今日の一枚", () => {
+  it("間が空くか、外すと1から数え直す", () => {
+    breakCombo();
+    expect([countCombo(1000), countCombo(3000), countCombo(7000), countCombo(11001)]).toEqual([1, 2, 3, 1]);
+    breakCombo();
+    expect(countCombo(11002)).toBe(1);
+  });
+  it("同じ日は同じ絵で、30日の間は同じ組み合わせが出ない", () => {
+    const of = (d: number, h = 9) => artOf(new Date(2026, 11, d, h));
+    expect(of(24, 0)).toEqual(of(24, 23));
+    const seen = Array.from({ length: 30 }, (_, i) => of(1 + i)).map((a) => `${a.scene}/${a.sky}`);
+    expect(new Set(seen).size).toBe(30);
   });
 });

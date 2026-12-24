@@ -2,7 +2,8 @@ import { syntaxTree } from "@codemirror/language";
 import type { EditorState, Range } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view";
 import { daysLeft, dueLabel, dueOf } from "../lib/due";
-import { BulletWidget, CheckboxWidget, HrWidget, ImageWidget } from "./widgets";
+import { listProgress } from "../lib/tasks";
+import { BulletWidget, CheckboxWidget, HrWidget, ImageWidget, ProgressWidget } from "./widgets";
 
 /**
  * ライブプレビュー（行内）。カーソルがない行だけ記法を隠して描く。本文は常にただの Markdown。
@@ -34,6 +35,21 @@ function build(view: EditorView): DecorationSet {
   if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(doc.line(1).text)) {
     out.push(lineDeco("cm-note-stamp").range(doc.line(1).from));
   }
+
+  /** 進み具合を数え終えた箇条書きの最後の行（同じ箇条書きを何度も数えない） */
+  let counted = 0;
+  const progress = (pos: number) => {
+    const line = doc.lineAt(pos).number;
+    if (line <= counted) return;
+    const p = listProgress((i) => doc.line(i + 1).text, doc.lines, line - 1);
+    if (!p) return;
+    counted = p.to + 1;
+    if (p.total < 2) return;
+    const end = doc.line(p.first + 1).to;
+    if (view.visibleRanges.some((r) => end >= r.from && end <= r.to)) {
+      out.push(Decoration.widget({ widget: new ProgressWidget(p.done, p.total), side: 1 }).range(end));
+    }
+  };
 
   for (const { from, to } of view.visibleRanges) {
     tree.iterate({
@@ -130,6 +146,7 @@ function build(view: EditorView): DecorationSet {
           case "Task": {
             const marker = n.getChild("TaskMarker");
             if (!marker) return;
+            progress(node.from);
             const checked = /x/i.test(doc.sliceString(marker.from, marker.to));
             // 後ろの空白も一緒に置き換え、間隔はチェックボックスの余白で取る（ぶら下げインデントの幅を一定にするため）
             const after = doc.sliceString(marker.to, marker.to + 1) === " " ? marker.to + 1 : marker.to;

@@ -1,12 +1,12 @@
 import type * as preact from "preact";
-import { useMemo, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { Page } from "../../shared/types";
 import { openAt } from "../lib/jump";
 import { checkTask, getReferenceTick, people, state, TEMPLATE_FOLDER } from "../lib/store";
 import { daysLeft, dueLabel, dueOf, withoutDue } from "../lib/due";
-import { burst, strike } from "../lib/feel";
+import { breakCombo, canMove, cheer, strike } from "../lib/feel";
 import { isMyTask, listDone, type Task, tasksOf } from "../lib/tasks";
-import { Icon } from "./icons";
+import { DayArt } from "./DayArt";
 import { toast } from "./toast";
 import { nameOf } from "./util";
 
@@ -27,6 +27,10 @@ export function openTasks(mine: boolean): Group[] {
 /** 期限を過ぎた件数 */
 export const countOver = (groups: Group[]) => groups.reduce((n, g) => n + g.tasks.filter((t) => (dueOf(t.text) ? daysLeft(dueOf(t.text)!.at) < 0 : false)).length, 0);
 export const countTasks = (groups: Group[]) => groups.reduce((n, g) => n + g.tasks.length, 0);
+
+/** 自分の分を全部終えた日（この端末だけ）。同じ日に開き直しても、その日の一枚を見られる */
+const ZERO_KEY = "tasks-zero";
+const today = () => new Date().toDateString();
 
 /** 一度に並べる件数。会議の宿題がたまっていても描画を軽く保つ */
 const SHOW = 200;
@@ -67,8 +71,8 @@ export function Tasks() {
     }
     if (!wasDone) {
       strike(box.parentElement?.querySelector(".task-label"));
-      if (listDone(state.pages.get(page.id)?.body ?? "", task.line)) burst(box.getBoundingClientRect());
-    }
+      cheer(box.getBoundingClientRect(), listDone(state.pages.get(page.id)?.body ?? "", task.line));
+    } else breakCombo();
     const next = new Map(done);
     if (wasDone) next.delete(key);
     else next.set(key, { pageId: page.id, task, mine: isMyTask(task.raw, state.me, people()) });
@@ -106,6 +110,29 @@ export function Tasks() {
     })),
   ];
 
+  // 自分の分を全部終えたら、余韻を少し置いて一覧を片付け、今日の一枚を出す。終えた分はボタンで見直せる
+  const doneMine = [...done.values()].filter((d) => d.mine).length;
+  const mineZero = onlyMine && !countTasks(mine);
+  const finished = mineZero && doneMine > 0;
+  const [tidied, setTidied] = useState(false);
+  const list = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!finished) return setTidied(false);
+    localStorage.setItem(ZERO_KEY, today());
+    let gone: Animation | undefined;
+    const t = setTimeout(() => {
+      const end = () => setTidied(true);
+      if (!list.current || !canMove()) return end();
+      gone = list.current.animate([{ opacity: 1 }, { opacity: 0, transform: "translateY(-8px)" }], { duration: 250, easing: "ease-in", fill: "forwards" });
+      gone.onfinish = end;
+    }, 700);
+    return () => {
+      clearTimeout(t);
+      gone?.cancel();
+    };
+  }, [finished]);
+  const art = mineZero && (finished ? tidied : localStorage.getItem(ZERO_KEY) === today());
+
   let left = limit;
   const total = items.length;
   const tab = (value: boolean, label: string, n: number) => (
@@ -123,7 +150,23 @@ export function Tasks() {
           {tab(false, "すべて", countTasks(all))}
         </div>
       </div>
-      {sections.map((sec) => {
+      {art && (
+        <div class="tasks-zero" role="status">
+          <DayArt date={now} />
+          <p>
+            <b>自分の分は、全部終わりました</b>
+            <span class="muted">
+              {now.getMonth() + 1}月{now.getDate()}日の一枚
+            </span>
+          </p>
+          {finished && (
+            <button class="ghost small" onClick={() => setTidied(false)}>
+              終えた{doneMine}件を見る
+            </button>
+          )}
+        </div>
+      )}
+      {!art && <div ref={list}>{sections.map((sec) => {
         const shown = sec.items.slice(0, Math.max(0, left));
         left -= shown.length;
         if (!shown.length) return null;
@@ -146,13 +189,13 @@ export function Tasks() {
             })}
           </section>
         );
-      })}
-      {total > limit && (
+      })}</div>}
+      {!art && total > limit && (
         <button class="ghost small" onClick={() => setLimit(limit + SHOW)}>
           続きを表示（あと {total - limit} 件）
         </button>
       )}
-      {!total && (
+      {!art && !total && (
         <p class="muted tasks-empty">
           {onlyMine
             ? `自分の分はありません。本文のチェックリストに「@${state.me ? nameOf(state.me).replace(/\s+/g, "") : "名前"}」と書くと、ここに出ます。`
