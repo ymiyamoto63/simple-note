@@ -4,6 +4,7 @@ import { navigate } from "../lib/router";
 import { getReferenceTick, pins, serverStatus, state } from "../lib/store";
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { countOver, countTasks, openTasks } from "./Tasks";
+import { pickNotes } from "./importNotes";
 import { newPage } from "./App";
 import { modKey, nameOf, timeAgo } from "./util";
 import { Icon } from "./icons";
@@ -95,6 +96,11 @@ export function Home({ onOpenPalette }: { onOpenPalette: () => void }) {
             最初のページを作る
           </button>
           <p class="empty-help">
+            <button class="ghost small" onClick={() => pickNotes(null)}>
+              Markdownを取り込む（.md・zip）
+            </button>
+          </p>
+          <p class="empty-help">
             <a href="/help" onClick={(e) => go(e, "/help")}>
               使い方を見る
             </a>
@@ -142,6 +148,9 @@ export function Home({ onOpenPalette }: { onOpenPalette: () => void }) {
       <footer class="home-foot">
         <button class="ghost small" onClick={() => exportZip(state.pages.values())}>
           すべてMarkdownでダウンロード（zip）
+        </button>
+        <button class="ghost small" title="Notion などから書き出した .md や .zip を選びます" onClick={() => pickNotes(null)}>
+          Markdownを取り込む（.md・zip）
         </button>
         <a class="muted" href="/settings" title="名前を変える・サーバーの状態を見る" onClick={(e) => go(e, "/settings")}>
           {state.me}

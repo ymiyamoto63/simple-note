@@ -5,8 +5,9 @@ import type { Page } from "../../shared/types";
 import { normalizeWorkspace } from "../../shared/frontmatter";
 import { isImeKey } from "../lib/ime";
 import { navigate } from "../lib/router";
-import { copyPages, deletePage, deleteWorkspace, editPage, getWorkspaceTick, recordUndo, renameWorkspace, restorePage, state } from "../lib/store";
-import { ancestors, buildTree, droppedInto, movedFolder, type WsNode } from "../lib/workspace";
+import { copyPages, deletePage, deleteWorkspace, getWorkspaceTick, movePages, recordUndo, renameWorkspace, restorePage, state, undo } from "../lib/store";
+import { importNotes, pickNotes } from "./importNotes";
+import { allWorkspaces, ancestors, buildTree, droppedInto, movedFolder, type WsNode } from "../lib/workspace";
 import { flashWorkspace, shrinkPageRow } from "../lib/feel";
 import { land, lift } from "../lib/lift";
 import { useStore } from "../lib/useStore";
@@ -56,6 +57,8 @@ export function Sidebar({ currentId, onNavigate, onResize }: { currentId: string
   const [addingIn, setAddingIn] = useState<string | null>(null);
   /** 「⋯」のメニューを開いているワークスペースと、出す位置 */
   const [menu, setMenu] = useState<WsMenuAt | null>(null);
+  /** 選んだページの移動先を選ぶメニュー */
+  const [moving, setMoving] = useState<WsMenuAt | null>(null);
   const [dropAt, setDropAt] = useState<string | null>(null);
   const [selected, setSelected] = useState(new Set<string>());
   const [copied, markCopied] = useDone();
@@ -176,6 +179,47 @@ export function Sidebar({ currentId, onNavigate, onResize }: { currentId: string
     });
   };
 
+  /** 選んだページを動かす時は全部、選んでいないページを動かす時はそのページだけ */
+  const together = (id: string) => (selected.has(id) ? [...selected].filter((x) => state.pages.has(x)) : [id]);
+
+  const moveTo = (ids: string[], folder: string | null) => {
+    const title = state.pages.get(ids[0])?.title || "無題";
+    const n = movePages(ids, folder);
+    if (!n) return;
+    const next = new Set([...open, ...(folder ? ancestors(folder) : [LOOSE])]);
+    setOpen(next);
+    saveOpen(next);
+    setSelected(new Set());
+    flashWorkspace(folder);
+    toast(`${n === 1 ? `「${title}」` : `${n}ページ`}を${folder ? `「${folder}」` : "未分類"}に移しました`, { label: "元に戻す", run: () => void undo() });
+  };
+
+  /** 選んだページをまとめてゴミ箱へ */
+  const removeSelected = () => {
+    const pages = [...selected].flatMap((id) => state.pages.get(id) ?? []);
+    if (pages.length < 2) return pages[0] && removePage(pages[0].id);
+    const saved = pages.flatMap((p) => p.itemId ?? []);
+    const lost = pages.length - saved.length;
+    if (!window.confirm(`選んだ${pages.length}ページを削除しますか？\nゴミ箱へ移動します。${lost ? `まだ保存されていない${lost}ページは元に戻せません。` : ""}`)) return;
+    setSelected(new Set());
+    const removing = Promise.all(pages.map((p) => deletePage(p.id)));
+    if (currentId && selected.has(currentId)) {
+      navigate("/", true);
+      onNavigate();
+    }
+    let back: string[] = [];
+    const restore = async () => {
+      await removing;
+      back = [];
+      for (const itemId of saved) {
+        const id = await restorePage(itemId);
+        if (id) back.push(id);
+      }
+    };
+    if (saved.length) recordUndo({ undo: restore, redo: async () => void (await Promise.all(back.map((id) => deletePage(id)))) });
+    toast(`${pages.length}ページをゴミ箱に移しました`, saved.length ? { label: "元に戻す", run: () => void undo() } : undefined);
+  };
+
   const copySelected = () => {
     if (!selected.size) return;
     setClipboard(new Set(selected));
@@ -229,20 +273,25 @@ export function Sidebar({ currentId, onNavigate, onResize }: { currentId: string
       }
       return;
     }
-    const id = e.dataTransfer?.getData(DRAG_TYPE);
-    const p = id ? state.pages.get(id) : undefined;
-    if (!p || p.folder === folder) return;
+    const files = [...(e.dataTransfer?.files ?? [])];
+    if (files.length) {
+      dispatchEvent(new Event("files-dropped"));
+      const notes = files.filter((f) => /\.(?:md|markdown|zip)$/i.test(f.name));
+      if (notes.length) void importNotes(notes, folder);
+      else toast("左メニューに落とせるのは、Markdown（.md）と zip だけです。ほかのファイルはページに落としてください");
+      return;
+    }
+    const ids = (e.dataTransfer?.getData(DRAG_TYPE) ?? "").split("\n").filter((id) => state.pages.has(id));
+    if (!ids.some((id) => state.pages.get(id)!.folder !== folder)) return;
     land();
-    editPage(p.id, { folder });
-    flashWorkspace(folder);
-    toast(`「${p.title || "無題"}」を${folder ? `「${folder}」` : "未分類"}に移しました`);
+    moveTo(ids, folder);
   };
-  const dropProps = (key: string, folder: string | null, accept: string[] = [DRAG_TYPE, DRAG_WS]) => ({
+  const dropProps = (key: string, folder: string | null, accept: string[] = [DRAG_TYPE, DRAG_WS, "Files"]) => ({
     onDragOver: (e: DragEvent) => {
       if (!accept.some((t) => e.dataTransfer?.types.includes(t))) return;
       e.preventDefault();
       e.stopPropagation();
-      e.dataTransfer!.dropEffect = "move";
+      e.dataTransfer!.dropEffect = e.dataTransfer!.types.includes("Files") ? "copy" : "move";
       if (dropAt !== key) setDropAt(key);
     },
     onDragLeave: (e: DragEvent) => {
@@ -292,8 +341,8 @@ export function Sidebar({ currentId, onNavigate, onResize }: { currentId: string
               class="ws-page-select"
               type="button"
               aria-pressed={selected.has(p.id)}
-              aria-label={`「${p.title || "無題"}」をコピー対象に選択`}
-              title={selected.has(p.id) ? "コピー対象の選択を解除" : "コピー対象に選択"}
+              aria-label={`「${p.title || "無題"}」を選択`}
+              title={selected.has(p.id) ? "選択を解除" : "選択（まとめて移動・コピー・削除）"}
               onClick={() => togglePageSelection(p.id)}
             ></button>
             <a
@@ -302,8 +351,9 @@ export function Sidebar({ currentId, onNavigate, onResize }: { currentId: string
               draggable
               onDragStart={(e) => {
                 e.stopPropagation();
-                e.dataTransfer!.setData(DRAG_TYPE, p.id);
-                lift(e, e.currentTarget.closest(".ws-page-row"), p.title || "無題");
+                const ids = together(p.id);
+                e.dataTransfer!.setData(DRAG_TYPE, ids.join("\n"));
+                lift(e, e.currentTarget.closest(".ws-page-row"), ids.length > 1 ? `${ids.length}ページ` : p.title || "無題");
                 e.dataTransfer!.effectAllowed = "move";
               }}
               onClick={(e) => {
@@ -318,7 +368,8 @@ export function Sidebar({ currentId, onNavigate, onResize }: { currentId: string
               onKeyDown={(e) => {
                 if (!isDeleteKey(e)) return;
                 e.preventDefault();
-                removePage(p.id);
+                if (selected.has(p.id)) removeSelected();
+                else removePage(p.id);
               }}
               title={`${isMac ? "⌘" : "Ctrl"}+クリックで選択、Delete キーで削除`}
             >
@@ -430,10 +481,6 @@ export function Sidebar({ currentId, onNavigate, onResize }: { currentId: string
       <div class={"side-head" + (dropAt === TOP ? " is-drop" : "")} title="ワークスペースをここへドラッグすると一番上の段に戻ります" {...dropProps(TOP, null, [DRAG_WS])}>
         <span>ワークスペース</span>
         <div class="side-head-actions">
-          {selected.size > 0 && <span class="ws-selected-count">{selected.size}件選択</span>}
-          {selected.size > 0 && (
-            <button class="ws-text-act" title={`選択したページをコピー（${isMac ? "⌘" : "Ctrl"}+C）`} aria-label="選択したページをコピー" onClick={copySelected}>{copied === "selected" ? <Icon name="done" size={14} /> : "コピー"}</button>
-          )}
           {clipboard.size > 0 && (
             <button class="ws-text-act" title={`選択したペースト先へ貼り付け（${isMac ? "⌘" : "Ctrl"}+V）`} aria-label="ペースト先へ貼り付け" onClick={pasteCopied}>ペースト</button>
           )}
@@ -442,6 +489,26 @@ export function Sidebar({ currentId, onNavigate, onResize }: { currentId: string
           </button>
         </div>
       </div>
+      {selected.size > 0 && (
+        <div class="ws-select-bar" role="group" aria-label="選んだページの操作">
+          <span class="ws-selected-count">{selected.size}件</span>
+          <button
+            class="ws-text-act ws-more-act"
+            aria-haspopup="menu"
+            aria-label="選択したページを移動"
+            aria-expanded={!!moving}
+            onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              setMoving(moving ? null : { path: "", x: r.left, y: r.bottom + 4, from: e.currentTarget });
+            }}
+          >
+            移動
+          </button>
+          <button class="ws-text-act" title={`選択したページをコピー（${isMac ? "⌘" : "Ctrl"}+C）`} aria-label="選択したページをコピー" onClick={copySelected}>{copied === "selected" ? <Icon name="done" size={14} /> : "コピー"}</button>
+          <button class="ws-text-act danger" aria-label="選択したページを削除" onClick={removeSelected}>削除</button>
+          <button class="ws-text-act" aria-label="選択をやめる" onClick={() => setSelected(new Set())}>解除</button>
+        </div>
+      )}
       {clipboard.size > 0 && (
         <div class="ws-paste-bar">
           ペースト先: {pasteDestination ? pasteDestination : "未分類"}
@@ -461,7 +528,7 @@ export function Sidebar({ currentId, onNavigate, onResize }: { currentId: string
       {adding && <NameInput initial="" placeholder="新しいワークスペースの名前" onDone={(v) => (v === null ? setAdding(false) : addWorkspace(v))} />}
       {tree.roots.map(node)}
       {tree.loose.length > 0 && (
-        <div class={"ws-node" + (dropAt === LOOSE ? " is-drop" : "")} {...dropProps(LOOSE, null, [DRAG_TYPE])}>
+        <div class={"ws-node" + (dropAt === LOOSE ? " is-drop" : "")} {...dropProps(LOOSE, null, [DRAG_TYPE, "Files"])}>
           <div data-ws="" class={"ws-row is-loose" + (pasteDestination === null && clipboard.size > 0 ? " is-paste-target" : "")} onClick={() => {
             setPasteDestination(null);
             toggle(LOOSE);
@@ -472,6 +539,13 @@ export function Sidebar({ currentId, onNavigate, onResize }: { currentId: string
           </div>
           {open.has(LOOSE) && <div class="ws-children">{pageLinks(LOOSE, tree.loose)}</div>}
         </div>
+      )}
+      {moving && (
+        <WsMenu
+          at={moving}
+          onClose={() => setMoving(null)}
+          items={[...allWorkspaces(state.pages.values()).map((ws) => ({ label: ws, run: () => moveTo([...selected], ws) })), { label: "未分類（ワークスペースから外す）", run: () => moveTo([...selected], null) }]}
+        />
       )}
       {menu && (
         <WsMenu
@@ -486,6 +560,7 @@ export function Sidebar({ currentId, onNavigate, onResize }: { currentId: string
                 if (!open.has(menu.path)) toggle(menu.path);
               },
             },
+            { label: "この中に Markdown を取り込む", run: () => pickNotes(menu.path) },
             { label: "ワークスペースを削除", danger: true, run: () => removeWorkspace(menu.path) },
           ]}
         />
@@ -552,8 +627,9 @@ function WsMenu({ at, items, onClose }: { at: WsMenuAt; items: { label: string; 
     box.style.top = `${Math.max(8, Math.min(at.y, innerHeight - r.height - 8))}px`;
     box.querySelector("button")?.focus({ preventScroll: true });
     // 左メニューを動かすと、開いた行から離れてしまうので閉じる
-    addEventListener("scroll", onClose, true);
-    return () => removeEventListener("scroll", onClose, true);
+    const onScroll = (e: Event) => !box.contains(e.target as Node) && onClose();
+    addEventListener("scroll", onScroll, true);
+    return () => removeEventListener("scroll", onScroll, true);
   }, [at]);
   return createPortal(
     <div

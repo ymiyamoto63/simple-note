@@ -98,12 +98,12 @@ export function App() {
         const key = e.key.toLowerCase();
         if (key === "z" && !e.shiftKey) {
           e.preventDefault();
-          void undo();
+          void undo().then((did) => did || dispatchEvent(new CustomEvent("edit-undo", { detail: true })));
           return;
         }
         if ((key === "y") || (key === "z" && e.shiftKey)) {
           e.preventDefault();
-          void redo();
+          void redo().then((did) => did || dispatchEvent(new CustomEvent("edit-undo", { detail: false })));
           return;
         }
       }

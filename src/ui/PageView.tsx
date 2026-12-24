@@ -8,6 +8,8 @@ import type { SavedToggles } from "../editor/env";
 const editorP = import("../editor");
 type EditorMod = Awaited<typeof editorP>;
 let editorMod: EditorMod | null = null;
+/** 最近開いたページの、取り消しの記録（この画面を閉じるまで） */
+const undoStates = new Map<string, unknown>();
 editorP.then(
   (m) => (editorMod = m),
   () => {}, // 失敗は PageView が画面に出す
@@ -60,6 +62,7 @@ import { isBlankNote, newNoteBody } from "../lib/newNote";
 import { nextBody, nextTitle } from "../lib/nextPage";
 import { parseTasks } from "../lib/tasks";
 import { LastEdit } from "./LastEdit";
+import { importNotes } from "./importNotes";
 import { WorkspaceInput } from "./WorkspaceInput";
 import { uploadFile } from "../lib/upload";
 import { useStore } from "../lib/useStore";
@@ -195,6 +198,7 @@ export function PageView({ id }: { id: string }) {
     const view = createEditor({
       parent: host.current,
       doc: state.pages.get(id)!.body,
+      saved: undoStates.get(id),
       env: {
         pageId: id,
         pages: () => state.pages.values(),
@@ -264,10 +268,19 @@ export function PageView({ id }: { id: string }) {
       setScrollProbe(null);
       unsub();
       unwatch();
+      undoStates.delete(id);
+      if (state.pages.has(id)) undoStates.set(id, mod.saveState(view));
+      if (undoStates.size > 20) undoStates.delete(undoStates.keys().next().value!);
       view.destroy();
       viewRef.current = null;
     };
   }, [id, exists, mod]);
+
+  useEffect(() => {
+    const onUndo = (e: Event) => viewRef.current && mod?.undoEdit(viewRef.current, (e as CustomEvent<boolean>).detail);
+    addEventListener("edit-undo", onUndo);
+    return () => removeEventListener("edit-undo", onUndo);
+  }, [mod]);
 
   // 印刷（⋯ メニューと Ctrl/Cmd+P）。題名と本文だけを、記号や操作の部品なしで紙に出す
   const printing = useRef(false);
@@ -395,17 +408,37 @@ export function PageView({ id }: { id: string }) {
       const files = [...(e.dataTransfer?.files ?? [])];
       if (v && mod && files.length) mod.insertFiles(v, files, v.state.doc.length);
     };
+    // Markdown のファイルは、添付ではなくページにする（添付したい時は / の「画像・ファイル」から）
+    const dropNotes = (e: DragEvent) => {
+      const files = [...(e.dataTransfer?.files ?? [])];
+      if (!files.length || !files.every((f) => /\.(?:md|markdown)$/i.test(f.name))) return;
+      if ((e.target as HTMLElement).closest?.(".sidebar")) return; // 落としたワークスペースに入れる（Sidebar）
+      e.preventDefault();
+      e.stopPropagation();
+      depth = 0;
+      setDragging(false);
+      void importNotes(files, state.pages.get(id)?.folder ?? null);
+    };
     addEventListener("dragenter", enter);
     addEventListener("dragleave", leave);
     addEventListener("dragover", over);
+    // 左メニューに落とした時は、こちらまで届かない
+    const done = () => {
+      depth = 0;
+      setDragging(false);
+    };
+    addEventListener("files-dropped", done);
+    addEventListener("drop", dropNotes, true);
     addEventListener("drop", drop);
     return () => {
       removeEventListener("dragenter", enter);
       removeEventListener("dragleave", leave);
       removeEventListener("dragover", over);
+      removeEventListener("files-dropped", done);
+      removeEventListener("drop", dropNotes, true);
       removeEventListener("drop", drop);
     };
-  }, [mod]);
+  }, [id, mod]);
 
   const tick = getTick();
   const references = getReferenceTick(id);
@@ -660,7 +693,7 @@ export function PageView({ id }: { id: string }) {
           )}
         </div>
       )}
-      {dragging && <div class="drop-hint">ここに落とすと添付します（PDF・Excel・画像など、100MBまで）</div>}
+      {dragging && <div class="drop-hint">ここに落とすと添付します（PDF・Excel・画像など、100MBまで）。.md は新しいページになります</div>}
       <div class="editor-host" ref={host} />
       {mod && <FormatBar view={() => viewRef.current} formats={mod.FORMATS} />}
       {(backlinks.length > 0 || mentions.length > 0) && (

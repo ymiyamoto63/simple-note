@@ -32,10 +32,15 @@ describe("期限", () => {
     expect(dueLabel(new Date(2027, 0, 10), now)).toBe("2027/1/10（日）");
     expect(withoutDue("資料を 〆12/25 送る", now)).toBe("資料を 送る");
   });
-  it("候補は過ぎた日と重なる日を出さない", () => {
+  it("候補は過ぎた日と重なる日を出さず、休みの日は近い営業日にずらす", () => {
     const list = (d: Date) => dueChoices(d).map((c) => `${c.label} ${c.at.getMonth() + 1}/${c.at.getDate()}`);
-    expect(list(now)).toEqual(["今日 12/23", "明日 12/24", "今週の金曜 12/25", "来週の月曜 12/28", "来週の金曜 1/1", "月末 12/31"]);
-    expect(list(new Date(2026, 11, 27))).toEqual(["今日 12/27", "明日 12/28", "来週の金曜 1/1", "月末 12/31"]); // 日曜
+    expect(list(now)).toEqual(["今日 12/23", "明日 12/24", "今週の金曜 12/25", "来週の月曜・来週の最終営業日・月末の営業日 12/28", "年明けの初日 1/4"]);
+    expect(list(new Date(2026, 11, 27))).toEqual(["今日 12/27", "明日・来週の最終営業日・月末の営業日 12/28", "年明けの初日 1/4"]); // 日曜
+    // 休みの無い週は今までどおり。来週の月曜が祝日なら、次の営業日
+    expect(list(new Date(2026, 5, 8))).toEqual(["今日 6/8", "明日 6/9", "今週の金曜 6/12", "来週の月曜 6/15", "来週の金曜 6/19", "月末 6/30"]);
+    expect(list(new Date(2026, 3, 30))).toContain("来週の最初の営業日 5/7");
+    const moved = dueChoices(now).find((c) => c.label.includes("来週の最終営業日"))!;
+    expect(moved.keys).toContain("来週の金曜")
   });
   it("後ろに期限があっても担当者が分かる", () => {
     expect(isMyTask("- [ ] 送る（佐藤）〆12/25", "佐藤", [])).toBe(true);

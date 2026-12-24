@@ -575,10 +575,10 @@ export function editorsOf(pageId: string) {
 }
 
 // ---- 編集 ----
-export function createPage(init: Partial<Pick<Page, "title" | "body" | "folder">> = {}): Page {
+export function createPage(init: Partial<Pick<Page, "id" | "title" | "body" | "folder" | "createdAt">> = {}): Page {
   const now = Date.now();
   const p: Page = {
-    id: ulid(),
+    id: init.id ?? ulid(),
     title: init.title ?? "",
     body: init.body ?? "",
     folder: normalizeWorkspace(init.folder),
@@ -586,7 +586,7 @@ export function createPage(init: Partial<Pick<Page, "title" | "body" | "folder">
     etag: null,
     itemId: null,
     updatedBy: state.me,
-    createdAt: now,
+    createdAt: init.createdAt ?? now,
     updatedAt: now,
   };
   putPage(p);
@@ -625,6 +625,23 @@ export function copyPages(ids: Iterable<string>, folder: string | null): Page[] 
     });
   }
   return copies;
+}
+
+/** 選んだページをまとめて移す。動いたページ数を返す */
+export function movePages(ids: Iterable<string>, folder: string | null): number {
+  const before = new Map<string, string | null>();
+  for (const id of ids) {
+    const p = state.pages.get(id);
+    if (!p || p.folder === folder) continue;
+    before.set(id, p.folder);
+    editPage(id, { folder });
+  }
+  if (before.size)
+    recordUndo({
+      undo: () => before.forEach((f, id) => editPage(id, { folder: f })),
+      redo: () => before.forEach((_, id) => editPage(id, { folder })),
+    });
+  return before.size;
 }
 
 export function editPage(id: string, patch: Partial<Pick<Page, "title" | "body" | "folder">>, opts: { auto?: boolean } = {}) {

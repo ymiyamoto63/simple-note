@@ -1,3 +1,5 @@
+import { syntaxTree } from "@codemirror/language";
+import { imageName, imageWidth, withWidth } from "../lib/imageSize";
 import { WidgetType, type EditorView } from "@codemirror/view";
 import { breakCombo, cheer, strike } from "../lib/feel";
 import { listDone } from "../lib/tasks";
@@ -88,6 +90,26 @@ export class HrWidget extends WidgetType {
   }
 }
 
+const SIZES: [string, number | null][] = [
+  ["小", 240],
+  ["中", 480],
+  ["大", null],
+];
+
+/** 本文の ![名前|幅](URL) の幅だけを書き換える */
+function resizeImage(view: EditorView, wrap: HTMLElement, width: number | null) {
+  const pos = view.posAtDOM(wrap);
+  for (let n: ReturnType<typeof syntaxTree>["topNode"] | null = syntaxTree(view.state).resolveInner(pos, 1); n; n = n.parent) {
+    if (n.name !== "Image") continue;
+    const [open, close] = n.getChildren("LinkMark");
+    if (!open || !close) return;
+    const alt = view.state.sliceDoc(open.to, close.from);
+    const insert = withWidth(alt, width);
+    if (insert !== alt) view.dispatch({ changes: { from: open.to, to: close.from, insert }, userEvent: "input" });
+    return;
+  }
+}
+
 export class ImageWidget extends WidgetType {
   constructor(readonly url: string, readonly alt: string, readonly pos: number) {
     super();
@@ -110,7 +132,12 @@ export class ImageWidget extends WidgetType {
         })
         .catch(() => wrap.classList.add("is-missing"));
     } else img.src = this.url;
-    img.alt = this.alt;
+    img.alt = imageName(this.alt);
+    const width = imageWidth(this.alt);
+    if (width) {
+      img.style.width = `${width}px`;
+      img.style.maxHeight = "none"; // 高さで止めると縦横の比が崩れる
+    }
     img.loading = "lazy";
     img.decoding = "async";
     if (this.url.startsWith("blob:")) wrap.classList.add("is-uploading");
@@ -121,7 +148,41 @@ export class ImageWidget extends WidgetType {
     edit.className = "cm-image-edit";
     edit.textContent = "編集";
     edit.title = "画像の Markdown を編集";
-    wrap.append(img, edit);
+    const tools = document.createElement("span");
+    tools.className = "cm-image-tools";
+    for (const [label, size] of SIZES) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = label;
+      b.title = size ? `幅を${size}pxにする` : "元の大きさ（本文の幅まで）にする";
+      b.setAttribute("aria-pressed", String(width === size));
+      b.onclick = () => resizeImage(view, wrap, size);
+      tools.append(b);
+    }
+    tools.append(edit);
+    const grip = document.createElement("span");
+    grip.className = "cm-image-grip";
+    grip.title = "ドラッグで大きさを変える";
+    grip.onpointerdown = (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      grip.setPointerCapture(e.pointerId);
+      const start = img.getBoundingClientRect().width;
+      const most = wrap.parentElement!.getBoundingClientRect().width;
+      let next = start;
+      img.style.maxHeight = "none";
+      grip.onpointermove = (m) => {
+        next = Math.round(Math.max(60, Math.min(most, start + m.clientX - e.clientX)));
+        img.style.width = `${next}px`;
+      };
+      grip.onpointerup = grip.onpointercancel = () => {
+        grip.onpointermove = grip.onpointerup = grip.onpointercancel = null;
+        if (next !== start) resizeImage(view, wrap, next);
+        view.requestMeasure();
+      };
+    };
+    wrap.append(img, tools, grip);
     wrap.onmousedown = (e) => {
       if (e.button !== 0) return;
       e.preventDefault();
@@ -130,7 +191,7 @@ export class ImageWidget extends WidgetType {
       if (e.target === edit) {
         view.dispatch({ selection: { anchor: view.posAtDOM(wrap) } });
         view.focus();
-      } else if (e.target === img && img.naturalWidth) view.state.facet(editorEnv).openImage(img.src, this.alt);
+      } else if (e.target === img && img.naturalWidth) view.state.facet(editorEnv).openImage(img.src, imageName(this.alt));
     };
     return wrap;
   }

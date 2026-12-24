@@ -6,6 +6,7 @@ import { editorEnv } from "./env";
 import { insertFiles } from "./complete";
 import { okfRange } from "./okf";
 import { OWN_HTML } from "../lib/ownHtml";
+import { codeLang, fenced } from "../lib/codePaste";
 import { linkTo, shortLink } from "../lib/pasteUrl";
 import { looksLikeTsv, tsvToMarkdown } from "../lib/table";
 import { htmlToMarkdown, looksLikeRichHtml } from "../lib/htmlToMarkdown";
@@ -32,6 +33,13 @@ function inUrlPlace(state: EditorState, pos: number) {
   for (let n: ReturnType<typeof syntaxTree>["topNode"] | null = syntaxTree(state).resolveInner(pos, -1); n; n = n.parent)
     if (/^(?:Link|Image|InlineCode|HTMLTag)$/.test(n.name) && pos > n.from && pos < n.to) return true;
   return false;
+}
+
+/** 貼ったままの文字を入れてから、形を変える。Ctrl+Z を1回押すと、貼ったままの文字に戻る */
+function pasteThen(view: EditorView, raw: string, insert: string) {
+  const { from, to } = view.state.selection.main;
+  view.dispatch({ changes: { from, to, insert: raw }, selection: { anchor: from + raw.length }, userEvent: "input.paste" });
+  view.dispatch({ changes: { from, to: from + raw.length, insert }, selection: { anchor: from + insert.length }, annotations: isolateHistory.of("full"), scrollIntoView: true, userEvent: "input" });
 }
 
 export const pasteHandlers = EditorView.domEventHandlers({
@@ -66,16 +74,19 @@ export const pasteHandlers = EditorView.domEventHandlers({
       const link = shortLink(url, (id) => [...pages()].find((p) => p.id === id));
       if (link) {
         e.preventDefault();
-        view.dispatch({ changes: { from: sel.from, insert: url }, selection: { anchor: sel.from + url.length }, userEvent: "input.paste" });
-        view.dispatch({
-          changes: { from: sel.from, to: sel.from + url.length, insert: link },
-          selection: { anchor: sel.from + link.length },
-          annotations: isolateHistory.of("full"),
-          scrollIntoView: true,
-          userEvent: "input",
-        });
+        pasteThen(view, url, link);
         return true;
       }
+    }
+    // ソースコードやログはコードブロックに（# が見出しに、* が箇条書きに化けないように）。Shift 付きか Ctrl+Z で文字のまま
+    const lang = shiftHeld || sel.from < (okfRange(view.state.doc)?.body ?? 0) ? null : codeLang(text, { html: dt.getData("text/html"), vscode: dt.getData("vscode-editor-data") });
+    if (lang !== null) {
+      e.preventDefault();
+      const { doc } = view.state;
+      const before = doc.lineAt(sel.from);
+      const after = doc.lineAt(sel.to);
+      pasteThen(view, text.replace(/\r\n?/g, "\n"), (sel.from > before.from ? "\n" : "") + fenced(text, lang) + (sel.to < after.to || after.number === doc.lines ? "\n" : ""));
+      return true;
     }
     // Excel・スプレッドシートのセルは GFM の表に。Shift 付きで貼ると TSV のまま
     if (!shiftHeld && looksLikeTsv(text)) {
