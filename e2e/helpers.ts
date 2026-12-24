@@ -10,7 +10,8 @@ export async function login(page: Page, name = "テスト") {
   const home = page.locator(".home, .page").first();
   await expect(mine.or(home)).toBeVisible();
   if (await mine.isVisible()) await mine.click();
-  await expect(page.getByPlaceholder("例：宮本")).toBeHidden();
+  // 名前を決めると読み込み直すので、入力欄が消えただけでは、まだ画面が動いていないことがある
+  await expect(home).toBeVisible();
 }
 
 /** 他のテストとサーバーのデータを共有するので、ページ名は毎回変える */
