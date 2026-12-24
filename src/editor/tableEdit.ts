@@ -153,12 +153,12 @@ export function changeTable(view: EditorView, op: (row: number, col: number) => 
   const last = view.state.doc.line(t.first + t.lines - 1);
   const source = view.state.doc.sliceString(t.from, last.to);
   const after = editTable(source, op(row, cell.col));
-  const scroll = t.wrap.scrollLeft;
+  const scroll = scroller(t.wrap).scrollLeft;
   replace(view, t.from, source, after);
   const lines = after.split("\n");
   const to = next(row, cell.col, lines.length - 2, splitRow(lines[0]).length);
   const now = tableAt(view, t.first);
-  if (now) now.wrap.scrollLeft = scroll;
+  if (now) scroller(now.wrap).scrollLeft = scroll;
   if (to) openCell(view, toLine(t.first, to[0]), to[1]);
 }
 
@@ -176,10 +176,10 @@ function move(view: EditorView, dr: number, dc: number, wrapRow = false) {
   if (wrapRow && c < 0) [r, c] = [r - 1, cols - 1];
   if (r < 0 || r >= rows.length || c < 0 || c >= cols) return false;
   const line = toLine(view.state.doc.lineAt(tableFrom(wrap)).number, rows[r]);
-  const scroll = wrap.scrollLeft;
+  const scroll = scroller(wrap).scrollLeft;
   finishCell(view); // セルの書き換えでは行は増減しない
   const now = tableAt(view, line);
-  if (now) now.wrap.scrollLeft = scroll;
+  if (now) scroller(now.wrap).scrollLeft = scroll;
   return openCell(view, line, c);
 }
 
@@ -242,3 +242,8 @@ export const tableEditing = EditorView.updateListener.of((u) => {
     queueMicrotask(() => sessions.get(u.view) === s && finishCell(u.view));
   }
 });
+
+/** 横に送られるのは表の部分（.cm-table-grid）。古い描き方の表は枠ごと */
+function scroller(wrap: Element): Element {
+  return wrap.querySelector(":scope > .cm-table-grid") ?? wrap;
+}

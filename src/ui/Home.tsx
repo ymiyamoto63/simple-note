@@ -66,9 +66,9 @@ export function Home({ onOpenPalette }: { onOpenPalette: () => void }) {
   const pages = [...state.pages.values()];
   const pinned = pages.filter((p) => pins.has(p.id));
   const tick = getReferenceTick("");
-  const [myTasks, overdue] = useMemo(() => {
+  const [myTasks, allTasks, overdue] = useMemo(() => {
     const mine = openTasks(true);
-    return [countTasks(mine), countOver(mine)];
+    return [countTasks(mine), countTasks(openTasks(false)), countOver(mine)];
   }, [tick]);
   const recent = state.recent
     .map((r) => state.pages.get(r.id))
@@ -106,7 +106,7 @@ export function Home({ onOpenPalette }: { onOpenPalette: () => void }) {
           <span class="row-icon"><Icon name="check" size={15} /></span>
           <span class="row-title">やること</span>
           {overdue > 0 && <span class="task-due is-over">期限切れ {overdue}件</span>}
-          <span class="row-meta">{myTasks ? `自分の分 ${myTasks}件` : "全ページの未完了チェック"}</span>
+          <span class="row-meta">{myTasks ? `自分の分 ${myTasks}件` : allTasks ? `未完了 ${allTasks}件` : "未完了はありません"}</span>
         </a>
       )}
       {pinned.length > 0 && (
@@ -138,16 +138,11 @@ export function Home({ onOpenPalette }: { onOpenPalette: () => void }) {
           )}
         </section>
       )}
+      {/* ゴミ箱・使い方・設定は左メニューの下にある */}
       <footer class="home-foot">
-        <a href="/trash" onClick={(e) => go(e, "/trash")}>
-          ゴミ箱
-        </a>
         <button class="ghost small" onClick={() => exportZip(state.pages.values())}>
           すべてMarkdownでダウンロード（zip）
         </button>
-        <a href="/help" onClick={(e) => go(e, "/help")}>
-          使い方
-        </a>
         <a class="muted" href="/settings" title="名前を変える・サーバーの状態を見る" onClick={(e) => go(e, "/settings")}>
           {state.me}
         </a>
