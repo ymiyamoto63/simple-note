@@ -1,5 +1,6 @@
 import { Icon } from "./icons";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
+import { isImeKey } from "../lib/ime";
 import { allWorkspaces } from "../lib/workspace";
 import type { EditorView } from "@codemirror/view";
 import type { SavedToggles } from "../editor/env";
@@ -588,7 +589,7 @@ export function PageView({ id }: { id: string }) {
           const el = e.currentTarget;
           // ↓ は1行に収まっている時か末尾にいる時だけエディタへ（折り返した題名の中では普通に下の行へ）
           const down = e.key === "ArrowDown" && (el.selectionEnd === el.value.length || el.scrollHeight < 70);
-          if ((e.key === "Enter" || down) && !e.isComposing) {
+          if ((e.key === "Enter" || down) && !isImeKey(e)) {
             e.preventDefault();
             // keydown 中にフォーカスを移すと、この Enter がエディタに改行として入るので次のタスクで移す
             setTimeout(() => {

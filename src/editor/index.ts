@@ -22,6 +22,9 @@ import { codeLangSource, codeLanguages } from "./codeLang";
 import { okfRange, okfSource } from "./okf";
 import { diagramSource } from "./diagrams";
 import { pasteHandlers } from "./paste";
+import { cjkMarkdown } from "./cjk";
+import { fullwidthInput } from "./fullwidth";
+import { japaneseWords } from "./words";
 import { copilotMenu } from "./copilotMenu";
 import { FORMATS, formatKeys } from "./format";
 import { isAttachment } from "./widgets";
@@ -107,7 +110,7 @@ export function createEditor(opts: { parent: HTMLElement; doc: string; env: Edit
     highlightSelectionMatches(),
     searchPanel,
     EditorView.lineWrapping,
-    markdown({ base: markdownLanguage, codeLanguages: codeLanguages(import.meta.env.VITE_DEMO === "1" ? [] : languages) }),
+    markdown({ base: markdownLanguage, extensions: cjkMarkdown, codeLanguages: codeLanguages(import.meta.env.VITE_DEMO === "1" ? [] : languages) }),
     syntaxHighlighting(highlight),
     foldGutter({
       markerDOM: (open) => {
@@ -121,6 +124,8 @@ export function createEditor(opts: { parent: HTMLElement; doc: string; env: Edit
     blocks,
     autocompletion({ override: [okfSource, slashSource, wikiSource, mentionSource, dueSource, codeLangSource, diagramSource], icons: false, closeOnBlur: true, defaultKeymap: true, optionClass: (c) => (c.type === "slash" ? "cm-slash-item" : "") }),
     slashKeys,
+    fullwidthInput,
+    japaneseWords,
     pasteHandlers,
     copilotMenu,
     voiceInput,

@@ -3,6 +3,7 @@ import { type EditorState, type Range, StateEffect, StateField, type Text, Trans
 import { Decoration, type DecorationSet, EditorView, WidgetType, keymap } from "@codemirror/view";
 import { marksField, marksIn, readMarks } from "./marks";
 import { editorEnv, type SavedToggles, type ToggleOpenMap } from "./env";
+import { isImeKey } from "../lib/ime";
 import { fontReady } from "../lib/font";
 import { getTheme, onThemeChange, type Theme } from "../lib/theme";
 import { fenceScanner } from "../lib/fence";
@@ -534,7 +535,7 @@ class TableWidget extends WidgetType {
       render();
     };
     input.onkeydown = (e) => {
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && !isImeKey(e)) {
         st.filter = "";
         st.filterOpen = false;
         input.value = "";
