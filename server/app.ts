@@ -3,6 +3,8 @@ import { mkdirSync, readFileSync, existsSync, renameSync, rmSync, writeFileSync,
 import { join, extname, resolve, sep } from "node:path";
 import { Hono } from "hono";
 import { compress } from "./compress.ts";
+import { removeFile } from "./files.ts";
+import { allowedHost, hostName, ownOrigin } from "./hosts.ts";
 import type { Db } from "./db.ts";
 import { normalizeWorkspace } from "../shared/frontmatter.ts";
 import { serverStatus, type StatusConfig } from "./status.ts";
@@ -12,6 +14,7 @@ export type Hub = { broadcast(msg: unknown, exceptId?: string): void };
 
 const MAX_FILE = 100 * 1024 * 1024;
 const MAX_BODY = 2 * 1024 * 1024;
+const FILE_NAME = /^[0-9a-f]{32}(\.[a-z0-9]{1,8})?$/;
 const SAFE_EXT = /^\.[a-z0-9]{1,8}$/;
 
 const decoded = (h: string | undefined) => {
@@ -28,10 +31,21 @@ export const who = (h: string | undefined) => userName(decoded(h));
 /** HTTPS の情報。httpsPort は利用者がつなぐ番号（http の画面がここへ移る）、caCert はローカル CA の証明書（配布用） */
 export type TlsInfo = { httpsPort: number; caCert: string | null };
 
-export function createApp(db: Db, hub: Hub, dataDir: string, staticDir: string | null, tls: TlsInfo | null = null, status: StatusConfig | null = null) {
+export function createApp(db: Db, hub: Hub, dataDir: string, staticDir: string | null, tls: TlsInfo | null = null, status: StatusConfig | null = null, hosts: () => string[] = () => []) {
   const filesDir = join(dataDir, "files");
   mkdirSync(filesDir, { recursive: true });
   const app = new Hono();
+  app.use(async (c, next) => {
+    const host = c.req.header("host") ?? new URL(c.req.url).host;
+    if (!allowedHost(host, hosts())) {
+      const name = hostName(host).replace(/[^\w.:-]/g, "");
+      console.warn(`[host] 設定に無い名前で開かれたので断りました: ${name}`);
+      // 503 にするのは、設定を直した後に、ブラウザに残った送り残しが自動で送り直されるようにするため
+      return c.text(`「${name}」という名前では開けません。\n管理者の方へ: この名前で使う時は、サーバーの .env の TLS_HOSTS に ${name} を足して再起動してください。`, 503);
+    }
+    if (c.req.method !== "GET" && c.req.method !== "HEAD" && !ownOrigin(c.req.header("origin"), host, hosts())) return c.json({ error: "origin" }, 403);
+    return next();
+  });
   app.use(compress());
 
   // http の画面から https 側へ問い合わせて「証明書が信頼されているか」を確かめるので、ここだけ別オリジンから読めるようにする
@@ -96,6 +110,19 @@ export function createApp(db: Db, hub: Hub, dataDir: string, staticDir: string |
     return c.json(p);
   });
 
+  // ゴミ箱のページを、30日を待たずに完全に消す。このページだけで使っていた添付も消す
+  app.delete("/api/trash/:id", (c) => {
+    const id = c.req.param("id");
+    const files = db.purgeOne(id);
+    if (!files) return c.json({ error: "not found" }, 404);
+    for (const name of files) removeFile(db, dataDir, name);
+    console.info(`[purge] ${who(c.req.header("x-user"))} がゴミ箱のページ ${id} と添付 ${files.length} 件を完全に削除`);
+    return c.body(null, 204);
+  });
+
+  // このページ（履歴も含む）で使っている添付
+  app.get("/api/pages/:id/files", (c) => c.json(db.pageFiles(c.req.param("id"))));
+
   app.get("/api/pages/:id/versions", (c) => c.json(db.versions(c.req.param("id"))));
   app.post("/api/pages/:id/versions", async (c) => {
     const text = await c.req.text();
@@ -132,9 +159,18 @@ export function createApp(db: Db, hub: Hub, dataDir: string, staticDir: string |
     return c.json({ url: `/f/${name}` });
   });
 
+  // 間違えて貼った物を消すため。使っているページが残っていても消す（画面で確かめてから呼ぶ）
+  app.delete("/api/files/:name", (c) => {
+    const name = c.req.param("name");
+    if (!FILE_NAME.test(name) || !existsSync(join(filesDir, name))) return c.json({ error: "not found" }, 404);
+    removeFile(db, dataDir, name);
+    console.info(`[files] ${who(c.req.header("x-user"))} が添付 ${name} を完全に削除`);
+    return c.body(null, 204);
+  });
+
   app.get("/f/:name", (c) => {
     const name = c.req.param("name");
-    if (!/^[0-9a-f]{32}(\.[a-z0-9]{1,8})?$/.test(name)) return c.notFound();
+    if (!FILE_NAME.test(name)) return c.notFound();
     const path = join(filesDir, name);
     if (!existsSync(path)) return c.notFound();
     const ext = extname(name);

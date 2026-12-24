@@ -1,7 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 import type { TrashItem } from "../../shared/types";
 import { navigate } from "../lib/router";
-import { listTrash, restorePage } from "../lib/store";
+import { listTrash, purgePage, restorePage } from "../lib/store";
 import { errorText } from "../lib/errorText";
 import { toast } from "./toast";
 import { nameOf, timeAgo } from "./util";
@@ -41,6 +41,20 @@ export function Trash() {
               }}
             >
               元に戻す
+            </button>
+            <button
+              class="ghost small danger"
+              onClick={async () => {
+                if (!confirm(`「${it.title || "無題"}」を完全に消しますか？ 元に戻せません。\n履歴と、このページだけで使っている添付も消えます。`)) return;
+                try {
+                  await purgePage(it.itemId);
+                  setItems((now) => now && now.filter((x) => x.itemId !== it.itemId));
+                } catch (e) {
+                  toast(`消せませんでした。${errorText(e)}`);
+                }
+              }}
+            >
+              完全に消す
             </button>
           </div>
         ))}
