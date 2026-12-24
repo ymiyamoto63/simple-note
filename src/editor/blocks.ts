@@ -7,6 +7,8 @@ import { getTheme, onThemeChange, type Theme } from "../lib/theme";
 import { formatTable, splitRow } from "../lib/table";
 import { changeTable, finishCell, isEditingCell, openCell, placeTable, tableEditing, tableFrom } from "./tableEdit";
 import { AGG_LABEL, AGG_ORDER, type AggKind, aggregate, aggregateAcross, columnInfo, filterRows, formatNum, parseFilter, sortRows } from "../lib/tableView";
+import { isNumberColumn, readSchedule, scheduleColumns } from "../lib/schedule";
+import { drawSchedule } from "./scheduleView";
 
 /**
  * 複数行にまたがる描画（トグル・表・Mermaid）。ブロック置換は StateField から出す必要がある。
@@ -255,13 +257,13 @@ function inlineHtml(s: string) {
  * 表の見え方（並べ替え・絞り込み・集計の種類）。本文には書かず、開いている間だけ覚える。
  * 同じ見出しの表は、編集して描き直しても同じ見え方を保つ。
  */
-type TableViewState = { sort: { col: number; dir: 1 | -1 } | null; filter: string; agg: Record<number, AggKind>; rowAgg: AggKind; filterOpen: boolean };
+type TableViewState = { sort: { col: number; dir: 1 | -1 } | null; filter: string; agg: Record<number, AggKind>; rowAgg: AggKind; filterOpen: boolean; schedule: boolean; scroll: number | null };
 const tableViews = new WeakMap<EditorView, Map<string, TableViewState>>();
 function viewStateFor(view: EditorView, key: string): TableViewState {
   let m = tableViews.get(view);
   if (!m) tableViews.set(view, (m = new Map()));
   let st = m.get(key);
-  if (!st) m.set(key, (st = { sort: null, filter: "", agg: {}, rowAgg: "sum", filterOpen: false }));
+  if (!st) m.set(key, (st = { sort: null, filter: "", agg: {}, rowAgg: "sum", filterOpen: false, schedule: false, scroll: null }));
   return st;
 }
 
@@ -298,8 +300,11 @@ class TableWidget extends WidgetType {
     const header = rows[0] ?? [];
     const body = rows.slice(1).map((cells) => ({ cells: cells.map((c) => c.text), src: cells }));
     const ncol = Math.max(header.length, ...body.map((r) => r.cells.length));
-    const infos = Array.from({ length: ncol }, (_, j) => columnInfo(body.map((r) => r.cells), j));
-    const numericCols = infos.flatMap((info, j) => (info.numeric ? [j] : []));
+    const plan = scheduleColumns(header.map((h) => h.text));
+    // 番号の列は足しても意味が無いので、数の列とみなさない（並べ替えも 1.2 → 1.10 の順になる）
+    const infos = Array.from({ length: ncol }, (_, j) => ({ ...columnInfo(body.map((r) => r.cells), j), ...(isNumberColumn(header[j]?.text ?? "") && { numeric: false }) }));
+    const numericCols = infos.flatMap((info, j) => (info.numeric && j !== plan?.progress ? [j] : []));
+    const aggOf = (j: number): AggKind => st.agg[j] ?? (j === plan?.progress ? "avg" : "sum");
     const hasNumeric = numericCols.length > 0;
     // 印の付いた行・セルを探す（位置は本文の文字位置）
     const found = readMarks(this.marks);
@@ -349,6 +354,10 @@ class TableWidget extends WidgetType {
     xlsxBtn.title = "表示中の行を Excel（.xlsx）でダウンロード";
     const spacer = document.createElement("span");
     spacer.className = "cm-table-spacer";
+    const planBtn = document.createElement("button");
+    planBtn.type = "button";
+    planBtn.className = "cm-table-plan";
+    if (plan) tools.append(planBtn);
     tools.append(filterBtn, input, count, reset, spacer, csvBtn, xlsxBtn);
     // セルを編集している間は、行と列の操作に切り替える
     const editTools = document.createElement("div");
@@ -462,14 +471,14 @@ class TableWidget extends WidgetType {
       if (hasNumeric) htr.querySelector<HTMLElement>("th[data-row-agg]")!.textContent = `行集計: ${AGG_LABEL[st.rowAgg]}`;
       // 集計行: 数の列ごとに表示中の行を集計する
       tfoot.textContent = "";
-      if (hasNumeric && body.length > 1) {
+      if (infos.some((i) => i.numeric) && body.length > 1) {
         const tr = document.createElement("tr");
         const cells = shown.map((r) => r.cells);
         for (let j = 0; j < ncol; j++) {
           const td = document.createElement("td");
           td.style.textAlign = infos[j].numeric ? "right" : "left";
           if (infos[j].numeric) {
-            const kind = st.agg[j] ?? "sum";
+            const kind = aggOf(j);
             const v = aggregate(cells, j, kind);
             td.dataset.agg = String(j);
             td.title = `クリックで ${AGG_ORDER.map((k) => AGG_LABEL[k]).join("→")}`;
@@ -485,6 +494,33 @@ class TableWidget extends WidgetType {
       wrap.classList.toggle("is-filtering", st.filterOpen || !!st.filter);
       count.textContent = st.filter ? `${shown.length} / ${body.length}行` : "";
       reset.hidden = !active;
+      renderPlan(shown);
+    };
+    /** 予定表。表は隠すだけにして、同じ行を横棒で見せる */
+    let chart: HTMLElement | null = null;
+    const renderPlan = (shown: typeof body) => {
+      chart?.remove();
+      chart = null;
+      const on = !!plan && st.schedule;
+      wrap.classList.toggle("is-schedule", on);
+      planBtn.textContent = on ? "表に戻る" : "予定表";
+      planBtn.title = on ? "" : "開始と終了の列を、横棒の予定表で見る（本文は変わりません）";
+      if (!on) return;
+      const s = readSchedule(shown.map((r) => r.cells), plan!);
+      if (s) chart = drawSchedule(s);
+      else {
+        chart = document.createElement("div");
+        chart.className = "cm-schedule is-empty";
+        chart.textContent = st.filter ? "条件に合う、日付の入った行がありません" : "開始・終了に日付（12/25 や 2026-12-25）を入れると、ここに予定が並びます";
+      }
+      chart.querySelectorAll<HTMLElement>("[data-row]").forEach((e) => (e.dataset.row = String(body.indexOf(shown[Number(e.dataset.row)]) + 1)));
+      grid.before(chart);
+      // 描き直しても見ていた所を保つ。初めて開く時は今日のあたりを出す
+      const box = chart;
+      const scroll = () => (box.scrollLeft = st.scroll ?? Math.max(0, Number(box.dataset.today ?? 0) - 120));
+      box.onscroll = () => box.isConnected && (st.scroll = box.scrollLeft);
+      if (box.isConnected) scroll();
+      else requestAnimationFrame(scroll);
     };
     render();
 
@@ -525,6 +561,22 @@ class TableWidget extends WidgetType {
           view.dispatch({ selection: { anchor: view.state.doc.line(line).from }, userEvent: "select.pointer" });
           view.focus();
         }
+        return;
+      }
+      if (target.closest(".cm-table-plan")) {
+        st.schedule = !st.schedule;
+        render();
+        view.requestMeasure();
+        return;
+      }
+      if (st.schedule && target.closest(".cm-schedule")) {
+        // 行を押したら表に戻り、その作業の開始日を直せるようにする。何もない所は横のスクロールのために空けておく
+        const row = target.closest<HTMLElement>("[data-row]");
+        if (!row) return;
+        st.schedule = false;
+        render();
+        view.requestMeasure();
+        if (editable) openCell(view, lineOf(Number(row.dataset.row)), plan!.start);
         return;
       }
       const headEdit = target.closest<HTMLElement>(".cm-th-edit")?.closest<HTMLElement>("th");
@@ -569,7 +621,7 @@ class TableWidget extends WidgetType {
       const agg = target.closest<HTMLElement>("[data-agg]");
       if (agg) {
         const j = Number(agg.dataset.agg);
-        st.agg[j] = AGG_ORDER[(AGG_ORDER.indexOf(st.agg[j] ?? "sum") + 1) % AGG_ORDER.length];
+        st.agg[j] = AGG_ORDER[(AGG_ORDER.indexOf(aggOf(j)) + 1) % AGG_ORDER.length];
         render();
         return;
       }

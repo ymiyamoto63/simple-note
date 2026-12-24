@@ -694,3 +694,42 @@ body.side-resizing, body.side-resizing * { cursor: col-resize !important; user-s
 .cm-table-wrap.is-editing > .cm-table-tools:not(.cm-table-edit) { display: none; }
 .cm-table-edit button { border-color: var(--line); background: var(--panel); }
 @media print { .cm-table-add, .cm-th-edit { display: none !important; } .cm-table-grid { display: block; } }
+
+/* ---- 表を予定表で見る ---- */
+.cm-table-tools .cm-table-plan { border-color: var(--line); background: var(--panel); color: var(--fg); }
+/* 中の長い予定に本文の幅が引っぱられないようにする */
+.cm-table-wrap.is-schedule { cursor: default; overflow: hidden; contain: inline-size; }
+.cm-table-wrap.is-schedule .cm-table-grid { display: none; }
+.cm-table-wrap.is-schedule .cm-table-tools { opacity: 1; }
+.cm-schedule { --name: 220px; overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); font-size: 13px; line-height: 1.4; }
+.cm-schedule.is-empty { padding: 18px; color: var(--muted); }
+.cm-sch-body { position: relative; width: calc(var(--name) + var(--w)); }
+.cm-sch-row { position: relative; display: flex; width: calc(var(--name) + var(--w)); height: 32px; }
+.cm-sch-body .cm-sch-row { border-top: 1px solid var(--line); cursor: pointer; }
+.cm-sch-body .cm-sch-row:hover .cm-sch-name { background: var(--soft); }
+.cm-sch-name { position: sticky; left: 0; z-index: 3; flex: none; display: flex; align-items: center; gap: 8px; width: var(--name); padding: 0 8px; border-right: 1px solid var(--line); background: var(--panel); }
+.cm-sch-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cm-sch-who { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12px; }
+.is-group > .cm-sch-name { font-weight: 600; }
+.is-done > .cm-sch-name .cm-sch-title { color: var(--muted); }
+.cm-sch-line { position: relative; flex: none; width: var(--w); }
+.cm-sch-head { height: 26px; color: var(--muted); font-size: 11px; }
+.cm-sch-tick { position: absolute; bottom: 4px; padding-left: 3px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cm-sch-tick.is-month { color: var(--fg); font-weight: 600; }
+.cm-sch-back { position: absolute; top: 0; bottom: 0; left: var(--name); width: var(--w); pointer-events: none; }
+.cm-sch-back > * { position: absolute; top: 0; bottom: 0; }
+.cm-sch-grid { width: 1px; background: var(--line); opacity: .5; }
+.cm-sch-grid.is-month { opacity: 1; }
+.cm-sch-off { background: var(--soft); opacity: .7; }
+.cm-sch-today { z-index: 2; width: 2px; margin-left: -1px; background: var(--accent); }
+.cm-sch-bar { position: absolute; z-index: 1; top: 8px; height: 15px; border-radius: 4px; overflow: hidden; background: color-mix(in srgb, var(--link) 35%, var(--panel)); }
+.cm-sch-fill { height: 100%; background: var(--link); }
+.is-group .cm-sch-bar { top: 13px; height: 5px; border-radius: 2px; background: var(--muted); }
+.is-milestone .cm-sch-bar { top: 10px; width: 12px; height: 12px; margin-left: -6px; border-radius: 2px; transform: rotate(45deg); background: var(--accent); }
+.is-late .cm-sch-bar { background: color-mix(in srgb, var(--warn) 35%, var(--panel)); }
+.is-late .cm-sch-fill, .is-milestone.is-late .cm-sch-bar { background: var(--warn); }
+.is-milestone.is-done .cm-sch-bar { background: var(--ok); }
+.cm-sch-note { position: absolute; z-index: 2; top: 7px; left: 8px; padding: 0 2px; background: var(--panel); color: var(--muted); font-size: 12px; white-space: nowrap; }
+.is-late .cm-sch-note, .is-bad .cm-sch-note { color: var(--warn); }
+@media (max-width: 640px) { .cm-schedule { --name: 128px; } .cm-sch-who { display: none; } }
+@media print { .cm-schedule { overflow: visible; print-color-adjust: exact; break-inside: avoid; } }

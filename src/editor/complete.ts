@@ -5,6 +5,7 @@ import { editorEnv } from "./env";
 import { diagramCode, findDiagrams, type Diagram } from "./diagrams";
 import { openCell } from "./tableEdit";
 import { fold, fuzzyScore } from "../lib/normalize";
+import { scheduleTable } from "../lib/schedule";
 import { dueChoices } from "../lib/due";
 import { mentionText } from "../lib/people";
 import { failedUpload, startUpload } from "../lib/uploads";
@@ -41,6 +42,9 @@ export const ITEMS: Item[] = [
   { label: "期限", keys: "due deadline kigen shimekiri きげん しめきり 期限 締切 〆", code: "KeyE", keyLabel: "E", kind: "inline", insert: "〆" },
   { label: "今日の日付", keys: "date today ひづけ 日付 今日", code: "Semicolon", keyLabel: ";", kind: "inline", insert: "date" },
 ];
+
+/** 予定表（WBS）にできる表。/ メニューには「/予定」「/wbs」のように打った時だけ出す */
+const SCHEDULE: Item = { label: "予定表", keys: "wbs schedule milestone gantt よてい すけじゅーる 予定 工程表 スケジュール マイルストーン ガントチャート", code: "", keyLabel: "", kind: "block", insert: "schedule" };
 
 /** メニューに出すショートカット表記（Mac は ⌘⌥1、他は Ctrl+Alt+1） */
 export const shortcutLabel = (it: Item) => (isMac ? `⌘⌥${it.keyLabel}` : `Ctrl+Alt+${it.keyLabel}`);
@@ -83,14 +87,15 @@ function applyItem(item: Item, view: EditorView, from: number, to: number, wrap 
     return;
   }
   if (item.insert === "date") return applySnippet(view, from, to, today());
-  if (item.label === "表") {
+  if (item.label === "表" || item === SCHEDULE) {
+    const text = item === SCHEDULE ? scheduleTable() : item.insert;
     // 後に空行がないと、続きの文が表の行として読まれる。カーソルは表の外に置き、最初の見出しをその場で編集する
     const after = doc.sliceString(to, to + 2);
     const tail = after.startsWith("\n\n") ? "" : after.startsWith("\n") ? "\n" : "\n\n";
-    const end = from + item.insert.length;
-    view.dispatch({ changes: { from, to, insert: item.insert + tail }, selection: { anchor: end + 2 } });
+    const end = from + text.length;
+    view.dispatch({ changes: { from, to, insert: text + tail }, selection: { anchor: end + 2 } });
     const line = view.state.doc.lineAt(from).number;
-    setTimeout(() => openCell(view, line, 0)); // / メニューが閉じて、表が描かれてから
+    setTimeout(() => (item === SCHEDULE ? openCell(view, line + 3, 1) : openCell(view, line, 0))); // / メニューが閉じて、表が描かれてから
     return;
   }
   // 本文の最後に図を入れる時は、図の外に出られるよう下に1行足す（カーソルが中にある間は文字のまま）
@@ -208,8 +213,10 @@ export function slashSource(ctx: CompletionContext): CompletionResult | null {
     .filter((x) => x.s > 0);
   // 図の種類は、何か打った時だけ混ぜる（/ だけの時は、全項目がスクロールなしで見える数に保つ）
   const kinds = q ? findDiagrams(q) : [];
+  const schedule = q ? Math.max(fuzzyScore(q, fold(SCHEDULE.label)), fuzzyScore(q, fold(SCHEDULE.keys))) : 0;
   const found = [
     ...items.map(({ it, s }) => ({ s, label: it.label, detail: shortcutLabel(it), apply: (view: EditorView, from: number, to: number) => applyItem(it, view, from, to) })),
+    ...(schedule > 0 ? [{ s: schedule, label: SCHEDULE.label, detail: "表", apply: (view: EditorView, from: number, to: number) => applyItem(SCHEDULE, view, from, to) }] : []),
     ...kinds.map(({ d, s }) => ({ s, label: d.label, detail: "図", apply: (view: EditorView, from: number, to: number) => applyDiagram(d, view, from, to) })),
   ].sort((a, b) => b.s - a.s);
   if (!found.length) return null;
