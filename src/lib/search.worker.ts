@@ -2,7 +2,8 @@
 // 30名規模（数千ページ・数MB〜数十MB）なら、正規化済みテキストの線形走査が索引より速く、
 // 起動時の索引構築も索引分のメモリも要らない。1打鍵あたり数ms。
 import { blankMarkup } from "./find";
-import { fold } from "./normalize";
+import { finder } from "./loose";
+import { searchFold } from "./normalize";
 import { type Filter, matcher } from "./query";
 
 type Doc = Omit<SearchDoc, "body"> & { display: string; folded: string };
@@ -18,7 +19,7 @@ export type WorkerIn =
 function index(d: SearchDoc) {
   const { body, ...rest } = d;
   const display = blankMarkup(body.normalize("NFKC"));
-  docs.set(d.id, { ...rest, display, folded: fold(display) });
+  docs.set(d.id, { ...rest, display, folded: searchFold(display) });
 }
 
 self.onmessage = (e: MessageEvent<WorkerIn>) => {
@@ -27,7 +28,7 @@ self.onmessage = (e: MessageEvent<WorkerIn>) => {
   else if (m.type === "remove") m.ids.forEach((id) => docs.delete(id));
   else if (m.type === "query") {
     const t0 = performance.now();
-    const terms = m.terms.map(fold).filter(Boolean);
+    const terms = m.terms.map((t) => ({ find: finder(t), exact: searchFold(t) })).filter((t) => t.find);
     const wanted = matcher(m.filter);
     const hits: (SearchHit & { score: number })[] = [];
     for (const d of docs.values()) {
@@ -37,19 +38,19 @@ self.onmessage = (e: MessageEvent<WorkerIn>) => {
       let score = 0;
       let ok = true;
       for (const t of terms) {
-        const at = d.folded.indexOf(t);
-        if (at < 0) {
+        const hit = t.find!(d.folded, 0);
+        if (!hit) {
           ok = false;
           break;
         }
         if (first < 0) {
-          first = at;
-          firstLen = t.length;
+          first = hit.at;
+          firstLen = hit.length;
         }
-        // 出現回数を数えて加点（上限あり）
+        // 出現回数を数えて加点（上限あり）。打ったとおりの書き方があるページを、表記の揺れだけで合うページより上に出す
         let n = 0;
-        for (let p = at; p >= 0 && n < 20; p = d.folded.indexOf(t, p + t.length)) n++;
-        score += n;
+        for (let p: typeof hit | null = hit; p && n < 20; p = t.find!(d.folded, p.at + p.length)) n++;
+        score += n + (d.folded.includes(t.exact) ? 20 : 0);
       }
       if (!ok) continue;
       let snippet = "";

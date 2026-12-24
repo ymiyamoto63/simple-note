@@ -1,7 +1,9 @@
 import { Icon } from "./icons";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { Page } from "../../shared/types";
-import { fold, fuzzyScore } from "../lib/normalize";
+import { isImeKey } from "../lib/ime";
+import { finder } from "../lib/loose";
+import { fold, fuzzyScore, searchFold } from "../lib/normalize";
 import { navigate } from "../lib/router";
 import { openAt } from "../lib/jump";
 import { hasFilter, matcher } from "../lib/query";
@@ -77,12 +79,17 @@ export function Palette({ onClose }: { onClose: () => void }) {
         ...updated.filter((p) => !noticedIds.has(p.id)).map((page) => ({ kind: "page" as const, page, hint: timeAgo(page.updatedAt), section: "最近更新されたページ" })),
       ];
     }
-    const fq = fold(parsed.text);
+    const fq = searchFold(parsed.text);
+    const loose = finder(parsed.text);
     const wanted = matcher(parsed);
     const scored: { page: Page; s: number }[] = [];
     for (const p of pages) {
       if (!wanted(p)) continue;
-      let s = fq ? fuzzyScore(fq, fold(p.title || "無題")) : 1;
+      const title = searchFold(p.title || "無題");
+      let s = fq ? fuzzyScore(fq, title) : 1;
+      // 「ユーザー」で「ユーザ一覧」のような表記の揺れ。そのままの一致よりは下に出す
+      const near = s < 500 && loose?.(title, 0);
+      if (near) s = Math.max(500, 900 - near.at);
       if (s <= 0) continue;
       const r = recentRank.get(p.id);
       if (r !== undefined) s += 40 - Math.min(r, 40); // 最近開いたものを加点
@@ -99,7 +106,7 @@ export function Palette({ onClose }: { onClose: () => void }) {
       .filter((h) => !titleIds.has(h.id) && state.pages.has(h.id))
       .slice(0, 20)
       .map((hit) => ({ kind: "hit", page: state.pages.get(hit.id)!, hit }));
-    const exact = pages.some((p) => fold(p.title) === fq);
+    const exact = pages.some((p) => fold(p.title) === fold(parsed.text));
     const create: Item[] = parsed.text && !exact ? [{ kind: "create", title: parsed.text, folder: parsed.folder ?? currentFolder() }] : [];
     return [...create, ...titleItems, ...hitItems];
   }, [q, parsed, hits]);
@@ -126,13 +133,14 @@ export function Palette({ onClose }: { onClose: () => void }) {
   };
 
   const onKey = (e: KeyboardEvent) => {
+    if (isImeKey(e)) return; // 変換の候補選び・確定・取り消し
     if (e.key === "ArrowDown" || (e.ctrlKey && e.key === "n")) {
       e.preventDefault();
       setSel(Math.min(items.length - 1, sel + 1));
     } else if (e.key === "ArrowUp" || (e.ctrlKey && e.key === "p")) {
       e.preventDefault();
       setSel(Math.max(0, sel - 1));
-    } else if (e.key === "Enter" && !e.isComposing) {
+    } else if (e.key === "Enter") {
       e.preventDefault();
       const force = e.metaKey || e.ctrlKey;
       const item = items[sel];

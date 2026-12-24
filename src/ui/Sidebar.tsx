@@ -3,6 +3,7 @@ import { createPortal } from "preact/compat";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { Page } from "../../shared/types";
 import { normalizeWorkspace } from "../../shared/frontmatter";
+import { isImeKey } from "../lib/ime";
 import { navigate } from "../lib/router";
 import { copyPages, deletePage, deleteWorkspace, editPage, getWorkspaceTick, recordUndo, renameWorkspace, restorePage, state } from "../lib/store";
 import { ancestors, buildTree, droppedInto, movedFolder, type WsNode } from "../lib/workspace";
@@ -608,7 +609,7 @@ function NameInput({ initial, placeholder, onDone }: { initial: string; placehol
         }
       }}
       onKeyDown={(e) => {
-        if (e.isComposing) return;
+        if (isImeKey(e)) return;
         if (e.key === "Enter") {
           // 確定で新しいページの題名欄にフォーカスが移るので、この Enter が改行（→空白）として題名に入らないようにする
           e.preventDefault();

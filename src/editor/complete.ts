@@ -6,7 +6,7 @@ import { diagramCode, findDiagrams, type Diagram } from "./diagrams";
 import { editOkf } from "./okf";
 import { openCell } from "./tableEdit";
 import { endsInFence } from "../lib/fence";
-import { fold, fuzzyScore } from "../lib/normalize";
+import { fold, fuzzyScore, searchFold } from "../lib/normalize";
 import { scheduleTable } from "../lib/schedule";
 import { dueChoices } from "../lib/due";
 import { mentionText } from "../lib/people";
@@ -209,17 +209,21 @@ export const slashKeys = [
   ),
 ];
 
-/** / 挿入メニュー。行頭か空白の直後だけ（URL や「A/B」では出さない） */
+/** / 挿入メニュー。行頭か空白の直後だけ（URL や「A/B」では出さない）。日本語入力のままの「／」「・」でも出す */
 export function slashSource(ctx: CompletionContext): CompletionResult | null {
-  const m = ctx.matchBefore(/(?:^|[\s　])\/[^\s/]*$/);
+  const m = ctx.matchBefore(/(?:^|[\s　])[/／][^\s/／]*$|^[ \t]*・[ぁ-ゖ]*$/);
   if (!m) return null;
-  const slashAt = m.from + (m.text.startsWith("/") ? 0 : 1);
+  const slashAt = m.from + m.text.search(/[/／・]/);
   const line = ctx.state.doc.lineAt(ctx.pos);
   // コードブロックの中では出さない
   if (endsInFence(ctx.state.doc.sliceString(0, line.from))) return null;
   const q = fold(ctx.state.doc.sliceString(slashAt + 1, ctx.pos));
+  // 「・」は箇条書きの点として打つことの方が多い。続けて文を書く邪魔をしないよう、項目の読みと合う時だけ出す
+  const dot = m.text.includes("・");
+  if (dot && q && !(q.length > 1 && ITEMS.some((it) => fold(it.keys).split(" ").some((k) => k.startsWith(q))))) return null;
   const items = ITEMS.map((it) => ({ it, s: q ? Math.max(fuzzyScore(q, fold(it.label)), fuzzyScore(q, fold(it.keys))) : 1 }))
     .filter((x) => x.s > 0);
+  if (dot && !q) items.sort((a, b) => Number(b.it.label === "箇条書き") - Number(a.it.label === "箇条書き"));
   // 図の種類は、何か打った時だけ混ぜる（/ だけの時は、全項目がスクロールなしで見える数に保つ）
   const kinds = q ? findDiagrams(q) : [];
   const extras = [
@@ -239,18 +243,18 @@ export function slashSource(ctx: CompletionContext): CompletionResult | null {
   };
 }
 
-/** [[ ページリンク。本文には [タイトル](/p/ID) の通常リンクとして入れる */
+/** [[ ページリンク（日本語入力のままの「「 と ［［ でも出す）。本文には [タイトル](/p/ID) の通常リンクとして入れる */
 export function wikiSource(ctx: CompletionContext): CompletionResult | null {
-  const m = ctx.matchBefore(/\[\[[^\]\n]*$/);
+  const m = ctx.matchBefore(/(?:\[\[|［［)[^\]］\n]*$|「「[^」\n]*$/);
   if (!m) return null;
   const env = ctx.state.facet(editorEnv);
   const raw = m.text.slice(2);
-  const q = fold(raw);
+  const q = searchFold(raw);
   const scored: { title: string; id: string; s: number }[] = [];
   for (const p of env.pages()) {
     if (p.id === env.pageId) continue;
     const title = p.title || "無題";
-    const s = fuzzyScore(q, fold(title));
+    const s = fuzzyScore(q, searchFold(title));
     if (s > 0) scored.push({ title, id: p.id, s });
   }
   scored.sort((a, b) => b.s - a.s);
@@ -258,7 +262,7 @@ export function wikiSource(ctx: CompletionContext): CompletionResult | null {
     label: x.title,
     boost: -i,
     apply: (view, _c, from, to) => {
-      const end = view.state.doc.sliceString(to, to + 2) === "]]" ? to + 2 : to;
+      const end = /^(?:\]\]|］］|」」)$/.test(view.state.doc.sliceString(to, to + 2)) ? to + 2 : to;
       const insert = `[${x.title.replace(/[[\]]/g, "")}](/p/${x.id})`;
       view.dispatch({ changes: { from, to: end, insert }, selection: { anchor: from + insert.length } });
     },
@@ -269,7 +273,7 @@ export function wikiSource(ctx: CompletionContext): CompletionResult | null {
       boost: -1000,
       apply: (view, _c, from, to) => {
         const p = env.createPage(raw.trim());
-        const end = view.state.doc.sliceString(to, to + 2) === "]]" ? to + 2 : to;
+        const end = /^(?:\]\]|］］|」」)$/.test(view.state.doc.sliceString(to, to + 2)) ? to + 2 : to;
         const insert = `[${raw.trim()}](/p/${p.id})`;
         view.dispatch({ changes: { from, to: end, insert }, selection: { anchor: from + insert.length } });
       },
@@ -282,11 +286,11 @@ export function wikiSource(ctx: CompletionContext): CompletionResult | null {
 export function mentionSource(ctx: CompletionContext): CompletionResult | null {
   const m = ctx.matchBefore(/[@＠][^\s@＠、。（）()]*$/);
   if (!m || /[A-Za-z0-9._-]/.test(ctx.state.doc.sliceString(m.from - 1, m.from))) return null;
-  const q = fold(m.text.slice(1));
+  const q = searchFold(m.text.slice(1));
   const options = ctx.state
     .facet(editorEnv)
     .people()
-    .map((name) => ({ name, s: fuzzyScore(q, fold(name).replace(/\s+/g, "")) }))
+    .map((name) => ({ name, s: fuzzyScore(q, searchFold(name).replace(/\s+/g, "")) }))
     .filter((x) => x.s > 0)
     .sort((a, b) => b.s - a.s)
     .slice(0, 20)

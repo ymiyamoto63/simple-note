@@ -67,6 +67,10 @@
 
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--font); font-size: 16px; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+/* 日本語の組み方: 「ー」や小さい「っ」を行の頭に置かない／英数字との間を少し空ける（本文に空白は入れない）／見出しは文節で折り返す。対応していないブラウザでは今までどおり */
+body, .cm-content { line-break: strict; text-autospace: normal; }
+.cm-code, .cm-inline-code, .cm-okf-line, .diff, code, pre, svg { text-autospace: no-autospace; }
+.title-input, .cm-h, .home h1, .login-card h1 { word-break: auto-phrase; }
 button { font: inherit; color: inherit; cursor: pointer; }
 a { color: var(--link); text-decoration: none; }
 kbd { font-family: var(--font); font-size: 11px; padding: 2px 6px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; color: var(--muted); background: var(--panel); }

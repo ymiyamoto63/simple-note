@@ -1,6 +1,7 @@
 import { redo, undo } from "@codemirror/commands";
 import type { Line } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
+import { isImeKey } from "../lib/ime";
 import { cellToText, editTable, looksLikeTsv, parseTsv, setCell, splitRow, type TableOp } from "../lib/table";
 
 /**
@@ -184,7 +185,7 @@ function move(view: EditorView, dr: number, dc: number, wrapRow = false) {
 }
 
 function onKey(view: EditorView, e: KeyboardEvent) {
-  if (e.isComposing || e.keyCode === 229) return; // 日本語の変換中
+  if (isImeKey(e)) return; // 日本語の変換中
   const box = e.currentTarget as HTMLTextAreaElement;
   const s = sessions.get(view);
   const mod = e.metaKey || e.ctrlKey;

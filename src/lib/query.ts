@@ -1,4 +1,4 @@
-import { fold } from "./normalize";
+import { searchFold } from "./normalize";
 
 export type ParsedQuery = {
   terms: string[];
@@ -72,16 +72,16 @@ export function parseQuery(q: string, now = new Date()): ParsedQuery {
 export type Filter = Pick<ParsedQuery, "folder" | "by" | "updated">;
 export const hasFilter = (f: Filter) => !!(f.folder || f.by || f.updated);
 
-/** 絞り込みに合うか。by は fold 済みの名前と比べる */
+/** 絞り込みに合うか。by は searchFold 済みの名前と比べる */
 export function matcher(f: Filter) {
-  const folder = f.folder ? fold(f.folder) : null;
-  const by = f.by ? fold(f.by) : null;
+  const folder = f.folder ? searchFold(f.folder) : null;
+  const by = f.by ? searchFold(f.by) : null;
   return (p: { folder: string | null; updatedBy: string; updatedAt: number }) => {
     if (folder) {
-      const own = fold(p.folder ?? "");
+      const own = searchFold(p.folder ?? "");
       if (own !== folder && !own.startsWith(folder + "/")) return false;
     }
-    if (by && !fold(p.updatedBy.split("@")[0]).includes(by)) return false;
+    if (by && !searchFold(p.updatedBy.split("@")[0]).includes(by)) return false;
     return !f.updated || (p.updatedAt >= f.updated.from && p.updatedAt < f.updated.to);
   };
 }

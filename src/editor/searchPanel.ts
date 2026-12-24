@@ -2,6 +2,7 @@ import { EditorState, type Extension, Prec } from "@codemirror/state";
 import { type EditorView, type Panel, runScopeHandlers, type ViewUpdate } from "@codemirror/view";
 import { closeSearchPanel, findNext, findPrevious, getSearchQuery, replaceAll, replaceNext, search, SearchQuery, setSearchQuery } from "@codemirror/search";
 import { loosePattern } from "../lib/find";
+import { isImeKey } from "../lib/ime";
 
 /**
  * ページ内の検索と置換（Ctrl+F）。Cmd+K と同じく、全角半角・大文字小文字・かなカナを区別せずに探す。
@@ -105,7 +106,7 @@ function createPanel(view: EditorView): Panel {
   const dom = el("div", "find-panel");
   dom.append(row1, row2);
   dom.onkeydown = (e) => {
-    if (e.isComposing) return; // 日本語の変換を決める Enter では動かさない
+    if (isImeKey(e)) return; // 日本語の変換を決める Enter では動かさない
     if (runScopeHandlers(view, e, "search-panel")) e.preventDefault();
     else if (e.key === "Enter" && e.target === find) {
       e.preventDefault();
