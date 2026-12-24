@@ -2,7 +2,7 @@ import { syntaxTree } from "@codemirror/language";
 import type { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { isolateHistory } from "@codemirror/commands";
-import { editorEnv } from "./env";
+import { envOf } from "./env";
 import { insertFiles } from "./complete";
 import { okfRange } from "./okf";
 import { OWN_HTML } from "./ownHtml";
@@ -70,7 +70,7 @@ export const pasteHandlers = EditorView.domEventHandlers({
     // URL だけを貼った時は、短いリンクにする。Shift 付きか、Ctrl+Z を1回押すと URL のまま
     if (!shiftHeld && sel.empty && URL_RE.test(text.trim()) && !inUrlPlace(view.state, sel.from)) {
       const url = text.trim();
-      const pages = view.state.facet(editorEnv).pages;
+      const pages = envOf(view.state).pages;
       const link = shortLink(url, (id) => [...pages()].find((p) => p.id === id));
       if (link) {
         e.preventDefault();

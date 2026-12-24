@@ -38,7 +38,7 @@ export function Notices() {
                 navigate(`/p/${a.pageId}`);
               }}
             >
-              {state.pages.get(a.pageId)!.title || "無題"}
+              {state.pages.get(a.pageId)?.title || "無題"}
               <small>{nameOf(a.by)}さんが、読んだ確認を頼んでいます・{timeAgo(a.at)}</small>
             </button>
           ))}
@@ -51,7 +51,7 @@ export function Notices() {
                 openAt(x.pageId, noticeJump(x) ?? {});
               }}
             >
-              {state.pages.get(x.pageId)!.title || "無題"}
+              {state.pages.get(x.pageId)?.title || "無題"}
               <small>
                 {noticeText(x)}・{timeAgo(x.at)}
                 {x.line && <span class="notice-line">{plainText(x.line.replace(/^[\s>#]*(?:[-*+]\s+)?(?:\[[ xX]\]\s*)?/, "")).slice(0, 120)}</span>}

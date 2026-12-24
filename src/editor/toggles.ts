@@ -61,10 +61,8 @@ export function findToggles(doc: Text): Toggle[] {
       stack.push({ index: index++, key: `${label}#${n}`, depth: stack.length + 1, from: line.from, headerTo, summary: summary ?? "詳細", defaultOpen: !!m[1] });
       continue;
     }
-    if (CLOSE_RE.test(text) && stack.length) {
-      const t = stack.pop()!;
-      out.push({ ...t, to: line.to, footerFrom: line.from });
-    }
+    const t = CLOSE_RE.test(text) && stack.pop();
+    if (t) out.push({ ...t, to: line.to, footerFrom: line.from });
   }
   return out.sort((a, b) => a.from - b.from);
 }

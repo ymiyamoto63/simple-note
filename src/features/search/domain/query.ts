@@ -1,4 +1,5 @@
 import { searchFold } from "../../../note/normalize";
+import { nameOnly } from "../../../note/people";
 
 export type ParsedQuery = {
   terms: string[];
@@ -55,12 +56,12 @@ export function parseQuery(q: string, now = new Date()): ParsedQuery {
   const out: ParsedQuery = { terms: [], folder: null, by: null, updated: null, text: "" };
   for (const w of q.trim().split(/[\s　]+/)) {
     if (!w) continue;
-    const m = /^(in|by|更新)[:：](.+)$/i.exec(w);
-    const key = m?.[1].toLowerCase();
-    if (key === "in") out.folder = m![2];
-    else if (key === "by") out.by = m![2];
+    const [, name = "", value = ""] = /^(in|by|更新)[:：](.+)$/i.exec(w) ?? [];
+    const key = name.toLowerCase();
+    if (key === "in") out.folder = value;
+    else if (key === "by") out.by = value;
     else {
-      const period = key === "更新" ? parsePeriod(m![2].normalize("NFKC"), now) : null;
+      const period = key === "更新" ? parsePeriod(value.normalize("NFKC"), now) : null;
       if (period) out.updated = period;
       else out.terms.push(w);
     }
@@ -81,7 +82,7 @@ export function matcher(f: Filter) {
       const own = searchFold(p.folder ?? "");
       if (own !== folder && !own.startsWith(folder + "/")) return false;
     }
-    if (by && !searchFold(p.updatedBy.split("@")[0]).includes(by)) return false;
+    if (by && !searchFold(nameOnly(p.updatedBy)).includes(by)) return false;
     return !f.updated || (p.updatedAt >= f.updated.from && p.updatedAt < f.updated.to);
   };
 }

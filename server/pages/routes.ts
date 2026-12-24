@@ -2,6 +2,7 @@ import type { Hono } from "hono";
 import { normalizeWorkspace } from "../../shared/frontmatter.ts";
 import type { Db } from "../db.ts";
 import { removeFile } from "../files/remove.ts";
+import { jsonFields } from "../http/json.ts";
 import { who } from "../http/user.ts";
 import type { Hub } from "../live.ts";
 
@@ -13,7 +14,7 @@ export function pageRoutes(app: Hono, db: Db, hub: Hub, dataDir: string) {
     const id = c.req.param("id");
     const text = await c.req.text();
     if (text.length > MAX_BODY) return c.json({ error: "too large" }, 413);
-    const b = JSON.parse(text) as { title?: unknown; body?: unknown; folder?: unknown; pinned?: unknown; createdAt?: unknown; baseEtag?: unknown; keep?: unknown };
+    const b = jsonFields(text);
     if (!/^[0-9A-Za-z]{10,40}$/.test(id) || typeof b.title !== "string" || typeof b.body !== "string") return c.json({ error: "bad request" }, 400);
     const res = db.save(
       {
@@ -62,7 +63,7 @@ export function pageRoutes(app: Hono, db: Db, hub: Hub, dataDir: string) {
   app.post("/api/pages/:id/versions", async (c) => {
     const text = await c.req.text();
     if (text.length > MAX_BODY) return c.json({ error: "too large" }, 413);
-    const b = JSON.parse(text) as { title?: unknown; body?: unknown };
+    const b = jsonFields(text);
     if (typeof b.title !== "string" || typeof b.body !== "string") return c.json({ error: "bad request" }, 400);
     return db.addVersion(c.req.param("id"), b.title.slice(0, 300), b.body, who(c.req.header("x-user"))) ? c.body(null, 204) : c.json({ error: "not found" }, 404);
   });

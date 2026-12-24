@@ -2,8 +2,9 @@ import type { Page } from "../../shared/types";
 import { isUploading } from "../features/files/domain/uploads";
 import { errorText } from "../kit/errorText";
 import * as idb from "../kit/idb";
+import { nameOf } from "../kit/util";
 import { merge3 } from "../note/merge";
-import { remote } from "./connection";
+import { connected, remote } from "./connection";
 import { indexSoon } from "./indexing";
 import { type SaveResult, ServerError } from "./remote/types";
 import { removeDocs } from "./search";
@@ -52,7 +53,7 @@ export async function flushOutbox() {
       }
       try {
         if (item.trash) await sendTrash(item, item.trash);
-        else await sendOne(item, page!);
+        else if (page) await sendOne(item, page);
       } catch (e) {
         // 1ページの失敗で、後ろに並んでいる他のページまで止めない
         if (e instanceof ServerError && e.status < 500) {
@@ -83,7 +84,7 @@ const rejected = (e: ServerError) => (e.status === 413 ? "ページが大きす�
 
 async function sendOne(item: OutboxItem, page: Page) {
   const sentRev = item.rev;
-  const res = await remote.save(page, item.baseEtag, item.savedTitle, item.keep);
+  const res = await connected().save(page, item.baseEtag, item.savedTitle, item.keep);
   const latest = state.pages.get(item.id);
   const now = state.outbox.get(item.id);
   if (res.ok) {
@@ -94,7 +95,7 @@ async function sendOne(item: OutboxItem, page: Page) {
     else if (now?.trash) putOutbox({ ...now, baseEtag: res.etag, trash: { page: { ...now.trash.page, itemId: res.itemId }, edited: now.rev !== sentRev } });
     else if (now && now.rev === sentRev) dropOutbox(item.id);
     else if (now) putOutbox({ ...now, baseEtag: res.etag, baseTitle: page.title, baseBody: page.body, baseFolder: page.folder, lost: undefined, keep: item.keep ? undefined : now.keep, savedTitle: page.title });
-    remote.relay?.changed(item.id);
+    connected().relay?.changed(item.id);
     return;
   }
   if (!latest || !now || now.trash) return; // 送っている間にここでも消した
@@ -132,13 +133,13 @@ export const trashItem = (page: Page, edit?: OutboxItem): OutboxItem => ({
 async function sendTrash(item: OutboxItem, { page, edited }: { page: Page; edited: boolean }) {
   // 競合や大きすぎて保存できない時は、サーバーにある版のまま消す
   if (edited && !page.body.includes("](blob:")) {
-    await remote.save(page, item.baseEtag, item.savedTitle).catch((e) => {
+    await connected().save(page, item.baseEtag, item.savedTitle).catch((e) => {
       if (!(e instanceof ServerError) || e.status >= 500) throw e;
     });
   }
-  await remote.trash(page);
+  await connected().trash(page);
   if (state.outbox.get(item.id)?.trash) dropOutbox(item.id);
-  remote.relay?.changed(item.id);
+  connected().relay?.changed(item.id);
 }
 
 export function forgetPage(page: Page) {
@@ -156,7 +157,7 @@ export function unsavedPages(): Unsaved[] {
   return [...state.outbox.values()].map((o) => {
     const page = state.pages.get(o.id) ?? o.trash?.page;
     const reason = o.conflict
-      ? `${o.conflict.updatedBy.split("@")[0]}さんの変更とぶつかっています。開いてどちらを残すか選んでください`
+      ? `${nameOf(o.conflict.updatedBy)}さんの変更とぶつかっています。開いてどちらを残すか選んでください`
       : o.error
         ? o.error
         : failingSince
@@ -192,7 +193,7 @@ async function resolveConflict(item: OutboxItem, page: Page, theirs: Page) {
     indexSoon(merged);
   } else if (item.auto) {
     // 本人は書いていない（リンク名の追従・一覧でのチェックなど）ので、選ばせずに相手の版を使う。こちらの版は履歴に残す
-    await remote.keepVersion?.(page);
+    await connected().keepVersion?.(page);
     if (state.outbox.get(item.id)?.rev !== item.rev) return; // 待っている間に書き始めた。送り直して、改めて比べる
     const back: Page = { ...theirs, folder };
     putPage(back);
@@ -200,7 +201,7 @@ async function resolveConflict(item: OutboxItem, page: Page, theirs: Page) {
     else putOutbox({ id: item.id, baseEtag: theirs.etag, baseTitle: theirs.title, baseBody: theirs.body, baseFolder: theirs.folder, savedTitle: theirs.title, rev: item.rev + 1, auto: true });
     emitPage(back, true);
     indexSoon(back);
-    appToast(`「${theirs.title || "無題"}」は${theirs.updatedBy.split("@")[0]}さんが同じ行を書き換えたため、そちらを残しました（こちらの変更は履歴にあります）`);
+    appToast(`「${theirs.title || "無題"}」は${nameOf(theirs.updatedBy)}さんが同じ行を書き換えたため、そちらを残しました（こちらの変更は履歴にあります）`);
   } else {
     putOutbox({ ...item, conflict: theirs });
   }
@@ -223,11 +224,11 @@ export async function chooseVersion(id: string, which: "mine" | "theirs") {
   } else {
     let r: SaveResult | null = null;
     try {
-      r = await remote.save({ ...page, itemId: theirs.itemId }, theirs.etag, theirs.title);
+      r = await connected().save({ ...page, itemId: theirs.itemId }, theirs.etag, theirs.title);
       // 選んでいる間に、また書き換えられていたら新しい方に合わせる
       for (let i = 0; i < 3 && !r.ok; i++) {
         theirs = r.current ?? { ...theirs, etag: null };
-        r = await remote.save({ ...page, itemId: theirs.itemId }, theirs.etag, theirs.title);
+        r = await connected().save({ ...page, itemId: theirs.itemId }, theirs.etag, theirs.title);
       }
     } catch (e) {
       // 自分の版を履歴に残せないうちは、捨てずに選び直してもらう（大きすぎて受け付けられない時だけは残せない）

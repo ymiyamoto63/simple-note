@@ -98,26 +98,29 @@ export function ImageEdit({ url, alt, src, pageId, onClose, onSave }: { url: str
     return () => removeEventListener("keydown", key, true);
   });
 
+  /** 押した所の、画像の中での位置 */
   const at = (e: PointerEvent) => {
-    const c = canvas.current!;
+    const c = canvas.current;
+    if (!c) return null;
     const r = c.getBoundingClientRect();
     return { x: ((e.clientX - r.left) / r.width) * c.width, y: ((e.clientY - r.top) / r.height) * c.height, scale: c.width / r.width };
   };
   const down = (e: PointerEvent) => {
     if (e.button !== 0 || !ready || busy) return;
     e.preventDefault();
-    canvas.current!.setPointerCapture(e.pointerId);
     const p = at(e);
+    if (!p) return;
+    canvas.current?.setPointerCapture(e.pointerId);
     setNow({ tool, x1: p.x, y1: p.y, x2: p.x, y2: p.y });
   };
   const move = (e: PointerEvent) => {
-    if (!now) return;
     const p = at(e);
+    if (!now || !p) return;
     setNow({ ...now, x2: p.x, y2: p.y });
   };
   const up = (e: PointerEvent) => {
-    if (!now) return;
     const p = at(e);
+    if (!now || !p) return;
     const s = { ...now, x2: p.x, y2: p.y };
     // 押しただけの点は残さない
     if (Math.hypot(s.x2 - s.x1, s.y2 - s.y1) > 6 * p.scale) setShapes([...shapes, s]);
@@ -130,7 +133,7 @@ export function ImageEdit({ url, alt, src, pageId, onClose, onSave }: { url: str
   const save = async () => {
     setBusy(true);
     try {
-      const blob = await new Promise<Blob | null>((r) => canvas.current!.toBlob(r, "image/png"));
+      const blob = await new Promise<Blob | null>((r) => (canvas.current ? canvas.current.toBlob(r, "image/png") : r(null)));
       if (!blob) throw new Error("画像を作れませんでした");
       const saved = await uploadFile(new File([blob], `${alt.replace(/\.[^.]+$/, "") || "image"}.png`, { type: "image/png" }));
       onSave(saved.url);

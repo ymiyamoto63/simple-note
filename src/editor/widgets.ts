@@ -4,7 +4,7 @@ import { WidgetType, type EditorView } from "@codemirror/view";
 import { breakCombo, cheer, strike } from "../kit/feel";
 import { listDone } from "../features/tasks/domain/tasks";
 import { isRun, stampLine } from "../features/runs/domain/runs";
-import { editorEnv } from "./env";
+import { envOf } from "./env";
 
 /** 相対パスの添付（attachments/…）は env.fileUrl で表示用 URL に解決する */
 export const isAttachment = (url: string) => /^(\.\/)?attachments\//.test(url);
@@ -32,7 +32,7 @@ export class CheckboxWidget extends WidgetType {
         // 作業記録では、付けた人と時刻を行の終わりに残す（外せば消す）
         const line = doc.lineAt(at);
         const next = line.text.slice(0, at - line.from) + mark.insert + line.text.slice(at + 1 - line.from);
-        view.dispatch({ changes: { from: line.from, to: line.to, insert: stampLine(next, view.state.facet(editorEnv).me()) } });
+        view.dispatch({ changes: { from: line.from, to: line.to, insert: stampLine(next, envOf(view.state).me()) } });
       } else view.dispatch({ changes: mark });
       if (this.checked) return breakCombo();
       // 押した時だけの手応え。描き直した後の行に付ける
@@ -67,7 +67,7 @@ export class ProgressWidget extends WidgetType {
     s.className = "cm-progress" + (this.done === this.total ? " is-full" : "");
     s.title = `${this.total}件のうち${this.done}件が完了`;
     s.style.setProperty("--left", String(100 - (this.done / this.total) * 100));
-    s.lastElementChild!.textContent = `${this.done}/${this.total}`;
+    s.lastElementChild?.replaceChildren(`${this.done}/${this.total}`);
     return true;
   }
   ignoreEvent() {
@@ -131,8 +131,7 @@ export class ImageWidget extends WidgetType {
     const img = document.createElement("img");
     if (isAttachment(this.url)) {
       wrap.classList.add("is-loading");
-      void view.state
-        .facet(editorEnv)
+      void envOf(view.state)
         .fileUrl(this.url.replace(/^\.\//, ""))
         .then((u) => {
           img.src = u;
@@ -177,7 +176,7 @@ export class ImageWidget extends WidgetType {
       e.stopPropagation();
       grip.setPointerCapture(e.pointerId);
       const start = img.getBoundingClientRect().width;
-      const most = wrap.parentElement!.getBoundingClientRect().width;
+      const most = (wrap.parentElement ?? view.contentDOM).getBoundingClientRect().width;
       let next = start;
       img.style.maxHeight = "none";
       grip.onpointermove = (m) => {
@@ -199,7 +198,7 @@ export class ImageWidget extends WidgetType {
       if (e.target === edit) {
         view.dispatch({ selection: { anchor: view.posAtDOM(wrap) } });
         view.focus();
-      } else if (e.target === img && img.naturalWidth) view.state.facet(editorEnv).openImage(img.src, imageName(this.alt), this.url);
+      } else if (e.target === img && img.naturalWidth) envOf(view.state).openImage(img.src, imageName(this.alt), this.url);
     };
     return wrap;
   }

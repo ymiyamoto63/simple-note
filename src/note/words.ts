@@ -14,17 +14,18 @@ function breaks(line: string, col: number): number[] | null {
   const to = Math.min(line.length, col + NEAR);
   const words = [...segmenter.segment(line.slice(from, to))];
   // 辞書は「議事｜録」「担当｜者」と分けるので、漢字1文字は前の漢字の語に付ける
-  const suffix = (i: number) => i > 0 && KANJI.test(words[i].segment) && words[i].segment.length === 1 && KANJI.test(words[i - 1].segment);
-  return words.filter((_, i) => !suffix(i)).map((s) => from + s.index).concat(to);
+  const suffix = (word: string, before = "") => KANJI.test(word) && word.length === 1 && KANJI.test(before);
+  return words.filter((w, i) => !suffix(w.segment, words[i - 1]?.segment)).map((s) => from + s.index).concat(to);
 }
 
 /** col を含む語。bias が負なら左の文字、正なら右の文字で決める。日本語でなければ null */
 export function wordAt(line: string, col: number, bias: number): { from: number; to: number } | null {
   const at = (bias < 0 && col > 0) || col >= line.length ? col - 1 : col;
-  if (at < 0 || !hasJapanese(line[at])) return null;
-  const all = breaks(line, at);
-  const i = all?.findIndex((b) => b > at) ?? -1;
-  return all && i > 0 ? { from: all[i - 1], to: all[i] } : null;
+  if (at < 0 || !hasJapanese(line.charAt(at))) return null;
+  const all = breaks(line, at) ?? [];
+  const i = all.findIndex((b) => b > at);
+  const [from, to] = i > 0 ? all.slice(i - 1, i + 1) : [];
+  return from !== undefined && to !== undefined ? { from, to } : null;
 }
 
 /**

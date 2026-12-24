@@ -1,7 +1,7 @@
 import { syntaxTree } from "@codemirror/language";
 import { type Range, StateEffect } from "@codemirror/state";
 import { Decoration, type DecorationSet, type EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view";
-import { editorEnv } from "../../../editor/env";
+import { envOf } from "../../../editor/env";
 
 /** 用語集にある言葉に薄い下線を引き、マウスを載せる（指ならタップする）と意味を出す。本文は変えない */
 
@@ -12,7 +12,7 @@ export const refreshTerms = (view: EditorView) => view.dispatch({ effects: chang
 
 /** 用語集のページ自身と、用語を定義したページには引かない */
 function patternFor(view: EditorView) {
-  const env = view.state.facet(editorEnv);
+  const env = envOf(view.state);
   const g = env.glossary();
   return { pattern: g.pattern, own: (term: string) => g.terms.get(term)?.pageId === env.pageId };
 }
@@ -93,7 +93,7 @@ export const terms = ViewPlugin.fromClass(
       this.tip = this.over = null;
     };
     show(el: HTMLElement) {
-      const t = this.view.state.facet(editorEnv).glossary().terms.get(el.dataset.term ?? "");
+      const t = envOf(this.view.state).glossary().terms.get(el.dataset.term ?? "");
       if (!t || !el.isConnected) return;
       const tip = (this.tip = document.createElement("div"));
       tip.className = "term-tip";

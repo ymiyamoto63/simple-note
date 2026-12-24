@@ -96,7 +96,7 @@ function issue(o: IssueOpts): string {
   const skid = keyId(spki);
   const akid = o.issuerPublicKey ? keyId(o.issuerPublicKey.export({ type: "spki", format: "der" })) : skid;
   const serial = randomBytes(16);
-  serial[0] = (serial[0]! & 0x7f) | 0x01; // 正の数で先頭が 0 にならないように
+  serial[0] = ((serial[0] ?? 0) & 0x7f) | 0x01; // 正の数で先頭が 0 にならないように
   const ecdsaSha256 = seq(oid("1.2.840.10045.4.3.2"));
   const notBefore = new Date(o.notBefore.getTime() - 3600_000); // 時計のずれ対策で1時間前から
   const notAfter = new Date(o.notBefore.getTime() + o.days * DAY);
@@ -136,14 +136,14 @@ function tlv(tag: number, ...parts: Buffer[]): Buffer {
   return Buffer.concat([Buffer.from([tag]), len, body]);
 }
 const seq = (...p: Buffer[]) => tlv(0x30, ...p);
-const int = (b: Buffer) => tlv(0x02, b[0]! & 0x80 ? Buffer.concat([Buffer.from([0]), b]) : b);
+const int = (b: Buffer) => tlv(0x02, (b[0] ?? 0) & 0x80 ? Buffer.concat([Buffer.from([0]), b]) : b);
 const bits = (b: Buffer, unused: number) => tlv(0x03, Buffer.from([unused]), b);
 const name = (cn: string) => seq(tlv(0x31, seq(oid("2.5.4.3"), tlv(0x0c, Buffer.from(cn, "utf8")))));
 const ext = (id: string, critical: boolean, value: Buffer) => seq(oid(id), ...(critical ? [tlv(0x01, Buffer.from([0xff]))] : []), tlv(0x04, value));
 
 function oid(s: string): Buffer {
-  const [a, b, ...rest] = s.split(".").map(Number);
-  const out = [a! * 40 + b!];
+  const [a = 0, b = 0, ...rest] = s.split(".").map(Number);
+  const out = [a * 40 + b];
   for (const n of rest) {
     const chunk = [n & 0x7f];
     for (let v = n >>> 7; v; v >>>= 7) chunk.unshift((v & 0x7f) | 0x80);

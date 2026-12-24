@@ -4,7 +4,7 @@ import { fenceScanner } from "../note/fence";
 import { findHeading } from "../note/headings";
 import { isBlankNote } from "../note/newNote";
 import { markdownToHtml } from "./copyHtml";
-import { editorEnv } from "./env";
+import { envOf } from "./env";
 
 /** ページへのリンクにマウスを載せると、行き先の冒頭（見出しへのリンクならその節）を小窓で見せる */
 
@@ -16,7 +16,7 @@ function excerpt(body: string, heading = ""): string {
   const at = heading ? findHeading(body, heading) : null;
   let lines = (at ? body.split("\n").slice(at.line - 1) : body.slice(readOkf(body)?.end ?? 0).split("\n")).map((l) => (l.length > 300 ? l.slice(0, 300) + "…" : l));
   if (!at && lines[0]?.trim() && isBlankNote(lines[0])) lines = lines.slice(1);
-  while (lines.length && !lines[0].trim()) lines.shift();
+  while (lines[0]?.trim() === "") lines.shift();
   const more = lines.length > LINES;
   lines = lines.slice(0, LINES);
   const inFence = fenceScanner();
@@ -42,15 +42,16 @@ export const linkPreview = ViewPlugin.define((view) => {
   const show = (link: HTMLElement) => {
     const [, id, hash] = /^\/p\/(\w+)(?:#(.*))?$/.exec(link.dataset.href ?? "") ?? [];
     if (!id || !link.isConnected) return;
-    const page = [...view.state.facet(editorEnv).pages()].find((p) => p.id === id);
-    box = document.createElement("div");
-    box.className = "link-preview";
-    box.setAttribute("role", "tooltip");
+    const page = [...envOf(view.state).pages()].find((p) => p.id === id);
+    const tip = document.createElement("div");
+    box = tip;
+    tip.className = "link-preview";
+    tip.setAttribute("role", "tooltip");
     const line = (cls: string, text: string) => {
       const d = document.createElement("div");
       d.className = cls;
       d.textContent = text;
-      box!.append(d);
+      tip.append(d);
       return d;
     };
     if (!page) line("link-preview-empty", "このページは見つかりません。削除されたかもしれません");

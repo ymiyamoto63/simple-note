@@ -1,5 +1,5 @@
 {
   "extends": "./tsconfig.app.json",
-  "compilerOptions": { "lib": ["ES2024", "DOM", "DOM.Iterable"], "types": ["vite/client", "node"], "tsBuildInfoFile": "node_modules/.tmp/test.tsbuildinfo" },
+  "compilerOptions": { "noUncheckedIndexedAccess": false, "lib": ["ES2024", "DOM", "DOM.Iterable"], "types": ["vite/client", "node"], "tsBuildInfoFile": "node_modules/.tmp/test.tsbuildinfo" },
   "include": ["test", "src", "server", "shared", "vite.config.ts", "vite.demo.config.ts"]
 }

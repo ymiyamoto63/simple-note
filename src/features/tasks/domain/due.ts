@@ -29,7 +29,7 @@ function makeDay(year: string | undefined, monthText: string, dayText: string, n
 export function dueOf(text: string, now = new Date()): Due | null {
   const m = DUE.exec(text);
   if (!m) return null;
-  const at = makeDay(m[1], m[2] ?? m[4], m[3] ?? m[5], now);
+  const at = makeDay(m[1], m[2] ?? m[4] ?? "", m[3] ?? m[5] ?? "", now);
   return at && { at, from: m.index, to: m.index + m[0].length };
 }
 
@@ -37,7 +37,7 @@ const ONLY_DAY = /^(?:(\d{4})[-/年.])?(\d{1,2})[-/月.](\d{1,2})日?(?:\([日�
 /** 日付だけの文字（12/25、2026-12-25、12月25日（金））を日付にする。ほかの文字があれば null */
 export function dayOf(text: string, now = new Date()): Date | null {
   const m = ONLY_DAY.exec(text.normalize("NFKC").replace(/\s/g, ""));
-  return m && makeDay(m[1], m[2], m[3], now);
+  return m && makeDay(m[1], m[2] ?? "", m[3] ?? "", now);
 }
 
 /** 今日から何日後か（過ぎていれば負） */

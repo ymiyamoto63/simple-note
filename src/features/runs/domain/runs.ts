@@ -34,7 +34,7 @@ export function newRun(page: { id: string; title: string; body: string }, me: st
     .split("\n")
     .map((l) => (!inFence(l) && CHECK.test(l) ? unstamp(l).replace(CHECK, "$1 $2") : l));
   if (lines[0]?.trim() && isBlankNote(lines[0])) lines.shift();
-  while (lines.length && !lines[0].trim()) lines.shift();
+  while (lines[0]?.trim() === "") lines.shift();
   const title = page.title.trim() || "無題";
   const at = stampOf(now);
   const head = ["---", `type: ${RUN_TYPE}`, `resource: /p/${page.id}`, "---", `手順書：[${title.replace(/[[\]]/g, "")}](/p/${page.id})`, `開始：${at} ${nameOnly(me)}`, ""];

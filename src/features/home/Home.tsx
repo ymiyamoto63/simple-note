@@ -129,9 +129,10 @@ export function Home({ onOpenPalette }: { onOpenPalette: () => void }) {
       {asks.length > 0 && (
         <section>
           <h2>読んでほしいページ</h2>
-          {asks.map((a) => (
-            <Row key={a.pageId} p={state.pages.get(a.pageId)!} />
-          ))}
+          {asks.map((a) => {
+            const p = state.pages.get(a.pageId);
+            return p && <Row key={p.id} p={p} />;
+          })}
         </section>
       )}
       {pinned.length > 0 && (

@@ -12,7 +12,7 @@ const OKURIGANA =
   "受(け)付(け) 受(け)入(れ) 受(け)取(り) 引(き)継(ぎ) 引(き)渡(し) 引(き)当(て) 締(め)切(り) 切(り)替(え) 差(し)替(え) 差(し)戻(し) 見積(も)(り) 見直(し) " +
   "割(り)当(て) 割(り)込(み) 振(り)込(み) 振(り)替(え) 売(り)上(げ) 買(い)上(げ) 立(ち)上(げ) 立(ち)会(い) 払(い)戻(し) 支払(い) 書(き)込(み) 読(み)込(み) 貼(り)付(け) " +
   "呼(び)出(し) 繰(り)返(し) 手続(き) 持(ち)込(み) 持(ち)帰(り) 積(み)立(て) 積(み)上(げ) 洗(い)出(し) 棚卸(し) 埋(め)込(み) 組(み)込(み) 並(び)替(え) 置(き)換(え) 折(り)返(し) 仕入(れ) 絞(り)込(み) 作(り)直(し)";
-const words = OKURIGANA.split(" ").map((w) => [...w.matchAll(/\((.+?)\)|([^()]+)/g)].map((m): Token => ({ text: m[1] ?? m[2], opt: !!m[1] })));
+const words = OKURIGANA.split(" ").map((w) => [...w.matchAll(/\((.+?)\)|([^()]+)/g)].map((m): Token => ({ text: m[1] ?? m[2] ?? "", opt: !!m[1] })));
 const source = (tokens: Token[]) => tokens.map((t) => (t.opt ? `(${t.text})?` : `(${t.text})`)).join("");
 const okurigana = words.map((tokens) => ({ tokens, re: new RegExp(source(tokens), "y") }));
 
@@ -40,13 +40,13 @@ export function looseTokens(term: string): Token[] {
       i += kana.length;
       continue;
     }
-    const hit = okurigana.find((w) => s[i] === w.tokens[0].text[0] && ((w.re.lastIndex = i), w.re.test(s)));
+    const hit = okurigana.find((w) => s[i] === w.tokens[0]?.text[0] && ((w.re.lastIndex = i), w.re.test(s)));
     if (hit) {
       for (const t of hit.tokens) add(t.text, t.opt);
       i = hit.re.lastIndex;
       continue;
     }
-    add(s[i++]);
+    add(s.charAt(i++));
   }
   return out;
 }

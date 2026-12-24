@@ -21,14 +21,15 @@ function sides(before: string, after: string) {
 }
 
 const strike = { resolve: "Strikethrough", mark: "StrikethroughMark" };
-const autolink = Autolink.parseInline![0];
+/** 標準の URL の読み方 */
+const [autolink] = Autolink.parseInline ?? [];
 const urlStart = /^(?:https?:\/\/|www\.)/;
 const urlStop = new RegExp(`[${JA}\\s]`, "g");
 
 /** 「http://サーバー名:8080/…」。標準の読み方は、ドットの無いホスト名をリンクにしない */
 const localUrl = new RegExp(`https?://[A-Za-z0-9][\\w-]*(?::\\d+)?(?:[/?#][^\\s<${JA}]*)?(?![\\w.:@-])`, "y");
 function localUrlEnd(text: string, at: number) {
-  if (at && /\w/.test(text[at - 1])) return -1;
+  if (at && /\w/.test(text.charAt(at - 1))) return -1;
   localUrl.lastIndex = at;
   let url = localUrl.exec(text)?.[0];
   if (!url) return -1;
@@ -64,6 +65,7 @@ export const cjkMarkdown: MarkdownConfig = {
       // 「https://example.com/docsを参照」の「を参照」をリンクに含めない
       name: "Autolink",
       parse(cx, next, pos) {
+        if (!autolink) return -1;
         const at = pos - cx.offset;
         if (next !== 104 /* h */ && next !== 119 /* w */) return autolink.parse(cx, next, pos);
         if (!urlStart.test(cx.text.slice(at, at + 8))) return autolink.parse(cx, next, pos);

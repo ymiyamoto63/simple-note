@@ -244,7 +244,7 @@ export function App() {
             <button
               class="toast-action"
               onClick={() => {
-                toast.action!.run();
+                toast.action?.run();
                 setToast(null);
               }}
             >

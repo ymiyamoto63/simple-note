@@ -37,12 +37,12 @@ export function termsOf(page: Pick<Page, "id" | "title" | "body">): Term[] {
     if (/^\s*\|/.test(l)) {
       const rule = /^\s*\|?[\s:|-]+$/;
       if (rule.test(l) || rule.test(lines[i + 1] ?? "")) return;
-      const [name, ...rest] = splitRow(l);
+      const [name = "", ...rest] = splitRow(l);
       add(name, rest.filter(Boolean).join("　"));
       return;
     }
-    const m = /^\s*[-*+]\s+(.{1,60}?)\s*[:：]\**\s*(.+)$/.exec(l);
-    if (m && !/https?$/.test(m[1])) add(m[1], m[2]);
+    const [, name = "", meaning = ""] = /^\s*[-*+]\s+(.{1,60}?)\s*[:：]\**\s*(.+)$/.exec(l) ?? [];
+    if (name && !/https?$/.test(name)) add(name, meaning);
   });
   return out;
 }
@@ -50,8 +50,8 @@ export function termsOf(page: Pick<Page, "id" | "title" | "body">): Term[] {
 /** 英数字とカタカナの用語は、別の言葉の一部には当てない（「API」と「RAPID」、「サーバ」と「サーバー」） */
 function bounded(term: string) {
   const edge = (c: string) => (/[A-Za-z0-9_]/.test(c) ? "[A-Za-z0-9_]" : /[ァ-ヺー]/.test(c) ? "[ァ-ヺー]" : "");
-  const a = edge(term[0]);
-  const b = edge(term.at(-1)!);
+  const a = edge(term.charAt(0));
+  const b = edge(term.slice(-1));
   return `${a && `(?<!${a})`}${escapeRe(term)}${b && `(?!${b})`}`;
 }
 

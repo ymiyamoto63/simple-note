@@ -99,7 +99,7 @@ export function splitMessage(text: string): { place: TeamsPlace; rest: string } 
   const lines = t.split(/\r\n?|\n/);
   if ((t.match(URLS) ?? []).filter((u) => teamsPlace(u)).length !== 1) return null;
   for (const i of [0, lines.length - 1]) {
-    const line = lines[i].trim().replace(/^<(.*)>$/, "$1");
+    const line = (lines[i] ?? "").trim().replace(/^<(.*)>$/, "$1");
     const place = /^https?:\/\/\S+$/.test(line) ? teamsPlace(line) : null;
     if (place?.message) return { place, rest: lines.filter((_, n) => n !== i).join("\n").trim() };
   }
@@ -121,7 +121,10 @@ function parseTalks(page: Page): Talk[] {
       let text = "";
       if (isNoteHead(raw)) {
         // 控え: 見出しの下の、引用の中身
-        for (let n = i + 1; n < lines.length && QUOTE.test(lines[n]) && !isNoteHead(lines[n]) && text.length < 120; n++) text += ` ${plainText(lines[n].replace(QUOTE, ""))}`;
+        for (const line of lines.slice(i + 1)) {
+          if (!QUOTE.test(line) || isNoteHead(line) || text.length >= 120) break;
+          text += ` ${plainText(line.replace(QUOTE, ""))}`;
+        }
       } else {
         text = plainText(raw.replaceAll(url, "")).replace(/^(?:[-*+>#]\s+)+(?:\[[ xX]\]\s+)?/, "");
       }

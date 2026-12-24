@@ -26,7 +26,7 @@ const sessions = new WeakMap<EditorView, Session>();
 const tables = new WeakMap<Element, { from: number; lines: number }>();
 
 export const placeTable = (wrap: Element, from: number, source: string) => tables.set(wrap, { from, lines: source.split("\n").length });
-export const tableFrom = (wrap: Element) => tables.get(wrap)!.from;
+export const tableFrom = (wrap: Element) => tables.get(wrap)?.from ?? 0;
 
 /** 表の中の行（0 が見出し、1 からが中身）と、本文の行番号。間に区切り線の行がある */
 const toLine = (first: number, row: number) => first + (row ? row + 1 : 0);
@@ -157,7 +157,7 @@ export function changeTable(view: EditorView, op: (row: number, col: number) => 
   const scroll = scroller(t.wrap).scrollLeft;
   replace(view, t.from, source, after);
   const lines = after.split("\n");
-  const to = next(row, cell.col, lines.length - 2, splitRow(lines[0]).length);
+  const to = next(row, cell.col, lines.length - 2, splitRow(lines[0] ?? "").length);
   const now = tableAt(view, t.first);
   if (now) scroller(now.wrap).scrollLeft = scroll;
   if (to) openCell(view, toLine(t.first, to[0]), to[1]);
@@ -175,8 +175,9 @@ function move(view: EditorView, dr: number, dc: number, wrapRow = false) {
   let c = Number(cell.dataset.c) + dc;
   if (wrapRow && c >= cols) [r, c] = [r + 1, 0];
   if (wrapRow && c < 0) [r, c] = [r - 1, cols - 1];
-  if (r < 0 || r >= rows.length || c < 0 || c >= cols) return false;
-  const line = toLine(view.state.doc.lineAt(tableFrom(wrap)).number, rows[r]);
+  const row = rows[r];
+  if (row === undefined || c < 0 || c >= cols) return false;
+  const line = toLine(view.state.doc.lineAt(tableFrom(wrap)).number, row);
   const scroll = scroller(wrap).scrollLeft;
   finishCell(view); // セルの書き換えでは行は増減しない
   const now = tableAt(view, line);

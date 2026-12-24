@@ -46,7 +46,7 @@ export function toDraft(file: SourceFile, into: string | null): Draft | null {
   // Notion は、1行目に題名を見出しで書く
   const head = /^#\s+(.+?)\s*(?:\n+|$)/.exec(body);
   const same = (a: string, b: string) => a.replace(/[^\p{L}\p{N}]/gu, "") === b.replace(/[^\p{L}\p{N}]/gu, "");
-  if (head && (same(head[1], title || name) || HASH.test(baseName(file.path)))) {
+  if (head?.[1] && (same(head[1], title || name) || HASH.test(baseName(file.path)))) {
     title ||= head[1];
     body = body.slice(head[0].length);
   }
@@ -70,7 +70,8 @@ export function relink(body: string, path: string, to: (target: string) => strin
       return line.replace(LINK, (all, open: string, raw: string, close: string) => {
         const url = raw.replace(/^<|>$/g, "");
         if (/^(?:[a-z][\w+.-]*:|\/\/|#)/i.test(url)) return all;
-        const [file, anchor] = [url.split("#")[0], url.includes("#") ? url.slice(url.indexOf("#")) : ""];
+        const cut = url.includes("#") ? url.indexOf("#") : url.length;
+        const [file, anchor] = [url.slice(0, cut), url.slice(cut)];
         const next = to(resolve(path, file));
         return next ? open + next + anchor + close : all;
       });

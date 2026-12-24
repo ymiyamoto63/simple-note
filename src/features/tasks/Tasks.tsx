@@ -5,7 +5,7 @@ import { openAt } from "../../store/jump";
 import { checkTask, getReferenceTick, people, state, TEMPLATE_FOLDER } from "../../store";
 import { byText } from "../../../shared/collate";
 import { ownerFinder, sameName } from "../../note/people";
-import { daysLeft, dueLabel, dueOf, withoutDue } from "./domain/due";
+import { daysLeft, type Due, dueLabel, dueOf, withoutDue } from "./domain/due";
 import { breakCombo, canMove, cheer, strike } from "../../kit/feel";
 import { isMyTask, listDone, pageOwners, type Task, tasksOf } from "./domain/tasks";
 import { runSource } from "../runs/domain/runs";
@@ -56,16 +56,19 @@ function byOwner(all: Group[]) {
       for (const n of names.length ? names : [NOBODY]) if (n === NOBODY || !sameName(n, state.me)) count.set(n, (count.get(n) ?? 0) + 1);
     }
   }
-  const named = [...count.keys()].filter((n) => n !== NOBODY).sort(byText);
+  const nobody = count.get(NOBODY);
+  count.delete(NOBODY);
+  const named = [...count].map(([name, n]) => ({ name, n })).sort((a, b) => byText(a.name, b.name));
   return {
     // 名前の書かれたやることが1つも無ければ、絞り込みは出さない
-    people: (named.length && count.has(NOBODY) ? [...named, NOBODY] : named).map((name) => ({ name, n: count.get(name)! })),
+    people: named.length && nobody ? [...named, { name: NOBODY, n: nobody }] : named,
     of: (who: Who): Group[] => all.map((g) => ({ page: g.page, tasks: g.tasks.filter((t) => isOwned(owners.get(t) ?? [], who)) })).filter((g) => g.tasks.length),
   };
 }
 
 /** 期限を過ぎた件数 */
-export const countOver = (groups: Group[]) => groups.reduce((n, g) => n + g.tasks.filter((t) => (dueOf(t.text) ? daysLeft(dueOf(t.text)!.at) < 0 : false)).length, 0);
+export const countOver = (groups: Group[]) => groups.reduce((n, g) => n + g.tasks.filter((t) => isOver(dueOf(t.text))).length, 0);
+const isOver = (due: Due | null) => !!due && daysLeft(due.at) < 0;
 export const countTasks = (groups: Group[]) => groups.reduce((n, g) => n + g.tasks.length, 0);
 
 /** 自分の分を全部終えた日（この端末だけ）。同じ日に開き直しても、その日の一枚を見られる */
@@ -131,8 +134,8 @@ export function Tasks() {
   // 期限のあるものを先に、近い順で。無いものはページごとに並べる
   const now = new Date();
   const items = groups.flatMap(({ page, tasks }) => tasks.map((task) => ({ page, task, due: dueOf(task.text, now)?.at ?? null })));
-  const dated = items.filter((x) => x.due).sort((a, b) => +a.due! - +b.due!);
-  const within = (from: number, to: number) => dated.filter((x) => daysLeft(x.due!, now) >= from && daysLeft(x.due!, now) <= to);
+  const dated = items.flatMap((x) => (x.due ? [{ ...x, due: x.due }] : [])).sort((a, b) => +a.due - +b.due);
+  const within = (from: number, to: number) => dated.filter((x) => daysLeft(x.due, now) >= from && daysLeft(x.due, now) <= to);
   const sections: { key: string; head: preact.ComponentChildren; items: typeof items; byDue: boolean }[] = [
     { key: "over", head: "期限切れ", items: within(-Infinity, -1), byDue: true },
     { key: "today", head: "今日", items: within(0, 0), byDue: true },
@@ -251,7 +254,7 @@ export function Tasks() {
           )}
         </div>
       )}
-      {calendar && !art && <TaskCalendar items={dated.map((x) => ({ ...x, due: x.due!, text: withoutDue(x.task.text, now) || x.task.text, done: done.has(keyOf(x.page.id, x.task)) }))} undated={items.length - dated.length} row={(x) => row(x, true)} />}
+      {calendar && !art && <TaskCalendar items={dated.map((x) => ({ ...x, text: withoutDue(x.task.text, now) || x.task.text, done: done.has(keyOf(x.page.id, x.task)) }))} undated={items.length - dated.length} row={(x) => row(x, true)} />}
       {!art && !calendar && <div ref={list}>{sections.map((sec) => {
         const shown = sec.items.slice(0, Math.max(0, left));
         left -= shown.length;

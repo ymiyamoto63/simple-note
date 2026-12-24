@@ -1,5 +1,5 @@
 import { type EditorView, WidgetType } from "@codemirror/view";
-import { editorEnv } from "../../../editor/env";
+import { envOf } from "../../../editor/env";
 import { markClass } from "../../../editor/marks";
 import { getTheme, onThemeChange } from "../../../kit/theme";
 import { drawMermaid, svgCache, svgKey } from "./mermaid";
@@ -59,7 +59,7 @@ export class MermaidWidget extends WidgetType {
     el.onmousedown = (e) => e.button === 0 && e.preventDefault();
     el.onclick = (e) => {
       const svg = (e.target as Element).closest(".cm-image-edit") ? null : el.querySelector("svg");
-      if (svg) return view.state.facet(editorEnv).openDiagram(svg.outerHTML);
+      if (svg) return envOf(view.state).openDiagram(svg.outerHTML);
       view.dispatch({ selection: { anchor: view.posAtDOM(el) + 1 }, userEvent: "select.pointer" });
       view.focus();
     };

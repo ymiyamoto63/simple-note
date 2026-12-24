@@ -91,14 +91,16 @@ export function readSchedule(cells: string[][], col: ScheduleColumns, now = new 
       bad,
     });
   });
-  const dated = rows.filter((r) => r.from && r.to);
-  if (!dated.length) return null;
+  const dated = rows.flatMap((r) => (r.from && r.to ? [{ from: r.from, to: r.to }] : []));
+  const [first] = dated;
+  if (!first) return null;
 
   rows.forEach((g, i) => {
     if (g.kind !== "group") return;
-    const no = numbers[i].replace(/\.$/, "");
+    const no = (numbers[i] ?? "").replace(/\.$/, "");
+    const isUnder = (n = "") => n.startsWith(no) && /^[.-]/.test(n.slice(no.length));
     let under: ScheduleRow[];
-    if (numberDepth(no) !== null) under = rows.filter((r, j) => r.kind !== "group" && /^[.-]/.test(numbers[j].slice(no.length)) && numbers[j].startsWith(no));
+    if (numberDepth(no) !== null) under = rows.filter((r, j) => r.kind !== "group" && isUnder(numbers[j]));
     else {
       const next = rows.findIndex((r, j) => j > i && r.kind === "group");
       under = rows.slice(i + 1, next < 0 ? undefined : next);
@@ -111,8 +113,8 @@ export function readSchedule(cells: string[][], col: ScheduleColumns, now = new 
     }
   });
 
-  const min = dated.reduce((m, r) => (r.from! < m ? r.from! : m), dated[0].from!);
-  const max = dated.reduce((m, r) => (r.to! > m ? r.to! : m), dated[0].to!);
+  const min = dated.reduce((m, r) => (r.from < m ? r.from : m), first.from);
+  const max = dated.reduce((m, r) => (r.to > m ? r.to : m), first.to);
   // 端の印が切れないよう、前後に少し空ける
   const from = addDays(min, -2);
   const to = addDays(max, 3);

@@ -21,14 +21,15 @@ export function pullChange() {
 }
 
 export function pull(): Promise<void> {
-  if (!remote || state.needLogin) return Promise.resolve();
+  const from = remote;
+  if (!from || state.needLogin) return Promise.resolve();
   if (pulling) return pulling;
   savedMeanwhile.clear();
   pulling = (async () => {
     state.syncing = true;
     notify();
     try {
-      const { changed, removed, reset } = await remote.pull();
+      const { changed, removed, reset } = await from.pull();
       applyRemote(changed, reset ? [...removed, ...reconcile(changed, reset.at)] : removed, { reset: !!reset });
       state.firstSyncDone = true;
       state.error = "";

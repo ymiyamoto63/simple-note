@@ -46,7 +46,7 @@ export function renderRead(text: string, env: ReadEnv, opts: { embeds?: boolean;
     const inside = url.origin === location.origin && url.pathname.startsWith("/p/");
     const embed = inside && a.textContent?.startsWith(EMBED_LABEL) && a.parentElement?.tagName === "P" && a.parentElement.childNodes.length === 1 ? readEmbed(`[${a.textContent}](${url.pathname}${url.hash})`) : null;
     if (embed && opts.embeds) {
-      a.parentElement!.replaceWith(embedBox(embed, env, opts.done));
+      a.parentElement?.replaceWith(embedBox(embed, env, opts.done));
       continue;
     }
     if (inside) {

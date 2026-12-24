@@ -5,13 +5,13 @@
 export function fenceScanner() {
   let open = "";
   return (line: string): boolean => {
-    const m = /^\s*(`{3,}|~{3,})(.*)$/.exec(line);
+    const [, mark = "", rest = ""] = /^\s*(`{3,}|~{3,})(.*)$/.exec(line) ?? [];
     if (open) {
-      if (m && m[1][0] === open[0] && m[1].length >= open.length && !m[2].trim()) open = "";
+      if (mark[0] === open[0] && mark.length >= open.length && !rest.trim()) open = "";
       return true;
     }
-    if (!m || (m[1][0] === "`" && m[2].includes("`"))) return false;
-    open = m[1];
+    if (!mark || (mark[0] === "`" && rest.includes("`"))) return false;
+    open = mark;
     return true;
   };
 }
