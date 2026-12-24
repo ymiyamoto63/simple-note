@@ -100,3 +100,37 @@ test("コードの中と、字下げしたコードの貼り付けは表にし�
   await page.waitForTimeout(1500);
   expect(await body(page)).toContain("func main() {\n\tfmt.Println()\n}");
 });
+
+test("元に戻して中身が空の完了チェックになっても、本文の表示が素の Markdown に戻らない", async ({ page }) => {
+  await login(page);
+  await page.goto(`/p/${await make(page, "# 見出し\n\n本文\n\n- [x] \n")}`);
+  const heading = page.locator(".cm-h1");
+  await expect(heading).toHaveText("見出し");
+  await page.locator(".cm-line", { has: page.locator(".cm-task") }).click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("End");
+  await page.keyboard.type("資料");
+  await expect(page.locator(".cm-task-done")).toHaveText("資料");
+  await page.keyboard.press("Control+z");
+  await expect(page.locator(".cm-task-done")).toHaveCount(0);
+  await expect(page.locator(".cm-task.is-checked")).toHaveCount(1);
+  await expect(heading).toHaveText("見出し");
+});
+
+test("中身が空のチェックを押しても、本文の表示が素の Markdown に戻らない", async ({ page }) => {
+  await login(page);
+  await page.goto(`/p/${await make(page, "# 見出し\n\n- [ ] \n- [ ] \n")}`);
+  await page.locator(".cm-task").first().click();
+  await expect(page.locator(".cm-task.is-checked")).toHaveCount(1);
+  await expect(page.locator(".cm-h1")).toHaveText("見出し");
+});
+
+test("途中で改行したリンクや画像があっても、本文を表示する", async ({ page }) => {
+  await login(page);
+  await page.goto(`/p/${await make(page, "# 見出し\n\n[資料](/p/x\n\"説明\") の後\n\n![図](/f/x.png\n\"説明\")\n\n終わり\n")}`);
+  await expect(page.locator(".cm-h1")).toHaveText("見出し");
+  await expect(page.locator(".cm-link").first()).toHaveText("資料");
+  await expect(page.locator(".cm-content")).toContainText("終わり");
+  await expect(page.locator(".cm-content")).not.toContainText("/p/x");
+});
