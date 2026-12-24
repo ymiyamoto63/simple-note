@@ -7,7 +7,7 @@ import * as idb from "./idb";
 import { indexDocs, removeDocs } from "./search";
 import { merge3 } from "./merge";
 import { remoteP } from "./remote";
-import { ServerError, type Remote } from "./remote/types";
+import { ServerError, type Remote, type SaveResult } from "./remote/types";
 import { abandonUploads, isUploading } from "./uploads";
 import { mentionLines, peopleOf } from "./people";
 import { personalSet } from "./personal";
@@ -26,6 +26,12 @@ export type OutboxItem = {
   baseEtag: string | null;
   baseTitle: string;
   baseBody: string;
+  /** 編集を始めた時の置き場所。その間に他の人が移していたら、移した先に従う */
+  baseFolder?: string | null;
+  /** 送ったが返事が無かった中身（最初と最後）。届いていた時に、自分の書いた分とぶつけないため */
+  lost?: Pick<Page, "title" | "body">[];
+  /** 置き換える前の版を、間隔に関わらず履歴に残してもらう */
+  keep?: boolean;
   savedTitle: string | null; // 前回保存したタイトル
   rev: number;
   conflict?: Page;
@@ -51,10 +57,21 @@ export function recordUndo(action: UndoAction) {
   redoStack.length = 0;
 }
 
+/** つながらない時など、できなかった操作はなくさずに残し、理由を知らせる */
+async function attempt(fn: UndoAction["undo"]) {
+  try {
+    await fn();
+    return true;
+  } catch (e) {
+    appToast(`できませんでした。${errorText(e)}`);
+    return false;
+  }
+}
+
 export async function undo() {
   const action = undoStack.pop();
   if (!action) return false;
-  await action.undo();
+  if (!(await attempt(action.undo))) return (undoStack.push(action), false);
   redoStack.push(action);
   return true;
 }
@@ -62,7 +79,7 @@ export async function undo() {
 export async function redo() {
   const action = redoStack.pop();
   if (!action) return false;
-  await action.redo();
+  if (!(await attempt(action.redo))) return (redoStack.push(action), false);
   undoStack.push(action);
   return true;
 }
@@ -211,7 +228,7 @@ export async function boot() {
   notify();
   await pull();
   remote.relay?.connect({
-    onChanged: () => void pull(),
+    onChanged: pullChange,
     onPresence: (pageId, editors) => {
       state.presence.set(pageId, editors);
       notify();
@@ -240,9 +257,18 @@ export async function login(name?: string) {
 
 // ---- 取り込み ----
 let pulling: Promise<void> | null = null;
+/** 取り込みの最中に「変わった」の合図が来た。その分は今の返事に入っていないかもしれないので、続けてもう一度取りに行く */
+let pullAgain = false;
+/** 取り込みの最中に、ここから保存し終えたページ */
+const savedMeanwhile = new Set<string>();
+function pullChange() {
+  if (pulling) pullAgain = true;
+  else void pull();
+}
 export function pull(): Promise<void> {
   if (!remote || state.needLogin) return Promise.resolve();
   if (pulling) return pulling;
+  savedMeanwhile.clear();
   pulling = (async () => {
     state.syncing = true;
     notify();
@@ -257,6 +283,10 @@ export function pull(): Promise<void> {
       state.syncing = false;
       pulling = null;
       notify();
+      if (pullAgain) {
+        pullAgain = false;
+        void pull();
+      }
     }
   })();
   return pulling;
@@ -299,6 +329,8 @@ function applyRemote(changed: Page[], removed: string[], opts: { quiet?: boolean
     const local = state.pages.get(p.id);
     // 版の番号が同じでも、サーバーのデータが入れ替わった時は中身が違うことがある
     if (local && local.etag === p.etag && !(opts.reset && (local.body !== p.body || local.title !== p.title || local.folder !== p.folder))) continue;
+    // 保存と行き違いに届いた、保存する前の版。後から来るもっと新しい版を待つ
+    if (!opts.reset && savedMeanwhile.has(p.id) && Number(p.etag) < Number(local?.etag)) continue;
     if (state.outbox.has(p.id)) continue; // 自分の未送信の編集を優先。送信時に統合する
     if (p.updatedBy && p.updatedBy !== state.me && local?.body !== p.body) {
       // 初回の全件取得と、ゴミ箱から戻した時は知らせない
@@ -607,7 +639,7 @@ export function editPage(id: string, patch: Partial<Pick<Page, "title" | "body" 
   putOutbox(
     o
       ? { ...o, rev: o.rev + 1, auto, error: undefined }
-      : { id, baseEtag: cur.etag, baseTitle: cur.title, baseBody: cur.body, savedTitle: cur.title, rev: 1, auto },
+      : { id, baseEtag: cur.etag, baseTitle: cur.title, baseBody: cur.body, baseFolder: cur.folder, savedTitle: cur.title, rev: 1, auto },
   );
   state.saveState = "pending";
   indexSoon(next);
@@ -615,14 +647,15 @@ export function editPage(id: string, patch: Partial<Pick<Page, "title" | "body" 
   scheduleFlush();
 }
 
-const indexQueue = new Map<string, Page>();
+const indexQueue = new Set<string>();
 let indexTimer: ReturnType<typeof setTimeout> | null = null;
 function indexSoon(p: Page) {
-  indexQueue.set(p.id, p);
+  indexQueue.add(p.id);
   if (indexTimer) return;
   indexTimer = setTimeout(() => {
     indexTimer = null;
-    indexDocs([...indexQueue.values()].map(toSearchDoc));
+    // 待っている間に消えたり、他の人の版に替わったりしていることがある
+    indexDocs([...indexQueue].flatMap((id) => state.pages.get(id) ?? []).map(toSearchDoc));
     indexQueue.clear();
   }, 400);
 }
@@ -675,6 +708,8 @@ async function flushOutbox() {
           continue;
         }
         retry = failed = true;
+        const now = state.outbox.get(id);
+        if (now && page && !now.trash) putOutbox({ ...now, lost: [now.lost?.[0] ?? page, page].map(({ title, body }) => ({ title, body })) });
         if (!(e instanceof ServerError)) break; // つながらない。残りも同じなので後でまとめて送る
       }
     }
@@ -694,16 +729,17 @@ const rejected = (e: ServerError) => (e.status === 413 ? "ページが大きす�
 
 async function sendOne(item: OutboxItem, page: Page) {
   const sentRev = item.rev;
-  const res = await remote.save(page, item.baseEtag, item.savedTitle);
+  const res = await remote.save(page, item.baseEtag, item.savedTitle, item.keep);
   const latest = state.pages.get(item.id);
   const now = state.outbox.get(item.id);
   if (res.ok) {
+    if (pulling) savedMeanwhile.add(item.id);
     if (latest) putPage({ ...latest, etag: res.etag, itemId: res.itemId });
     // 初めての保存を送っている間に消された。届いてしまったので、サーバーからも消す
     if (!latest && !now) putOutbox(trashItem({ ...page, etag: res.etag, itemId: res.itemId }));
     else if (now?.trash) putOutbox({ ...now, baseEtag: res.etag, trash: { page: { ...now.trash.page, itemId: res.itemId }, edited: now.rev !== sentRev } });
     else if (now && now.rev === sentRev) dropOutbox(item.id);
-    else if (now) putOutbox({ ...now, baseEtag: res.etag, baseTitle: page.title, baseBody: page.body, savedTitle: page.title });
+    else if (now) putOutbox({ ...now, baseEtag: res.etag, baseTitle: page.title, baseBody: page.body, baseFolder: page.folder, lost: undefined, keep: item.keep ? undefined : now.keep, savedTitle: page.title });
     remote.relay?.changed(item.id);
     return;
   }
@@ -722,7 +758,7 @@ async function sendOne(item: OutboxItem, page: Page) {
     appToast(`「${latest.title || "無題"}」は他の人が削除しましたが、書いた内容を残すため元に戻しました`);
     return;
   }
-  resolveConflict(now, latest, res.current);
+  await resolveConflict(now, latest, res.current);
 }
 
 const appToast = (text: string, ms = 6000) => window.dispatchEvent(new CustomEvent("app-toast", { detail: { text, ms } }));
@@ -807,15 +843,29 @@ function recoverUploads() {
 }
 
 /** eTag 不一致: まず行単位の 3-way merge。重ならなければ黙って統合して再送する */
-function resolveConflict(item: OutboxItem, page: Page, theirs: Page) {
-  const body = merge3(item.baseBody, page.body, theirs.body);
-  const title = page.title === item.baseTitle ? theirs.title : page.title;
+async function resolveConflict(item: OutboxItem, page: Page, theirs: Page) {
+  // 返事が届かなかっただけで、サーバーにあるのは自分が送った版。そこからの続きとして扱う
+  const arrived = item.lost?.some((l) => l.title === theirs.title && l.body === theirs.body);
+  const body = arrived ? page.body : merge3(item.baseBody, page.body, theirs.body);
+  const title = arrived || page.title !== item.baseTitle ? page.title : theirs.title;
+  const folder = item.baseFolder !== undefined && page.folder === item.baseFolder ? theirs.folder : page.folder;
   if (body !== null) {
-    const merged: Page = { ...page, title, body, etag: theirs.etag, itemId: theirs.itemId };
+    const merged: Page = { ...page, title, body, folder, etag: theirs.etag, itemId: theirs.itemId };
     putPage(merged);
-    putOutbox({ ...item, baseEtag: theirs.etag, baseTitle: theirs.title, baseBody: theirs.body, savedTitle: theirs.title, rev: item.rev + 1 });
+    putOutbox({ ...item, baseEtag: theirs.etag, baseTitle: theirs.title, baseBody: theirs.body, baseFolder: theirs.folder, lost: undefined, savedTitle: theirs.title, rev: item.rev + 1 });
     emitPage(merged, true);
     indexSoon(merged);
+  } else if (item.auto) {
+    // 本人は書いていない（リンク名の追従・一覧でのチェックなど）ので、選ばせずに相手の版を使う。こちらの版は履歴に残す
+    await remote.keepVersion?.(page);
+    if (state.outbox.get(item.id)?.rev !== item.rev) return; // 待っている間に書き始めた。送り直して、改めて比べる
+    const back: Page = { ...theirs, folder };
+    putPage(back);
+    if (folder === theirs.folder) dropOutbox(item.id);
+    else putOutbox({ id: item.id, baseEtag: theirs.etag, baseTitle: theirs.title, baseBody: theirs.body, baseFolder: theirs.folder, savedTitle: theirs.title, rev: item.rev + 1, auto: true });
+    emitPage(back, true);
+    indexSoon(back);
+    appToast(`「${theirs.title || "無題"}」は${theirs.updatedBy.split("@")[0]}さんが同じ行を書き換えたため、そちらを残しました（こちらの変更は履歴にあります）`);
   } else {
     putOutbox({ ...item, conflict: theirs });
   }
@@ -830,16 +880,27 @@ export async function chooseVersion(id: string, which: "mine" | "theirs") {
   const item = state.outbox.get(id);
   const page = state.pages.get(id);
   if (!item?.conflict || !page) return;
-  const theirs = item.conflict;
+  let theirs = item.conflict;
   if (which === "mine") {
-    putOutbox({ id, baseEtag: theirs.etag, baseTitle: theirs.title, baseBody: theirs.body, savedTitle: theirs.title, rev: item.rev + 1 });
-    putPage({ ...page, etag: theirs.etag, itemId: theirs.itemId });
+    putOutbox({ id, baseEtag: theirs.etag, baseTitle: theirs.title, baseBody: theirs.body, baseFolder: theirs.folder, savedTitle: theirs.title, rev: item.rev + 1 });
+    putPage({ ...page, folder: item.baseFolder !== undefined && page.folder === item.baseFolder ? theirs.folder : page.folder, etag: theirs.etag, itemId: theirs.itemId });
     scheduleFlush(0);
   } else {
-    const r = await remote.save({ ...page, itemId: theirs.itemId }, theirs.etag, theirs.title).catch(() => null);
+    let r: SaveResult | null = null;
+    try {
+      r = await remote.save({ ...page, itemId: theirs.itemId }, theirs.etag, theirs.title);
+      // 選んでいる間に、また書き換えられていたら新しい方に合わせる
+      for (let i = 0; i < 3 && !r.ok; i++) {
+        theirs = r.current ?? { ...theirs, etag: null };
+        r = await remote.save({ ...page, itemId: theirs.itemId }, theirs.etag, theirs.title);
+      }
+    } catch (e) {
+      // 自分の版を履歴に残せないうちは、捨てずに選び直してもらう（大きすぎて受け付けられない時だけは残せない）
+      if (!(e instanceof ServerError) || e.status >= 500) return appToast(`まだ選べませんでした。${errorText(e)}`);
+    }
     const back: Page = { ...theirs, etag: r && r.ok ? r.etag : theirs.etag };
     putPage(back);
-    if (r && r.ok) putOutbox({ id, baseEtag: r.etag, baseTitle: page.title, baseBody: page.body, savedTitle: page.title, rev: 1 });
+    if (r && r.ok) putOutbox({ id, baseEtag: r.etag, baseTitle: page.title, baseBody: page.body, baseFolder: page.folder, savedTitle: page.title, rev: 1, keep: true });
     else dropOutbox(id);
     emitPage(back, true);
     indexSoon(back);
@@ -896,6 +957,8 @@ export const fileUrl = (rel: string) => remoteP.then((r) => r.fileUrl(rel));
 /** 履歴から戻す。今の版は履歴に残る */
 export function restoreFromHistory(id: string, title: string, body: string) {
   editPage(id, { title, body });
+  const o = state.outbox.get(id);
+  if (o) putOutbox({ ...o, keep: true });
   scheduleFlush(0);
 }
 

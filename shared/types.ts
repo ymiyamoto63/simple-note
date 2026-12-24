@@ -1,6 +1,6 @@
 /** 1ページ = OneDrive（SharePoint ドキュメントライブラリ）上の .md ファイル1つ */
 export type Page = {
-  id: string; // ULID。ファイル先頭の front matter に書く
+  id: string; // ULID。書き出すファイルの先頭（OKF）にも入る
   title: string;
   body: string;
   /** ワークスペース。「開発/設計」のように / で入れ子にできる。null = 未分類 */
@@ -20,6 +20,8 @@ export type ServerStatus = {
   backup: { last: { at: number; name: string; size: number; pages: number } | null; error: { at: number; message: string } | null; keepDays: number } | null;
   dataDisk: DiskSpace;
   backupDisk: DiskSpace;
+  /** SharePoint にコピーできずに飛ばした物。次の回にまた試す */
+  skipped: { title: string; error: string }[];
   /** 管理者に知らせてほしいこと。無ければ空 */
   warnings: string[];
 };

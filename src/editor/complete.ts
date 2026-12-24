@@ -3,7 +3,9 @@ import { Prec } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
 import { editorEnv } from "./env";
 import { diagramCode, findDiagrams, type Diagram } from "./diagrams";
+import { editOkf } from "./okf";
 import { openCell } from "./tableEdit";
+import { endsInFence } from "../lib/fence";
 import { fold, fuzzyScore } from "../lib/normalize";
 import { scheduleTable } from "../lib/schedule";
 import { dueChoices } from "../lib/due";
@@ -46,6 +48,9 @@ export const ITEMS: Item[] = [
 /** 予定表（WBS）にできる表。/ メニューには「/予定」「/wbs」のように打った時だけ出す */
 const SCHEDULE: Item = { label: "予定表", keys: "wbs schedule milestone gantt よてい すけじゅーる 予定 工程表 スケジュール マイルストーン ガントチャート", code: "", keyLabel: "", kind: "block", insert: "schedule" };
 
+/** 先頭のメタデータ（OKF）。めったに使わないので、これも「/okf」「/情報」のように打った時だけ出す */
+const OKF: Item = { label: "ページ情報", keys: "okf metadata meta yaml type status めたでーた じょうほう メタデータ 情報 ステータス 種類 フロントマター", code: "", keyLabel: "", kind: "block", insert: "okf" };
+
 /** メニューに出すショートカット表記（Mac は ⌘⌥1、他は Ctrl+Alt+1） */
 export const shortcutLabel = (it: Item) => (isMac ? `⌘⌥${it.keyLabel}` : `Ctrl+Alt+${it.keyLabel}`);
 
@@ -84,6 +89,11 @@ function applyItem(item: Item, view: EditorView, from: number, to: number, wrap 
       if (input.files) insertFiles(view, [...input.files], view.state.selection.main.head);
     };
     input.click();
+    return;
+  }
+  if (item === OKF) {
+    view.dispatch({ changes: { from, to, insert: "" } });
+    editOkf(view);
     return;
   }
   if (item.insert === "date") return applySnippet(view, from, to, today());
@@ -206,17 +216,19 @@ export function slashSource(ctx: CompletionContext): CompletionResult | null {
   const slashAt = m.from + (m.text.startsWith("/") ? 0 : 1);
   const line = ctx.state.doc.lineAt(ctx.pos);
   // コードブロックの中では出さない
-  const before = ctx.state.doc.sliceString(0, line.from);
-  if ((before.match(/^```/gm) ?? []).length % 2 === 1) return null;
+  if (endsInFence(ctx.state.doc.sliceString(0, line.from))) return null;
   const q = fold(ctx.state.doc.sliceString(slashAt + 1, ctx.pos));
   const items = ITEMS.map((it) => ({ it, s: q ? Math.max(fuzzyScore(q, fold(it.label)), fuzzyScore(q, fold(it.keys))) : 1 }))
     .filter((x) => x.s > 0);
   // 図の種類は、何か打った時だけ混ぜる（/ だけの時は、全項目がスクロールなしで見える数に保つ）
   const kinds = q ? findDiagrams(q) : [];
-  const schedule = q ? Math.max(fuzzyScore(q, fold(SCHEDULE.label)), fuzzyScore(q, fold(SCHEDULE.keys))) : 0;
+  const extras = [
+    { it: SCHEDULE, detail: "表" },
+    { it: OKF, detail: "OKF" },
+  ].map((x) => ({ ...x, s: q ? Math.max(fuzzyScore(q, fold(x.it.label)), fuzzyScore(q, fold(x.it.keys))) : 0 }));
   const found = [
     ...items.map(({ it, s }) => ({ s, label: it.label, detail: shortcutLabel(it), apply: (view: EditorView, from: number, to: number) => applyItem(it, view, from, to) })),
-    ...(schedule > 0 ? [{ s: schedule, label: SCHEDULE.label, detail: "表", apply: (view: EditorView, from: number, to: number) => applyItem(SCHEDULE, view, from, to) }] : []),
+    ...extras.filter((x) => x.s > 0).map(({ it, detail, s }) => ({ s, label: it.label, detail, apply: (view: EditorView, from: number, to: number) => applyItem(it, view, from, to) })),
     ...kinds.map(({ d, s }) => ({ s, label: d.label, detail: "図", apply: (view: EditorView, from: number, to: number) => applyDiagram(d, view, from, to) })),
   ].sort((a, b) => b.s - a.s);
   if (!found.length) return null;

@@ -531,6 +531,14 @@ export function PageView({ id }: { id: string }) {
               >
                 このページを複製
               </button>
+              <button
+                onClick={() => {
+                  setMenu(false);
+                  if (viewRef.current) mod?.editOkf(viewRef.current);
+                }}
+              >
+                ページ情報（OKF）
+              </button>
               <button onClick={() => (setMenu(false), void print())}>印刷 / PDF に保存</button>
               <button onClick={() => (exportPage(page), setMenu(false))}>Markdownでダウンロード</button>
               <button
@@ -588,7 +596,7 @@ export function PageView({ id }: { id: string }) {
               if (v) {
                 v.focus();
                 // 作成日時だけの新規ノートは日時の下から書き始める
-                v.dispatch({ selection: { anchor: isBlankNote(v.state.doc.toString()) ? v.state.doc.length : 0 } });
+                v.dispatch({ selection: { anchor: isBlankNote(v.state.doc.toString()) ? v.state.doc.length : (mod?.bodyStart(v) ?? 0) } });
               }
             });
           }

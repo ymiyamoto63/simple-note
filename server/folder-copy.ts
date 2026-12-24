@@ -1,7 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
-import { copyFile, lstat, mkdir, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { copyFile, lstat, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { relativeAttachmentLinks, serialize } from "../shared/frontmatter.ts";
+import { INDEX_MARK, okfDescription, okfIndex } from "../shared/okf.ts";
 import type { Db } from "./db.ts";
 
 const noteName = (id: string) => `note-${createHash("sha256").update(id).digest("hex")}.md`;
@@ -39,6 +40,21 @@ export function folderCopy(db: Db, dir: string, dataDir: string, log: Pick<Conso
   let since = 0;
   let running = false;
 
+  /** OKF の一覧。人が置いた index.md があれば触らない */
+  async function writeIndex() {
+    const path = join(dir, "index.md");
+    const old = await readFile(path, "utf8").catch((e: NodeJS.ErrnoException) => {
+      if (e.code === "ENOENT") return null;
+      throw e;
+    });
+    if (old !== null && !old.includes(INDEX_MARK)) {
+      if (since === 0) log.info(`[folder-copy] ${path} は別に作られたファイルなので、一覧を書きません`);
+      return;
+    }
+    const text = okfIndex(db.pageHeads().map((p) => ({ path: `notes/${noteName(p.id)}`, title: p.title, workspace: p.folder, description: okfDescription(p.body) })));
+    if (text !== old) await publish(path, (tmp) => writeFile(tmp, text));
+  }
+
   async function run() {
     if (running) return;
     running = true;
@@ -73,6 +89,7 @@ export function folderCopy(db: Db, dir: string, dataDir: string, log: Pick<Conso
         await rm(join(notesDir, name), { force: true });
         removed++;
       }
+      if (pages || removed || since === 0) await writeIndex();
       since = target;
       if (pages || files || removed) log.info(`[folder-copy] ${pages} ページ・${files} 添付をコピー、${removed} ページを削除`);
       return { pages, files, removed };

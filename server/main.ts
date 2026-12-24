@@ -6,7 +6,7 @@ import { join } from "node:path";
 import type { Duplex } from "node:stream";
 import { serve } from "@hono/node-server";
 import { WebSocketServer, type WebSocket } from "ws";
-import { createApp, httpsRedirect, who, type Hub } from "./app.ts";
+import { createApp, httpsRedirect, userName, type Hub } from "./app.ts";
 import { backupJob } from "./backup.ts";
 import { Db } from "./db.ts";
 import { folderCopy } from "./folder-copy.ts";
@@ -22,13 +22,13 @@ import { defaultHosts, ensureLocalCerts, loadCerts, type TlsFiles } from "./tls.
  *   - データは DATA_DIR（既定 /data）の notes.db と files/ だけ。バックアップはこのフォルダを丸ごと
  *   - Microsoft 365 の設定があれば、SharePoint へのコピーと Teams 議事録の取り込みを定期実行
  */
-const env = process.env;
-const PORT = Number(env.PORT ?? 8080);
+const env = process.env; // .env の「名前=」だけの行は空文字で届くので、既定の値は || で補う
+const PORT = Number(env.PORT || 8080);
 const DATA_DIR = env.DATA_DIR ?? "/data";
 const STATIC_DIR = env.STATIC_DIR ?? join(import.meta.dirname, "..", "dist");
 const PRESENCE_TTL_MS = 60_000;
 const HTTPS_ON = env.HTTPS !== "0";
-const HTTPS_PORT = Number(env.HTTPS_PORT ?? 8443);
+const HTTPS_PORT = Number(env.HTTPS_PORT || 8443);
 // 利用者がつなぐ番号（docker のポート割り当てで中と外が違う時に使う）
 const PUBLIC_HTTPS_PORT = Number(env.PUBLIC_HTTPS_PORT || HTTPS_PORT);
 
@@ -56,13 +56,14 @@ const hub: Hub = {
   },
 };
 
-const keepDays = Number(env.BACKUP_KEEP_DAYS ?? 14);
+const keepDays = Number(env.BACKUP_KEEP_DAYS || 14);
 const BACKUP_DIR = env.BACKUP_DIR ?? "/backups";
 const app = createApp(db, hub, DATA_DIR, STATIC_DIR, tls ? { httpsPort: PUBLIC_HTTPS_PORT, caCert: tls.ca } : null, {
   dataDir: DATA_DIR,
   backupDir: keepDays > 0 ? BACKUP_DIR : null,
   keepDays,
   startedAt: Date.now(),
+  sharepoint: !!(env.M365_TENANT_ID && env.M365_CLIENT_ID && env.M365_CLIENT_SECRET && env.SP_SITE),
 });
 const httpServer = serve(
   { fetch: (req, e) => (tls && httpsRedirect(req, PUBLIC_HTTPS_PORT)) || app.fetch(req, e), port: PORT, hostname: "0.0.0.0" },
@@ -93,12 +94,14 @@ if (httpsServer) {
 
 const wss = new WebSocketServer({ noServer: true, maxPayload: 4096 });
 function onUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer) {
-  const url = new URL(req.url ?? "/", "http://x");
-  if (url.pathname !== "/api/ws") return socket.destroy();
+  const url = URL.parse(req.url ?? "/", "http://x");
+  if (url?.pathname !== "/api/ws") return socket.destroy();
   wss.handleUpgrade(req, socket, head, (ws) => {
-    const c: Client = { ws, id: url.searchParams.get("client") || randomUUID(), name: who(url.searchParams.get("name") ?? "") };
+    const c: Client = { ws, id: url.searchParams.get("client") || randomUUID(), name: userName(url.searchParams.get("name") ?? "") };
     clients.add(c);
     ws.on("close", () => clients.delete(c));
+    // 大きすぎる・壊れた合図が来ると、この後 ws が自分で切る。受けておかないとサーバーごと落ちる
+    ws.on("error", (e) => console.warn(`[ws] ${String(e).slice(0, 200)}`));
     ws.on("message", (raw) => onMessage(c, String(raw)));
   });
 }
@@ -145,11 +148,11 @@ every(6 * 3600_000, "purge", async () => {
 
 // 毎晩のバックアップ（BACKUP_DIR、既定 /backups。compose では ./backups）。BACKUP_KEEP_DAYS=0 で止める
 if (keepDays > 0) {
-  const backup = backupJob(db, { dir: BACKUP_DIR, dataDir: DATA_DIR, keepDays, hour: Number(env.BACKUP_HOUR ?? 3) });
+  const backup = backupJob(db, { dir: BACKUP_DIR, dataDir: DATA_DIR, keepDays, hour: Number(env.BACKUP_HOUR || 3) });
   every(10 * 60_000, "backup", async () => {
     if (backup.due()) backup.run();
   });
-  console.info(`バックアップ: 毎日 ${env.BACKUP_HOUR ?? 3} 時以降に ${BACKUP_DIR} へ（${keepDays}日分）`);
+  console.info(`バックアップ: 毎日 ${env.BACKUP_HOUR || 3} 時以降に ${BACKUP_DIR} へ（${keepDays}日分）`);
 }
 
 if (env.NOTE_EXPORT_DIR) {
@@ -164,15 +167,15 @@ const m365 = env.M365_TENANT_ID && env.M365_CLIENT_ID && env.M365_CLIENT_SECRET
 
 if (m365 && env.SP_SITE) {
   const copy = sharepointCopy(db, m365, { site: env.SP_SITE, library: env.SP_LIBRARY || "軽量ノート" }, DATA_DIR);
-  every(Number(env.SP_COPY_MINUTES ?? 5) * 60_000, "sharepoint", copy.run);
-  console.info(`SharePoint へのコピー: ${env.SP_SITE} / ${env.SP_LIBRARY || "軽量ノート"}（${env.SP_COPY_MINUTES ?? 5}分おき）`);
+  every(Number(env.SP_COPY_MINUTES || 5) * 60_000, "sharepoint", copy.run);
+  console.info(`SharePoint へのコピー: ${env.SP_SITE} / ${env.SP_LIBRARY || "軽量ノート"}（${env.SP_COPY_MINUTES || 5}分おき）`);
 }
 
 if (m365 && env.MEETING_USERS) {
   const users = env.MEETING_USERS.split(",").map((s) => s.trim()).filter(Boolean);
   const imp = meetingImporter(db, m365, { users, folder: env.MEETING_FOLDER || "議事録" }, (pageId) => hub.broadcast({ type: "changed", pageId }));
-  every(Number(env.MEETING_POLL_MINUTES ?? 15) * 60_000, "meetings", imp.run);
-  console.info(`Teams 議事録の取り込み: ${users.length} 人（${env.MEETING_POLL_MINUTES ?? 15}分おき）`);
+  every(Number(env.MEETING_POLL_MINUTES || 15) * 60_000, "meetings", imp.run);
+  console.info(`Teams 議事録の取り込み: ${users.length} 人（${env.MEETING_POLL_MINUTES || 15}分おき）`);
 }
 
 const stop = () => {
