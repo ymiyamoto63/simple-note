@@ -27,12 +27,6 @@ function loadMermaid() {
   return mermaidP;
 }
 
-/** 図は本文の文字から組み立てた HTML なので、画面に入れる前に、動くもの（スクリプトや onclick など）を必ず落とす */
-async function cleanSvg(svg: string) {
-  const { default: DOMPurify } = await import("dompurify");
-  return DOMPurify.sanitize(svg, { USE_PROFILES: { svg: true, svgFilters: true, html: true }, ADD_TAGS: ["foreignobject"], ADD_ATTR: ["dominant-baseline", "target"], HTML_INTEGRATION_POINTS: { foreignobject: true } });
-}
-
 export const svgKey = (theme: Theme, code: string) => `${theme}\n${code}`;
 /** 配色の指定は Mermaid 全体の設定なので、1枚ずつ順に描いて混ざらないようにする */
 let drawing: Promise<unknown> = Promise.resolve();
@@ -43,7 +37,7 @@ export function drawMermaid(theme: Theme, code: string): Promise<string> {
     // 枠の大きさは文字の幅から決まるので、フォントが替わる前に測らせない
     const [m] = await Promise.all([loadMermaid(), fontReady(code)]);
     m.initialize({ startOnLoad: false, securityLevel: "strict", theme: theme === "dark" ? "dark" : "default", fontFamily: "inherit" });
-    const svg = await cleanSvg((await m.render(`mmd-${++mermaidSeq}`, code)).svg);
+    const { svg } = await m.render(`mmd-${++mermaidSeq}`, code);
     svgCache.set(svgKey(theme, code), svg);
     return svg;
   });

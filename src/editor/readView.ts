@@ -71,7 +71,7 @@ export function embedBox(e: { id: string; heading: string; label: string }, env:
   const head = document.createElement("a");
   head.className = "embed-head";
   head.textContent = [page ? page.title || "無題" : e.label, e.heading].filter(Boolean).join(" › ");
-  const path = `/p/${e.id}${e.heading ? `#${encodeURIComponent(e.heading)}` : ""}`;
+  const path = `/p/${encodeURIComponent(e.id)}${e.heading ? `#${encodeURIComponent(e.heading)}` : ""}`;
   head.href = path;
   head.title = "元のページを開く";
   head.onclick = (ev) => {
