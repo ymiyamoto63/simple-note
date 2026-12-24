@@ -6,6 +6,7 @@ import { navigate } from "../lib/router";
 import { copyPages, deletePage, deleteWorkspace, editPage, getWorkspaceTick, recordUndo, renameWorkspace, restorePage, state } from "../lib/store";
 import { ancestors, buildTree, droppedInto, movedFolder, type WsNode } from "../lib/workspace";
 import { flashWorkspace, shrinkPageRow } from "../lib/feel";
+import { land, lift } from "../lib/lift";
 import { useStore } from "../lib/useStore";
 import { newPage } from "./App";
 import { errorText } from "../lib/errorText";
@@ -217,6 +218,7 @@ export function Sidebar({ currentId, onNavigate, onResize }: { currentId: string
       const to = droppedInto(ws, folder);
       if (to === null) toast("自分の中には移せません");
       else {
+        if (to !== ws) land();
         move(ws, to);
         if (to !== ws) flashWorkspace(to);
       }
@@ -225,6 +227,7 @@ export function Sidebar({ currentId, onNavigate, onResize }: { currentId: string
     const id = e.dataTransfer?.getData(DRAG_TYPE);
     const p = id ? state.pages.get(id) : undefined;
     if (!p || p.folder === folder) return;
+    land();
     editPage(p.id, { folder });
     flashWorkspace(folder);
     toast(`「${p.title || "無題"}」を${folder ? `「${folder}」` : "未分類"}に移しました`);
@@ -295,6 +298,7 @@ export function Sidebar({ currentId, onNavigate, onResize }: { currentId: string
               onDragStart={(e) => {
                 e.stopPropagation();
                 e.dataTransfer!.setData(DRAG_TYPE, p.id);
+                lift(e, e.currentTarget.closest(".ws-page-row"), p.title || "無題");
                 e.dataTransfer!.effectAllowed = "move";
               }}
               onClick={(e) => {
@@ -343,6 +347,7 @@ export function Sidebar({ currentId, onNavigate, onResize }: { currentId: string
             onDragStart={(e) => {
               e.stopPropagation();
               e.dataTransfer!.setData(DRAG_WS, n.path);
+              lift(e, e.currentTarget, n.name);
               e.dataTransfer!.effectAllowed = "move";
             }}
           >

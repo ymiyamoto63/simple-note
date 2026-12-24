@@ -71,21 +71,47 @@ const QUOTE = /^\s*(?:>\s?)+/;
 const CHECK = /^\s*(?:[-*+]|\d+[.)])\s+\[([ xX])\]\s/;
 const LIST_LINE = /^\s*(?:[-*+]|\d+[.)])\s|^\s+\S/;
 
-/** line（0 始まり）のある箇条書きのチェックが、これで全部済んだか。1つだけのチェックは「全部」と数えない */
-export function listDone(body: string, line: number): boolean {
-  const lines = body.split("\n").map((l) => l.replace(QUOTE, ""));
-  const inList = (i: number) => LIST_LINE.test(lines[i] ?? "");
-  if (!inList(line)) return false;
+/** first は最初のチェックの行、to は箇条書きの最後の行（どちらも 0 始まり） */
+export type ListProgress = { first: number; to: number; done: number; total: number };
+
+/**
+ * line（0 始まり）のある箇条書き全体（入れ子も含む）で、チェックがいくつ済んだか。箇条書きの外なら null。
+ * 打鍵のたびに呼ばれるので、本文全体ではなくその箇条書きの行だけを読む。
+ */
+export function listProgress(at: (line: number) => string, count: number, line: number): ListProgress | null {
+  const text = (i: number) => at(i).replace(QUOTE, "");
+  if (line < 0 || line >= count || !LIST_LINE.test(text(line))) return null;
   // 項目の間の空行はリストの続き。空行の先がリストでなければそこで終わり
   const edge = (step: 1 | -1) => {
     let last = line;
-    for (let i = line + step; i >= 0 && i < lines.length; i += step) {
-      if (inList(i)) last = i;
-      else if (lines[i].trim()) break;
+    for (let i = line + step; i >= 0 && i < count; i += step) {
+      const l = text(i);
+      if (LIST_LINE.test(l)) last = i;
+      else if (l.trim()) break;
     }
     return last;
   };
-  const checks = lines.slice(edge(-1), edge(1) + 1).flatMap((l) => CHECK.exec(l)?.[1] ?? []);
-  return checks.length > 1 && !checks.includes(" ");
+  const to = edge(1);
+  const p: ListProgress = { first: -1, to, done: 0, total: 0 };
+  let fence = "";
+  for (let i = edge(-1); i <= to; i++) {
+    const l = text(i);
+    // 項目の中のコードブロックに書いた [ ] は数えない
+    const f = FENCE.exec(l)?.[1];
+    if (f && (!fence || (f[0] === fence[0] && f.length >= fence.length))) fence = fence ? "" : f;
+    const mark = fence ? undefined : CHECK.exec(l)?.[1];
+    if (!mark) continue;
+    if (p.first < 0) p.first = i;
+    p.total++;
+    if (mark !== " ") p.done++;
+  }
+  return p;
+}
+
+/** line（0 始まり）のある箇条書きのチェックが、これで全部済んだか。1つだけのチェックは「全部」と数えない */
+export function listDone(body: string, line: number): boolean {
+  const lines = body.split("\n");
+  const p = listProgress((i) => lines[i], lines.length, line);
+  return !!p && p.total > 1 && p.done === p.total;
 }
 const checkedLine = (raw: string) => raw.replace("[ ]", "[x]");

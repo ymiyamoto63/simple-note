@@ -1,5 +1,5 @@
 import { WidgetType, type EditorView } from "@codemirror/view";
-import { burst, strike } from "../lib/feel";
+import { breakCombo, cheer, strike } from "../lib/feel";
 import { listDone } from "../lib/tasks";
 import { editorEnv } from "./env";
 
@@ -24,17 +24,44 @@ export class CheckboxWidget extends WidgetType {
       const at = this.pos + 1;
       const rect = box.getBoundingClientRect();
       view.dispatch({ changes: { from: at, to: at + 1, insert: this.checked ? " " : "x" } });
-      if (this.checked) return;
+      if (this.checked) return breakCombo();
       // 押した時だけの手応え。描き直した後の行に付ける
       const { node } = view.domAtPos(at);
       const line = (node instanceof Element ? node : node.parentElement)?.closest(".cm-line");
       line?.querySelectorAll(".cm-task-done").forEach(strike);
-      if (listDone(view.state.doc.toString(), view.state.doc.lineAt(at).number - 1)) burst(rect);
+      cheer(rect, listDone(view.state.doc.toString(), view.state.doc.lineAt(at).number - 1));
     };
     return box;
   }
   ignoreEvent() {
     return true;
+  }
+}
+
+/** チェックリストの進み具合。最初のチェックの行の右に、小さな輪と「4/5」を出す（表示だけ） */
+export class ProgressWidget extends WidgetType {
+  constructor(readonly done: number, readonly total: number) {
+    super();
+  }
+  eq(o: ProgressWidget) {
+    return o.done === this.done && o.total === this.total;
+  }
+  toDOM() {
+    const s = document.createElement("span");
+    s.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><circle cx="8" cy="8" r="6" pathLength="100"/></svg><span></span>';
+    this.updateDOM(s);
+    return s;
+  }
+  /** 作り直さず数だけ変えると、輪が前の位置から伸びる */
+  updateDOM(s: HTMLElement) {
+    s.className = "cm-progress" + (this.done === this.total ? " is-full" : "");
+    s.title = `${this.total}件のうち${this.done}件が完了`;
+    s.style.setProperty("--left", String(100 - (this.done / this.total) * 100));
+    s.lastElementChild!.textContent = `${this.done}/${this.total}`;
+    return true;
+  }
+  ignoreEvent() {
+    return false;
   }
 }
 
