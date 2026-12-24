@@ -5,7 +5,7 @@ import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { languages } from "@codemirror/language-data";
 import { HighlightStyle, syntaxHighlighting, foldGutter, foldKeymap, indentOnInput, bracketMatching } from "@codemirror/language";
 import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } from "@codemirror/autocomplete";
-import { closeSearchPanel, searchKeymap, highlightSelectionMatches } from "@codemirror/search";
+import { closeSearchPanel, openSearchPanel, searchKeymap, highlightSelectionMatches } from "@codemirror/search";
 import { finishCell } from "./tableEdit";
 import { searchPanel } from "./searchPanel";
 import { tags as t } from "@lezer/highlight";
@@ -21,9 +21,11 @@ import { codeLangSource, codeLanguages } from "./codeLang";
 import { diagramSource } from "./diagrams";
 import { pasteHandlers } from "./paste";
 import { copilotMenu } from "./copilotMenu";
+import { FORMATS, formatKeys } from "./format";
 import { isAttachment } from "./widgets";
 import { voiceInput } from "./voice";
 import { getTheme, onThemeChange } from "../lib/theme";
+import { isBlankNote } from "../lib/newNote";
 
 const highlight = HighlightStyle.define([
   { tag: t.heading, fontWeight: "700" },
@@ -110,6 +112,9 @@ export function createEditor(opts: { parent: HTMLElement; doc: string; env: Edit
     pasteHandlers,
     copilotMenu,
     voiceInput,
+    formatKeys,
+    // 画面の下に書式バーが出る端末では、カーソルの行がその裏に隠れないようにする
+    matchMedia("(pointer: coarse)").matches ? EditorView.scrollMargins.of(() => ({ bottom: 56 })) : [],
     linkClicks,
     placeholder("書き始める…  / で挿入メニュー、[[ でページへのリンク"),
     keymap.of([
@@ -168,7 +173,26 @@ export function applyRemoteDoc(view: EditorView, next: string) {
   });
 }
 
-export { loadToggleState };
+export { loadToggleState, FORMATS };
+
+/** 読んでいる状態から書き始める。カーソルが画面の外なら、見えている一番上の行に置く */
+export function startWriting(view: EditorView) {
+  const { doc, selection } = view.state;
+  const at = view.coordsAtPos(selection.main.head);
+  if (selection.main.head === 0 || !at || at.top < 64 || at.bottom > innerHeight) {
+    let line = doc.lineAt(view.lineBlockAtHeight(Math.max(0, 72 - view.documentTop)).from);
+    // 作成日時の行の前には書かせない
+    if (line.number === 1 && doc.lines > 1 && isBlankNote(line.text)) line = doc.line(2);
+    view.dispatch({ selection: { anchor: line.from } });
+  }
+  // contentDOM を直接フォーカスすると、上で決めたカーソルの位置が先頭に戻ることがある
+  view.focus();
+}
+
+/** ページ内の検索を開く（本文にカーソルが無い時も） */
+export const openFind = (view: EditorView) => openSearchPanel(view);
+/** 検索から開いた時の印を消す */
+export const clearHits = (view: EditorView) => view.dispatch({ effects: setHits.of([]) });
 
 /** 指定の行を画面の上の方に出す（目次・見出しへのリンク用）。カーソルは動かさない */
 export function scrollToLine(view: EditorView, line: number) {
