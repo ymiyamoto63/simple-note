@@ -11,9 +11,10 @@ export async function importNotes(files: File[], into: string | null) {
     if (files.some((f) => f.size > 1_000_000)) toast("取り込んでいます…");
     const { pages, skipped, undo } = await importFiles(files, into);
     const left = skipped.length ? `。取り込めなかったファイルが${skipped.length}件あります（${skipped.slice(0, 3).map((p) => bare(p.slice(p.lastIndexOf("/") + 1))).join("、")}${skipped.length > 3 ? " など" : ""}）` : "";
-    if (!pages.length) return toast(`取り込める Markdown がありませんでした${left}`);
-    if (pages.length === 1) navigate(`/p/${pages[0].id}`);
-    else flashWorkspace(into ?? pages[0].folder);
+    const [first] = pages;
+    if (!first) return toast(`取り込める Markdown がありませんでした${left}`);
+    if (pages.length === 1) navigate(`/p/${first.id}`);
+    else flashWorkspace(into ?? first.folder);
     toast(
       `${pages.length}ページを取り込みました${left}`,
       { label: "取り消す", run: () => void undo().then(() => pages.length === 1 && navigate("/", true)) },

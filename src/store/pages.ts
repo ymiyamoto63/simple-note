@@ -45,8 +45,8 @@ function followRename(id: string, from: string) {
     if (other.id === id || !other.body.includes(`/p/${id}`)) continue;
     const body = renameLinks(other.body, id, from, p.title);
     if (body !== other.body) {
-      editPage(other.id, { body }, { auto: true });
-      emitPage(state.pages.get(other.id)!, true); // 開いている画面にも反映
+      const next = editPage(other.id, { body }, { auto: true });
+      if (next) emitPage(next, true); // 開いている画面にも反映
       n++;
     }
   }
@@ -122,9 +122,10 @@ export function movePages(ids: Iterable<string>, folder: string | null): number 
   return before.size;
 }
 
-export function editPage(id: string, patch: Partial<Pick<Page, "title" | "body" | "folder">>, opts: { auto?: boolean } = {}) {
+/** 書き換えた後のページを返す。もう無いページなら null */
+export function editPage(id: string, patch: Partial<Pick<Page, "title" | "body" | "folder">>, opts: { auto?: boolean } = {}): Page | null {
   const cur = state.pages.get(id);
-  if (!cur) return;
+  if (!cur) return null;
   if (patch.title !== undefined && patch.title !== cur.title) scheduleRenameFollow(id, cur.title);
   if (patch.folder !== undefined) patch = { ...patch, folder: normalizeWorkspace(patch.folder) };
   const next: Page = { ...cur, ...patch, updatedAt: Date.now(), updatedBy: state.me };
@@ -141,6 +142,7 @@ export function editPage(id: string, patch: Partial<Pick<Page, "title" | "body" 
   indexSoon(next);
   notify();
   scheduleFlush();
+  return next;
 }
 
 /** 本文の一部を置き換える。アップロードが終わる前に別のページへ移っていても、元のページに反映する */
@@ -148,16 +150,17 @@ export function replaceInPage(id: string, from: string, to: string) {
   const p = state.pages.get(id);
   const at = p ? p.body.indexOf(from) : -1;
   if (!p || at < 0) return;
-  editPage(id, { body: p.body.slice(0, at) + to + p.body.slice(at + from.length) });
-  emitPage(state.pages.get(id)!, true); // もう一度開いている画面にも反映
+  const next = editPage(id, { body: p.body.slice(0, at) + to + p.body.slice(at + from.length) });
+  if (next) emitPage(next, true); // もう一度開いている画面にも反映
 }
 
 /** 前回アップロードの途中で閉じたページ。仮の URL はもう使えないので、失敗と分かる印に替えて保存できるようにする */
 export function recoverUploads() {
   for (const o of [...state.outbox.values()]) {
     const p = state.pages.get(o.id);
-    const body = p && !o.conflict ? abandonUploads(p.body) : null;
-    if (body && body !== p!.body) editPage(o.id, { body }, { auto: o.auto });
+    if (!p || o.conflict) continue;
+    const body = abandonUploads(p.body);
+    if (body && body !== p.body) editPage(o.id, { body }, { auto: o.auto });
   }
 }
 

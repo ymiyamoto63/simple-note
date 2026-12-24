@@ -114,18 +114,18 @@ function build(view: EditorView): DecorationSet {
             }
             return;
           case "Link": {
-            const marks = n.getChildren("LinkMark");
+            const [open, close] = n.getChildren("LinkMark");
             const url = n.getChild("URL");
-            if (marks.length < 2) return;
-            const textFrom = marks[0].to;
-            const textTo = marks[1].from;
+            if (!open || !close) return;
+            const textFrom = open.to;
+            const textTo = close.from;
             const href = url ? doc.sliceString(url.from, url.to) : "";
             if (textTo > textFrom) out.push(mark("cm-link", { "data-href": href }).range(textFrom, textTo));
             if (!isActive(node.from)) {
-              out.push(hide.range(marks[0].from, marks[0].to));
-              hideAcross(marks[1].from, node.to);
+              out.push(hide.range(open.from, open.to));
+              hideAcross(close.from, node.to);
             } else {
-              out.push(mark("cm-mark").range(marks[1].from, node.to));
+              out.push(mark("cm-mark").range(close.from, node.to));
             }
             return false;
           }
@@ -141,8 +141,8 @@ function build(view: EditorView): DecorationSet {
             // 途中で改行した画像は1つの部品に置き換えられないので、書いたまま見せる
             if (!url || node.to > doc.lineAt(node.from).to) return false;
             const src = doc.sliceString(url.from, url.to);
-            const marks = n.getChildren("LinkMark");
-            const alt = marks.length >= 2 ? doc.sliceString(marks[0].to, marks[1].from) : "";
+            const [open, close] = n.getChildren("LinkMark");
+            const alt = open && close ? doc.sliceString(open.to, close.from) : "";
             const widget = new ImageWidget(src, alt, node.from);
             if (!isActive(node.from)) out.push(Decoration.replace({ widget }).range(node.from, node.to));
             else out.push(Decoration.widget({ widget, side: 1 }).range(node.to));

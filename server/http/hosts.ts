@@ -12,7 +12,7 @@ const PRIVATE = /\.(?:local|localhost|localdomain|lan|internal|intranet|corp|hom
 export function hostName(host: string): string {
   const h = host.trim().toLowerCase();
   const v6 = /^\[([^\]]*)\](?::\d+)?$/.exec(h);
-  return v6 ? v6[1] : h.replace(/:\d+$/, "").replace(/\.$/, "");
+  return v6?.[1] ?? h.replace(/:\d+$/, "").replace(/\.$/, "");
 }
 
 const listed = (name: string, names: string[]) =>

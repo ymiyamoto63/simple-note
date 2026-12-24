@@ -2,7 +2,7 @@
 export function width(s: string) {
   let w = 0;
   for (const ch of s) {
-    const c = ch.codePointAt(0)!;
+    const c = ch.codePointAt(0) ?? 0;
     w += c > 0x1100 && (c <= 0x115f || (c >= 0x2e80 && c <= 0xa4cf) || (c >= 0xac00 && c <= 0xd7a3) || (c >= 0xf900 && c <= 0xfaff) || (c >= 0xfe30 && c <= 0xfe4f) || (c >= 0xff00 && c <= 0xff60) || (c >= 0xffe0 && c <= 0xffe6) || (c >= 0x1f300 && c <= 0x1faff) || (c >= 0x20000 && c <= 0x3fffd)) ? 2 : 1;
   }
   return w;
@@ -67,7 +67,8 @@ export function tsvToMarkdown(text: string): string {
   const rows = parseTsv(text);
   const cols = Math.max(...rows.map((r) => r.length));
   const cells = rows.map((r) => Array.from({ length: cols }, (_, i) => escapeCell(r[i] ?? "")));
-  return formatRows(cells[0], cells.slice(1), Array(cols).fill("---"));
+  const [header = [], ...body] = cells;
+  return formatRows(header, body, Array(cols).fill("---"));
 }
 
 /** GFM の表の行を、セルの配列に分ける（\| はセル区切りではない） */
@@ -131,15 +132,16 @@ export function cellSpans(line: string): { from: number; to: number }[] {
   const start = line.length - line.trimStart().length;
   const end = line.trimEnd().length;
   const edges = [...(bars[0] === start ? [] : [start - 1]), ...bars, ...(bars.length && bars[bars.length - 1] === end - 1 ? [] : [end])];
-  return edges.slice(1).map((to, i) => ({ from: edges[i] + 1, to }));
+  return edges.slice(1).map((to, i) => ({ from: (edges[i] ?? 0) + 1, to }));
 }
 
 /** 1つのセルを書き換えた行。元の幅に収まるなら桁をそろえたままにする */
 export function setCell(line: string, col: number, text: string): string {
   const value = textToCell(text);
   const spans = cellSpans(line);
-  if (col < spans.length) {
-    const { from, to } = spans[col];
+  const span = spans[col];
+  if (span) {
+    const { from, to } = span;
     const pad = Math.max(0, width(line.slice(from, to)) - width(value) - 2);
     return line.slice(0, from) + ` ${value}${" ".repeat(pad)} ` + line.slice(to);
   }
@@ -151,11 +153,12 @@ export function setCell(line: string, col: number, text: string): string {
 type Grid = { indent: string; header: string[]; aligns: string[]; body: string[][] };
 function parseGrid(source: string): Grid {
   const lines = source.split("\n");
-  const header = splitRow(lines[0]);
+  const [top = ""] = lines;
+  const header = splitRow(top);
   const body = lines.slice(2).map(splitRow);
   const cols = Math.max(header.length, ...body.map((r) => r.length));
   const fill = (r: string[], blank = "") => Array.from({ length: cols }, (_, i) => r[i] || blank);
-  return { indent: /^\s*/.exec(lines[0])![0], header: fill(header), aligns: fill(splitRow(lines[1] ?? "").map((a) => a.replace(/\s/g, "")), "---"), body: body.map((r) => fill(r)) };
+  return { indent: top.slice(0, top.length - top.trimStart().length), header: fill(header), aligns: fill(splitRow(lines[1] ?? "").map((a) => a.replace(/\s/g, "")), "---"), body: body.map((r) => fill(r)) };
 }
 const buildGrid = (g: Grid) =>
   formatRows(g.header, g.body, g.aligns)
@@ -193,6 +196,6 @@ export function editTable(source: string, op: TableOp): string {
   while (rows.length < op.row + op.cells.length) rows.push([]);
   for (const r of rows) while (r.length < width) r.push("");
   while (g.aligns.length < width) g.aligns.push("---");
-  op.cells.forEach((r, i) => r.forEach((c, j) => (rows[op.row + i][op.col + j] = textToCell(c))));
+  op.cells.forEach((r, i) => rows[op.row + i]?.splice(op.col, r.length, ...r.map(textToCell)));
   return buildGrid({ ...g, body: rows.slice(1) });
 }

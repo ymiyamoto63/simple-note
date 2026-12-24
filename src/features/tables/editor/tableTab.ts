@@ -23,21 +23,21 @@ export function tableTab(dir: 1 | -1) {
     // 今のセル番号を数えてから整形し、整形後の次のセルへ移る
     const before = state.doc.sliceString(from, head);
     const lineIdx = before.split("\n").length - 1;
-    const colIdx = (before.split("\n").pop()!.replace(/\\\|/g, "").match(/\|/g) ?? []).length - 1;
+    const colIdx = (before.slice(before.lastIndexOf("\n") + 1).replace(/\\\|/g, "").match(/\|/g) ?? []).length - 1;
     const lines = formatted.split("\n");
     let target = { line: lineIdx, col: colIdx + dir };
-    const cols = splitRow(lines[0]).length;
+    const cols = splitRow(lines[0] ?? "").length;
     if (target.col >= cols) target = { line: target.line + 1, col: 0 };
     if (target.col < 0) target = { line: target.line - 1, col: cols - 1 };
     if (target.line === 1) target.line += dir; // 区切り行は飛ばす
     let insert = formatted;
     if (target.line >= lines.length) {
-      insert = formatted + "\n" + /^\s*/.exec(formatted)![0] + "| " + Array(cols).fill("   ").join(" | ") + " |";
+      insert = formatted + "\n" + formatted.slice(0, formatted.length - formatted.trimStart().length) + "| " + Array(cols).fill("   ").join(" | ") + " |";
     }
     const newLines = insert.split("\n");
     const tl = Math.max(0, Math.min(target.line, newLines.length - 1));
     let offset = newLines.slice(0, tl).reduce((n, l) => n + l.length + 1, 0);
-    const row = newLines[tl];
+    const row = newLines[tl] ?? "";
     let pipes = -1;
     for (let i = 0; i < row.length; i++) {
       if (row[i] === "|" && row[i - 1] !== "\\") pipes++;

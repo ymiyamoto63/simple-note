@@ -1,4 +1,5 @@
 import { strToU8, zipSync } from "fflate";
+import { escapeHtml } from "../../../note/html";
 import { parseNum, plain } from "./tableView";
 
 /**
@@ -14,7 +15,7 @@ export function toCsv(rows: string[][]): string {
   return "\uFEFF" + rows.map((r) => r.map((c) => esc(cell(c))).join(",")).join("\r\n") + "\r\n";
 }
 
-const xml = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "");
+const xml = (s: string) => escapeHtml(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "");
 
 function colName(i: number) {
   let s = "";

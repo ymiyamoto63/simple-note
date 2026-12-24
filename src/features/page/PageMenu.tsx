@@ -109,19 +109,19 @@ export function PageMenu({ page, copied, onCopyLink, onHistory, onFiles, onSlide
             class="danger"
             onClick={() => {
               const title = page.title || "無題";
-              const saved = !!page.itemId;
+              const { itemId } = page;
               shrinkPageRow(id);
               const done = deletePage(id);
               navigate("/", true);
               // 認証が無く誰でも消せるので、消した直後に一手で戻せるようにする（30日間はゴミ箱からも戻せる）
               toast(
                 `「${title}」をゴミ箱に移しました`,
-                saved
+                itemId
                   ? {
                       label: "元に戻す",
                       run: () =>
                         void done.then(async () => {
-                          const back = await restorePage(page.itemId!);
+                          const back = await restorePage(itemId);
                           if (back) navigate(`/p/${back}`);
                         }).catch((e) => toast(`元に戻せませんでした。${errorText(e)}`)),
                     }

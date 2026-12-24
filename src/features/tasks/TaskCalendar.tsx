@@ -24,7 +24,7 @@ export function TaskCalendar<T extends { due: Date; text: string; done: boolean 
     setMonth(new Date(now.getFullYear(), now.getMonth(), 1));
     setPicked(today);
   };
-  const [y, m, d] = picked.split("-").map(Number);
+  const [y = 0, m = 1, d = 1] = picked.split("-").map(Number);
   const day = new Date(y, m - 1, d);
   const list = byDay.get(picked) ?? [];
   const before = items.filter((x) => !x.done && daysLeft(x.due, now) < 0 && x.due < month).length;

@@ -12,7 +12,7 @@ import { acceptPolish, autoPunctuate, paragraphBreak, type Polisher } from "./vo
 const LANG = "ja-JP";
 const OPTS = { langs: [LANG], processLocally: true };
 
-type RecResult = ArrayLike<{ transcript: string }> & { isFinal: boolean };
+type RecResult = { 0?: { transcript: string } } & ArrayLike<{ transcript: string }> & { isFinal: boolean };
 type RecEvent = { resultIndex: number; results: ArrayLike<RecResult> };
 type Rec = {
   lang: string;
@@ -46,7 +46,7 @@ export async function voiceStatus(): Promise<VoiceStatus> {
     // http ではマイクを使えず、API 自体が見えないこともある。PC なら https にすれば使えるので、押したときに理由を出す
     return R || !/Android|iPhone|iPad/.test(globalThis.navigator?.userAgent ?? "") ? "insecure" : "unavailable";
   }
-  if (!R || globalThis.navigator?.webdriver) return "unavailable"; // 自動操作のブラウザ（ヘッドレス Chromium）は available() でタブごと落ちる
+  if (!R?.available || globalThis.navigator?.webdriver) return "unavailable"; // 自動操作のブラウザ（ヘッドレス Chromium）は available() でタブごと落ちる
   // 端末内認識の無い Chromium では available() を呼んだだけでタブが落ちる。
   // 呼ぶ前に印を残し、次に開いたとき印が残っていれば（＝前回落ちた）同じブラウザでは二度と呼ばない。ブラウザを更新したらもう一度試す
   const ua = globalThis.navigator?.userAgent ?? "";
@@ -54,7 +54,7 @@ export async function voiceStatus(): Promise<VoiceStatus> {
   if (store && store.getItem(PROBE_KEY) === ua) return "unavailable";
   store?.setItem(PROBE_KEY, ua);
   try {
-    const s = await R.available!(OPTS);
+    const s = await R.available(OPTS);
     return s === "available" ? "available" : s === "unavailable" ? "unavailable" : "downloadable";
   } catch {
     return "unavailable";
@@ -92,7 +92,7 @@ export function tidyTranscript(text: string, before: string): string {
   const t = text.trim().replace(jaGap, "");
   if (!t) return "";
   const prev = before.slice(-1);
-  return prev && word.test(prev) && !jaChar.test(prev) && word.test(t[0]) && !jaChar.test(t[0]) ? " " + t : t;
+  return prev && word.test(prev) && !jaChar.test(prev) && word.test(t.charAt(0)) && !jaChar.test(t.charAt(0)) ? " " + t : t;
 }
 
 // 証明書を信頼していない https（警告を「詳細設定 → 進む」で越えた状態）では、Chrome は確認も出さずにマイクを断り、
@@ -259,8 +259,8 @@ export function startVoice(
     let interim = "";
     for (let i = e.resultIndex; i < e.results.length; i++) {
       const r = e.results[i];
-      if (r.isFinal) finals.push(r);
-      else interim += r[0].transcript;
+      if (r?.isFinal) finals.push(r);
+      else interim += r?.[0]?.transcript ?? "";
     }
     const { state } = view;
     const interimAt = (pos: number) => setInterim.of(interim ? { pos, text: interim.trim() } : null);
@@ -272,7 +272,7 @@ export function startVoice(
     const sel = state.selection.main;
     const before = state.sliceDoc(Math.max(0, sel.from - 1), sel.from);
     // 区切りの終わりに句読点を補う（声で「句点」などと言う必要はない）
-    let text = autoPunctuate(tidyTranscript(finals.map((r) => r[0].transcript).join(""), before));
+    let text = autoPunctuate(tidyTranscript(finals.map((r) => r[0]?.transcript ?? "").join(""), before));
     if (!text) return view.dispatch({ effects: interimAt(sel.head) });
     const lead = paragraphBreak(before, pause) ? "\n" : "";
     // 黙っていて改行したら、それまでの段落はすぐ清書に回す

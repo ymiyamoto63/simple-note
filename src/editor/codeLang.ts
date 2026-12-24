@@ -40,7 +40,8 @@ export function codeLangSource(ctx: CompletionContext): CompletionResult | null 
   const m = /^(\s*```)([\w#+-]*)$/.exec(line.text.slice(0, ctx.pos - line.from));
   if (!m || line.text.slice(ctx.pos - line.from).trim()) return null;
   if (endsInFence(ctx.state.doc.sliceString(0, line.from))) return null;
-  const q = m[2].toLowerCase();
+  const [, fence = "", typed = ""] = m;
+  const q = typed.toLowerCase();
   if (!q && !ctx.explicit) return null;
   const options = CODE_LANGS.filter((l) => !q || l.label.toLowerCase().startsWith(q) || l.insert.startsWith(q)).map(
     (l, i): Completion => ({
@@ -57,5 +58,5 @@ export function codeLangSource(ctx: CompletionContext): CompletionResult | null 
     }),
   );
   if (!options.length) return null;
-  return { from: line.from + m[1].length, filter: false, options };
+  return { from: line.from + fence.length, filter: false, options };
 }

@@ -22,8 +22,8 @@ export function parseTasks(body: string): Task[] {
   const inFence = fenceScanner();
   body.split("\n").forEach((raw, line) => {
     if (inFence(raw)) return;
-    const m = TASK.exec(raw);
-    if (m) out.push({ line, raw, text: plainText(m[1]) || m[1] });
+    const [, text] = TASK.exec(raw) ?? [];
+    if (text !== undefined) out.push({ line, raw, text: plainText(text) || text });
   });
   return out;
 }
@@ -120,7 +120,7 @@ export function listProgress(at: (line: number) => string, count: number, line: 
 /** line（0 始まり）のある箇条書きのチェックが、これで全部済んだか。1つだけのチェックは「全部」と数えない */
 export function listDone(body: string, line: number): boolean {
   const lines = body.split("\n");
-  const p = listProgress((i) => lines[i], lines.length, line);
+  const p = listProgress((i) => lines[i] ?? "", lines.length, line);
   return !!p && p.total > 1 && p.done === p.total;
 }
 const checkedLine = (raw: string) => raw.replace("[ ]", "[x]");

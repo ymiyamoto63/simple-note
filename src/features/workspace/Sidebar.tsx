@@ -23,6 +23,12 @@ const LOOSE = "\u0000";
 const SHOW = 50;
 const DRAG_TYPE = "application/x-note-page";
 const DRAG_WS = "application/x-note-workspace";
+/** ドラッグで運ぶ中身を決める */
+function carry(e: DragEvent, type: string, data: string) {
+  if (!e.dataTransfer) return;
+  e.dataTransfer.setData(type, data);
+  e.dataTransfer.effectAllowed = "move";
+}
 /** 左メニューの見出し（一番上の段）を落とし先にする時のキー */
 const TOP = "\u0001";
 const parentOf = (path: string) => (path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : null);
@@ -182,7 +188,7 @@ export function Sidebar({ currentId, onNavigate, onResize }: { currentId: string
   const together = (id: string) => (selected.has(id) ? [...selected].filter((x) => state.pages.has(x)) : [id]);
 
   const moveTo = (ids: string[], folder: string | null) => {
-    const title = state.pages.get(ids[0])?.title || "無題";
+    const title = state.pages.get(ids[0] ?? "")?.title || "無題";
     const n = movePages(ids, folder);
     if (!n) return;
     const next = new Set([...open, ...(folder ? ancestors(folder) : [LOOSE])]);
@@ -281,7 +287,7 @@ export function Sidebar({ currentId, onNavigate, onResize }: { currentId: string
       return;
     }
     const ids = (e.dataTransfer?.getData(DRAG_TYPE) ?? "").split("\n").filter((id) => state.pages.has(id));
-    if (!ids.some((id) => state.pages.get(id)!.folder !== folder)) return;
+    if (!ids.some((id) => state.pages.get(id)?.folder !== folder)) return;
     land();
     moveTo(ids, folder);
   };
@@ -290,7 +296,7 @@ export function Sidebar({ currentId, onNavigate, onResize }: { currentId: string
       if (!accept.some((t) => e.dataTransfer?.types.includes(t))) return;
       e.preventDefault();
       e.stopPropagation();
-      e.dataTransfer!.dropEffect = e.dataTransfer!.types.includes("Files") ? "copy" : "move";
+      if (e.dataTransfer) e.dataTransfer.dropEffect = e.dataTransfer.types.includes("Files") ? "copy" : "move";
       if (dropAt !== key) setDropAt(key);
     },
     onDragLeave: (e: DragEvent) => {
@@ -351,9 +357,8 @@ export function Sidebar({ currentId, onNavigate, onResize }: { currentId: string
               onDragStart={(e) => {
                 e.stopPropagation();
                 const ids = together(p.id);
-                e.dataTransfer!.setData(DRAG_TYPE, ids.join("\n"));
+                carry(e, DRAG_TYPE, ids.join("\n"));
                 lift(e, e.currentTarget.closest(".ws-page-row"), ids.length > 1 ? `${ids.length}ページ` : p.title || "無題");
-                e.dataTransfer!.effectAllowed = "move";
               }}
               onClick={(e) => {
                 if (e.ctrlKey || e.metaKey) {
@@ -401,9 +406,8 @@ export function Sidebar({ currentId, onNavigate, onResize }: { currentId: string
             draggable
             onDragStart={(e) => {
               e.stopPropagation();
-              e.dataTransfer!.setData(DRAG_WS, n.path);
+              carry(e, DRAG_WS, n.path);
               lift(e, e.currentTarget, n.name);
-              e.dataTransfer!.effectAllowed = "move";
             }}
           >
             <button
@@ -578,11 +582,11 @@ export function Sidebar({ currentId, onNavigate, onResize }: { currentId: string
       )}
       {!tree.roots.length && !adding && <p class="side-empty">ページの置き場所を作れます。上の ＋ から。中に入れ子のワークスペースも作れます。</p>}
       <div class="side-foot">
-        {[
+        {([
           ["/help", "使い方"],
           ["/settings", "設定"],
           ["/trash", "ゴミ箱"],
-        ].map(([href, label]) => (
+        ] as const).map(([href, label]) => (
           <a
             key={href}
             href={href}

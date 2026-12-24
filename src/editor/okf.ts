@@ -92,13 +92,13 @@ export function okfSource(ctx: CompletionContext): CompletionResult | null {
   const line = ctx.state.doc.lineAt(ctx.pos);
   if (line.number === 1) return null;
   const before = line.text.slice(0, ctx.pos - line.from);
-  const value = /^(type|status|stale_after):\s*(\S*)$/.exec(before);
+  const [, key, typed = ""] = /^(type|status|stale_after):\s*(\S*)$/.exec(before) ?? [];
   const pick = (list: [string, string][], typed: string, tail = ""): CompletionResult | null => {
     const options = list.map(([label, detail], i): Completion => ({ label, detail, boost: -i, apply: label + tail }));
     return { from: ctx.pos - typed.length, options };
   };
-  if (value?.[1] === "stale_after") return pick([3, 6, 12].map((n) => [dayKey(monthsLater(n)), n === 12 ? "1年後" : `${n}か月後`]), value[2]);
-  if (value) return pick(value[1] === "type" ? TYPES.map((t) => [t, ""]) : STATUS, value[2]);
+  if (key === "stale_after") return pick([3, 6, 12].map((n) => [dayKey(monthsLater(n)), n === 12 ? "1年後" : `${n}か月後`]), typed);
+  if (key) return pick(key === "type" ? TYPES.map((t) => [t, ""]) : STATUS, typed);
   if (!/^[a-z_]*$/.test(before) || (!before && !ctx.explicit)) return null;
   return pick(KEYS.filter(([k]) => !r.okf.entries.some((e) => e.key === k)), before, ": ");
 }

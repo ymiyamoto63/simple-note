@@ -53,6 +53,7 @@ Node.js 22.18 以上（TS 直接実行のため）。Docker イメージは Node
 
 - `data/`・`backups/`・`.env` はコミットしない（.gitignore 済み）。
 - 変更したら `npm test`・`npm run typecheck`・`npm run lint` を通す。PR は CI がすべて通ってからマージする。画面の動きを変えたら `npm run test:e2e` も。
+- null かもしれない値を `!` や `as` で言い切らない（配列や辞書の取り出し・正規表現の組も対象。型チェックと oxlint が止める）。無い時の動きを書く。外から届いた JSON は `server/http/json.ts` で読む。
 - 依存: サーバーが実行時に使うものだけ `dependencies`、画面側は Vite でまとめるので `devDependencies`。
 - ワークスペースの実体は `pages.folder`（`/` 区切りで入れ子）だけで、専用の表は無い（`src/note/workspace.ts`）。タグは廃止済み（DB の `tags` 列は過去の値を残すためだけにある）。
 - ピン留め・見守り・お知らせ・「前に見た時からの変更」は端末ごとの記録で、サーバーには送らない（`src/store/personal.ts`・`mine.ts`・`notices.ts`・`seen.ts`）。`pages.pinned` は以前の共通ピンの値を残すためだけにある。

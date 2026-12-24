@@ -5,8 +5,10 @@ import { setLinePrefix } from "./complete";
 
 /** 前後に続く * の数で、今その飾りが付いているかを見る（** は太字、* は斜体、*** は両方） */
 const has = (stars: number, mark: string) => (mark === "**" ? stars >= 2 : stars === 1 || stars >= 3);
-const starsBefore = (s: string) => /\**$/.exec(s)![0].length;
-const starsAfter = (s: string) => /^\**/.exec(s)![0].length;
+const starsAfter = (s: string) => /^\**/.exec(s)?.[0].length ?? 0;
+const starsBefore = (s: string) => /\**$/.exec(s)?.[0].length ?? 0;
+/** 行頭の記号（- や ##） */
+const markerLength = (s: string) => /^\s*(?:#{1,6} |[-*+] \[[ xX]\] |[-*+] |\d+[.)] |> )?/.exec(s)?.[0].length ?? 0;
 
 /** 選んだ所を ** や * で囲む。もう付いていれば外す。選んでいなければ、間にカーソルを置く */
 export function toggleMark(view: EditorView, mark: "**" | "*") {
@@ -30,7 +32,7 @@ export function toggleMark(view: EditorView, mark: "**" | "*") {
         // 囲みは行をまたげないので、行ごとに付ける。行頭の記号（- や ##）は外に残す
         const changes = [];
         for (let l = line; ; l = state.doc.line(l.number + 1)) {
-          const head = l.from + /^\s*(?:#{1,6} |[-*+] \[[ xX]\] |[-*+] |\d+[.)] |> )?/.exec(l.text)![0].length;
+          const head = l.from + markerLength(l.text);
           const from = Math.max(r.from, head);
           const to = Math.min(r.to, l.from + l.text.trimEnd().length);
           if (to > from) changes.push({ from, insert: mark }, { from: to, insert: mark });

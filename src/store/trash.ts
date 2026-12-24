@@ -1,4 +1,4 @@
-import { remote } from "./connection";
+import { connected } from "./connection";
 import { toSearchDoc } from "./indexing";
 import { applyRemote } from "./pull";
 import { remoteP } from "./remote";
@@ -34,11 +34,11 @@ export async function restorePage(itemId: string): Promise<string | null> {
     scheduleFlush(0);
     return page.id;
   }
-  const p = await remote.restore(itemId);
+  const p = await connected().restore(itemId);
   if (!p) return null;
   if (state.outbox.get(p.id)?.trash) dropOutbox(p.id);
   applyRemote([p], [], { quiet: true });
-  remote.relay?.changed(p.id);
+  connected().relay?.changed(p.id);
   return p.id;
 }
 

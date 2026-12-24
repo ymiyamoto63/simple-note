@@ -13,7 +13,7 @@ export type Move = { from: number; to: number; next: string[]; moved: number };
 export function moveItem(at: (line: number) => string, count: number, first: number, last: number, dir: -1 | 1): Move | "stay" | null {
   const head = ITEM.exec(at(first));
   if (!head) return null;
-  const indent = head[1].length;
+  const indent = indentOf(at(first));
   /** line の項目の最後の行（下の項目と、字下げした続きの行を含む） */
   const endOf = (line: number, depth: number) => {
     let end = line;
@@ -81,7 +81,8 @@ function hasParentAt(at: (line: number) => string, line: number, depth: number) 
 
 /** 番号の付いた項目どうしなら、番号は場所に残す（けたが違うと下の項目の字下げが合わなくなるので、そのまま） */
 function swapNumbers(a: string[], b: string[]): [string[], string[]] {
-  const [x, y] = [ITEM.exec(a[0])?.[2], ITEM.exec(b[0])?.[2]];
+  const [[headA = "", ...restA], [headB = "", ...restB]] = [a, b];
+  const [x, y] = [ITEM.exec(headA)?.[2], ITEM.exec(headB)?.[2]];
   if (!x || !y || x.length !== y.length) return [a, b];
-  return [[a[0].replace(/\d+/, y), ...a.slice(1)], [b[0].replace(/\d+/, x), ...b.slice(1)]];
+  return [[headA.replace(/\d+/, y), ...restA], [headB.replace(/\d+/, x), ...restB]];
 }

@@ -60,10 +60,11 @@ export async function importFiles(list: File[], into: string | null): Promise<Im
     relink(draft.body, draft.path, (t) => (others.has(t) && wanted.push(t), null));
     for (const path of wanted) {
       used.add(path);
-      if (uploaded.has(path)) continue;
+      const file = others.get(path);
+      if (!file || uploaded.has(path)) continue;
       const name = path.slice(path.lastIndexOf("/") + 1);
       try {
-        const { url } = await uploadFile(new File([others.get(path)!.data as BlobPart], name, { type: mimeOf(name) }));
+        const { url } = await uploadFile(new File([file.data as BlobPart], name, { type: mimeOf(name) }));
         uploaded.set(path, url);
       } catch {
         skipped.push(path);

@@ -2,7 +2,7 @@ import { currentCompletions, selectedCompletionIndex, setSelectedCompletion, sta
 import { Prec } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
 import { headingsOf } from "../note/headings";
-import { type EditorEnv, editorEnv } from "./env";
+import { type EditorEnv, envOf } from "./env";
 import { diagramCode, findDiagrams, type Diagram } from "../features/diagrams/editor/diagrams";
 import { editOkf } from "./okf";
 import { openCell } from "../features/tables/editor/tableEdit";
@@ -142,8 +142,8 @@ export function setLinePrefix(view: EditorView, prefix: string) {
   for (let n = first; n <= last; n++) {
     const line = state.doc.line(n);
     if (first !== last && !line.text.trim()) continue;
-    const m = MARKER.exec(line.text)!;
-    lines.push({ line, indent: m[1], marker: m[2] ?? "" });
+    const [, indent = "", marker = ""] = MARKER.exec(line.text) ?? [];
+    lines.push({ line, indent, marker });
   }
   const off = lines.every((l) => sameMarker(l.marker, prefix));
   let num = 0;
@@ -289,7 +289,7 @@ function headingOptions(env: EditorEnv, raw: string): Completion[] {
 export function wikiSource(ctx: CompletionContext): CompletionResult | null {
   const m = ctx.matchBefore(/(?:\[\[|［［)[^\]］\n]*$|「「[^」\n]*$/);
   if (!m) return null;
-  const env = ctx.state.facet(editorEnv);
+  const env = envOf(ctx.state);
   const raw = m.text.slice(2);
   const q = searchFold(raw);
   const scored: { title: string; id: string; folder: string | null; s: number }[] = [];
@@ -331,8 +331,7 @@ export function mentionSource(ctx: CompletionContext): CompletionResult | null {
   const m = ctx.matchBefore(/[@＠][^\s@＠、。（）()]*$/);
   if (!m || /[A-Za-z0-9._-]/.test(ctx.state.doc.sliceString(m.from - 1, m.from))) return null;
   const q = searchFold(m.text.slice(1));
-  const options = ctx.state
-    .facet(editorEnv)
+  const options = envOf(ctx.state)
     .people()
     .map((name) => ({ name, s: fuzzyScore(q, searchFold(name).replace(/\s+/g, "")) }))
     .filter((x) => x.s > 0)
@@ -359,7 +358,7 @@ export function dueSource(ctx: CompletionContext): CompletionResult | null {
 // ---------- 添付の挿入（貼り付け・ドロップ・/メニュー共通） ----------
 
 export function insertFiles(view: EditorView, files: File[], pos: number) {
-  const env = view.state.facet(editorEnv);
+  const env = envOf(view.state);
   let insertAt = pos;
   for (const file of files) {
     const isImage = file.type.startsWith("image/");
@@ -386,7 +385,7 @@ export function insertFiles(view: EditorView, files: File[], pos: number) {
 
 function replaceText(view: EditorView, from: string, to: string) {
   // 別のページへ移った後は、閉じたエディタに書いても保存されない
-  if (!view.dom.isConnected) return view.state.facet(editorEnv).replaceInPage(from, to);
+  if (!view.dom.isConnected) return envOf(view.state).replaceInPage(from, to);
   const at = view.state.doc.toString().indexOf(from);
   if (at < 0) return;
   view.dispatch({ changes: { from: at, to: at + from.length, insert: to } });

@@ -11,7 +11,7 @@ export function markerFromFullwidth(before: string): string | null {
   if (!m || !FULL.test(before)) return null;
   const [, lead, hash, bullet, box, num, dot, quote] = m;
   if (hash) return `${lead}${"#".repeat(hash.length)} `;
-  if (num) return `${lead}${num.normalize("NFKC")}${/[)）]/.test(dot) ? ")" : "."} `;
+  if (num) return `${lead}${num.normalize("NFKC")}${/[)）]/.test(dot ?? "") ? ")" : "."} `;
   if (quote) return `${lead}> `;
   const mark = bullet === "*" || bullet === "＊" ? "*" : bullet === "+" || bullet === "＋" ? "+" : "-";
   return `${lead}${mark} ${box ? (/[xｘ]/i.test(box) ? "[x] " : "[ ] ") : ""}`;
@@ -21,6 +21,7 @@ const DOT_LINE = /^([ \t　]*)・(.*)$/;
 /** 「・」で始まる行で Enter を押した時に、次の行の頭に入れる文字。中身が無ければ "" （箇条書きをやめる）。対象外は null */
 export function nextDotLine(line: string, col: number): string | null {
   const m = DOT_LINE.exec(line);
-  if (!m || col <= m[1].length) return null;
-  return m[2].trim() ? `${m[1]}・` : "";
+  const [, lead = "", text = ""] = m ?? [];
+  if (!m || col <= lead.length) return null;
+  return text.trim() ? `${lead}・` : "";
 }

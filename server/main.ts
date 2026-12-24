@@ -36,12 +36,12 @@ mkdirSync(DATA_DIR, { recursive: true });
 const db = new Db(join(DATA_DIR, "notes.db"));
 
 // ---------- 証明書: TLS_CERT/TLS_KEY があればそれ、無ければローカル CA で自動発行 ----------
-const useOwnCert = !!(env.TLS_CERT && env.TLS_KEY);
-const loadTls = (): TlsFiles => (useOwnCert ? loadCerts(env.TLS_CERT!, env.TLS_KEY!) : ensureLocalCerts(join(DATA_DIR, "tls"), defaultHosts(env.TLS_HOSTS)));
+const ownCert = env.TLS_CERT && env.TLS_KEY ? { cert: env.TLS_CERT, key: env.TLS_KEY } : null;
+const loadTls = (): TlsFiles => (ownCert ? loadCerts(ownCert.cert, ownCert.key) : ensureLocalCerts(join(DATA_DIR, "tls"), defaultHosts(env.TLS_HOSTS)));
 let tls = HTTPS_ON ? loadTls() : null;
 if (tls) {
-  console.info(`証明書: ${useOwnCert ? env.TLS_CERT : "ローカル CA（/ca.crt で配布）"}、${tls.notAfter.toISOString().slice(0, 10)} まで、名前 ${tls.hosts.join(" ")}`);
-  if (!useOwnCert && !env.TLS_HOSTS) console.warn("TLS_HOSTS が空です。利用者がつなぐサーバー名・IP を .env の TLS_HOSTS に書いてください（証明書に入れる名前）");
+  console.info(`証明書: ${ownCert ? ownCert.cert : "ローカル CA（/ca.crt で配布）"}、${tls.notAfter.toISOString().slice(0, 10)} まで、名前 ${tls.hosts.join(" ")}`);
+  if (!ownCert && !env.TLS_HOSTS) console.warn("TLS_HOSTS が空です。利用者がつなぐサーバー名・IP を .env の TLS_HOSTS に書いてください（証明書に入れる名前）");
 }
 
 const keepDays = Number(env.BACKUP_KEEP_DAYS || 14);
@@ -101,7 +101,7 @@ every(6 * 3600_000, "purge", async () => {
 
 // 毎晩のバックアップ（BACKUP_DIR、既定 /backups。compose では ./backups）。BACKUP_KEEP_DAYS=0 で止める
 if (keepDays > 0) {
-  const backup = backupJob(db, { dir: BACKUP_DIR, dataDir: DATA_DIR, keepDays, hour: Number(env.BACKUP_HOUR || 3), settings: settingsText(env), certs: useOwnCert ? [env.TLS_CERT!, env.TLS_KEY!] : [] });
+  const backup = backupJob(db, { dir: BACKUP_DIR, dataDir: DATA_DIR, keepDays, hour: Number(env.BACKUP_HOUR || 3), settings: settingsText(env), certs: ownCert ? [ownCert.cert, ownCert.key] : [] });
   every(10 * 60_000, "backup", async () => {
     if (backup.due()) backup.run();
   });

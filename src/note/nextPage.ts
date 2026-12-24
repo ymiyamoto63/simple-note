@@ -30,7 +30,7 @@ const DAY = 86400_000;
 function pickDay(form: RegExp, text: string, near: Date): RegExpExecArray | null {
   let best: { m: RegExpExecArray; far: number } | null = null;
   for (const m of text.matchAll(new RegExp(form, "g"))) {
-    const [all, , , month, sep, day] = m;
+    const [all, , , month = "", sep, day = ""] = m;
     if (+month < 1 || +month > 12 || +day < 1 || +day > 31) continue;
     const far = Math.min(...[-1, 0, 1].map((y) => Math.abs(+new Date(near.getFullYear() + y, +month - 1, +day) - +near) / DAY));
     const after = text.slice(m.index + all.length);
@@ -45,13 +45,13 @@ function withToday(text: string, now: Date, near = now): string | null {
   for (const form of FORMS) {
     const m = form === MONTH_DAY ? pickDay(form, text, near) : form.exec(text);
     if (!m) continue;
-    const [all, y, sep1, month, sep2, day, end] = m;
+    const [all, y = "", sep1 = "", month = "", sep2 = "", day = "", end = ""] = m;
     if (+month < 1 || +month > 12 || (day && (+day < 1 || +day > 31))) continue;
     // 1桁の月日に 0 を付けるのは、元がそう書いてある時だけ
     const padded = month.startsWith("0") || day.startsWith("0") || (!!y && sep1 !== "年" && month.length === 2 && day.length !== 1);
     const two = (n: number) => String(n).padStart(padded ? 2 : 1, "0");
     const date = (y && now.getFullYear()) + sep1 + two(now.getMonth() + 1) + sep2 + (day && two(now.getDate())) + end;
-    const rest = text.slice(m.index + all.length).replace(WEEKDAY, (_, open: string) => open + WEEK[now.getDay()]);
+    const rest = text.slice(m.index + all.length).replace(WEEKDAY, (_, open: string) => open + WEEK.charAt(now.getDay()));
     return text.slice(0, m.index) + date + rest;
   }
   return null;
@@ -92,8 +92,8 @@ export function nextBody(body: string, now = new Date()): string {
   let table = 0;
   const inFence = fenceScanner();
 
-  for (let i = start; i < lines.length; i++) {
-    const line = lines[i];
+  for (const [i, line] of lines.entries()) {
+    if (i < start) continue;
     const fenced = inFence(line);
     const heading = fenced ? null : HEADING.exec(line);
     if (heading || (!fenced && LABEL.test(line))) {
@@ -124,9 +124,9 @@ export function nextBody(body: string, now = new Date()): string {
 
   const out: string[] = lines.slice(0, start);
   let stamped = false;
-  for (let i = start; i < lines.length; i++) {
+  for (const [i, raw] of lines.entries()) {
     if (!keep[i]) continue;
-    let line = lines[i];
+    let line = raw;
     if (line.trim() && !stamped) {
       stamped = true;
       if (STAMP.test(line.trim())) line = stampOf(now);
@@ -134,7 +134,7 @@ export function nextBody(body: string, now = new Date()): string {
     if (DATE_LINE.test(line)) line = withToday(line, now) ?? line;
     line = line.replace(NEXT_LINE, "$1");
     // 中身を落とした所の空行は1つにまとめる
-    if (!line.trim() && i > start && !out.at(-1)?.trim() && (!keep[i - 1] || lines[i - 1].trim())) continue;
+    if (!line.trim() && i > start && !out.at(-1)?.trim() && (!keep[i - 1] || lines[i - 1]?.trim())) continue;
     out.push(line);
   }
   return out.join("\n");

@@ -5,9 +5,9 @@ import { dayKey } from "../../../note/calendar";
 export function staleOf(okf: Okf | null): { raw: string; at: Date | null } | null {
   const raw = okfText(okf, "stale_after");
   if (!raw) return null;
-  const m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(raw);
-  const at = m ? new Date(+m[1], +m[2] - 1, +m[3]) : new Date(raw);
-  const real = !Number.isNaN(+at) && (!m || at.getDate() === +m[3]);
+  const [, y, m = "", d = ""] = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(raw) ?? [];
+  const at = y ? new Date(+y, +m - 1, +d) : new Date(raw);
+  const real = !Number.isNaN(+at) && (!y || at.getDate() === +d);
   return { raw, at: real ? at : null };
 }
 export const pageStale = (body: string) => (body.startsWith("---") ? staleOf(readOkf(body)) : null);

@@ -1,4 +1,4 @@
-import { Facet } from "@codemirror/state";
+import { type EditorState, Facet } from "@codemirror/state";
 import type { Page } from "../../shared/types";
 import type { CopilotPrompt } from "../features/copilot/domain/prompts";
 import type { Glossary } from "../features/glossary/domain/glossary";
@@ -39,4 +39,11 @@ export type ToggleOpenMap = Record<string, boolean>;
 /** 保存済みの値。配列は以前の形式（トグルの通し番号）で、読み込み時に読み替える */
 export type SavedToggles = ToggleOpenMap | (boolean | null)[];
 
-export const editorEnv = Facet.define<EditorEnv, EditorEnv>({ combine: (v) => v[0] });
+/** 窓口を渡さずに作ったエディタ（試験など）では null */
+export const editorEnv = Facet.define<EditorEnv, EditorEnv | null>({ combine: ([env]) => env ?? null });
+/** 窓口が無いと成り立たない所で使う */
+export function envOf(state: EditorState): EditorEnv {
+  const env = state.facet(editorEnv);
+  if (!env) throw new Error("エディタに窓口（editorEnv）が渡されていません");
+  return env;
+}

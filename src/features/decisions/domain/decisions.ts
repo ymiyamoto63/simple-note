@@ -33,8 +33,8 @@ export function parseDecisions(body: string): Decision[] {
     if (inFence(raw)) return;
     const h = HEADING.exec(raw);
     if (h || LABEL.test(raw)) {
-      const level = h ? h[1].length : 7;
-      const kind = kindOf(h ? h[2] : raw);
+      const level = h?.[1]?.length ?? 7;
+      const kind = kindOf(h?.[2] ?? raw);
       if (kind) cur = { kind, level };
       else if (cur && level <= cur.level) cur = null;
       return;
@@ -48,11 +48,11 @@ export function parseDecisions(body: string): Decision[] {
       if (text) out.push({ kind: cur.kind, raw, text, sub: false });
       return;
     }
-    const m = /^([\s>]*)(?:(?:[-*+]|\d+[.)])\s+|・)?(?:\[([ xX])\]\s*)?(.*)$/.exec(raw)!;
+    const [, lead = "", check = "", rest = raw] = /^([\s>]*)(?:(?:[-*+]|\d+[.)])\s+|・)?(?:\[([ xX])\]\s*)?(.*)$/.exec(raw) ?? [];
     // 済んだ印の付いた未決事項は、もう未決ではない
-    if (cur.kind === "open" && m[2]?.trim()) return;
-    const text = plainText(m[3]);
-    if (!NONE.test(text)) out.push({ kind: cur.kind, raw, text, sub: m[1].length > 1 });
+    if (cur.kind === "open" && check.trim()) return;
+    const text = plainText(rest);
+    if (!NONE.test(text)) out.push({ kind: cur.kind, raw, text, sub: lead.length > 1 });
   });
   return out;
 }

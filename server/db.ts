@@ -44,7 +44,7 @@ const toPage = (r: Row): Page => ({
 /** 本文にある添付と、そのリンクの表示名 */
 function filesIn(body: string): { name: string; label: string }[] {
   if (!body.includes("/f/")) return [];
-  return [...body.matchAll(/(?:\[([^\]\n]*)\]\()?\/f\/([0-9a-f]{32}(?:\.[a-z0-9]{1,8})?)/g)].map((m) => ({ name: m[2], label: m[1] ?? "" }));
+  return [...body.matchAll(/(?:\[([^\]\n]*)\]\()?\/f\/([0-9a-f]{32}(?:\.[a-z0-9]{1,8})?)/g)].map(([, label = "", name = ""]) => ({ name, label }));
 }
 
 export class Db {
@@ -174,8 +174,10 @@ export class Db {
           .prepare("UPDATE pages SET title = ?, body = ?, folder = ?, pinned = ?, version = version + 1, updated_by = ?, updated_at = ?, seq = ?, deleted_at = NULL, deleted_by = NULL WHERE id = ?")
           .run(p.title, p.body, p.folder, p.pinned ? 1 : 0, author, now, seq, p.id);
       }
+      const saved = this.row(p.id);
+      if (!saved) throw new Error("保存したページを読めませんでした");
       this.sql.exec("COMMIT");
-      return { ok: true, page: toPage(this.row(p.id)!) };
+      return { ok: true, page: toPage(saved) };
     } catch (e) {
       this.sql.exec("ROLLBACK");
       throw e;
@@ -198,7 +200,7 @@ export class Db {
 
   listTrash(): TrashItem[] {
     const rows = this.sql.prepare("SELECT id, title, deleted_at, deleted_by FROM pages WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC").all() as Row[];
-    return rows.map((r) => ({ itemId: r.id, title: r.title, deletedAt: r.deleted_at!, deletedBy: r.deleted_by ?? "" }));
+    return rows.map((r) => ({ itemId: r.id, title: r.title, deletedAt: r.deleted_at ?? 0, deletedBy: r.deleted_by ?? "" }));
   }
 
   /** ゴミ箱に30日あったページと、その履歴を消す。files は、もうどのページでも使っていない添付 */

@@ -11,11 +11,13 @@ import "./app/styles.css";
 followOtherTabs();
 watchMissingParts();
 loadFont();
+const root = document.getElementById("app");
+if (!root) throw new Error("index.html に #app がありません");
 render(
   <CrashGuard>
     <App />
   </CrashGuard>,
-  document.getElementById("app")!,
+  root,
 );
 void boot().then(() => {
   if (import.meta.env.PROD && import.meta.env.VITE_DEMO !== "1") void moveToHttps(state.me, () => state.outbox.size > 0 || state.saveState === "pending");

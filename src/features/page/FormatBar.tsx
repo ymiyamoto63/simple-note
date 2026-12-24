@@ -10,7 +10,10 @@ export function FormatBar({ view, formats }: { view: () => EditorView | null; fo
   useEffect(() => {
     if (!matchMedia("(pointer: coarse)").matches) return;
     // 表のセルや題名を書いている時は出さない
-    const check = () => setOn(!!view() && document.activeElement === view()!.contentDOM);
+    const check = () => {
+      const body = view()?.contentDOM;
+      setOn(!!body && document.activeElement === body);
+    };
     const later = () => setTimeout(check);
     addEventListener("focusin", check);
     addEventListener("focusout", later);

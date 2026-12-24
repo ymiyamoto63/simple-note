@@ -103,7 +103,8 @@ export function PageView({ id }: { id: string }) {
   const voice = useVoice(mod, viewRef);
 
   useEffect(() => {
-    if (!exists || !host.current || !mod) return;
+    const p = state.pages.get(id);
+    if (!p || !host.current || !mod) return;
     const { createEditor, applyRemoteDoc, loadToggleState } = mod;
     touchRecent(id);
     let toggles: SavedToggles = {};
@@ -111,7 +112,7 @@ export function PageView({ id }: { id: string }) {
     let lastPing = 0;
     const view = createEditor({
       parent: host.current,
-      doc: state.pages.get(id)!.body,
+      doc: p.body,
       saved: undoStates.get(id),
       env: {
         pageId: id,
@@ -160,7 +161,6 @@ export function PageView({ id }: { id: string }) {
       if (restore) mod.restoreSpot(view, restore);
       else if (jump) mod.jumpTo(view, jump);
     });
-    const p = state.pages.get(id)!;
     const anchor = currentAnchor();
     if (!restore && !jump) scrollTo(0, 0);
     if (anchor && !restore && !jump) requestAnimationFrame(() => goHeading(anchor, false));
@@ -185,7 +185,8 @@ export function PageView({ id }: { id: string }) {
       unwatch();
       undoStates.delete(id);
       if (state.pages.has(id)) undoStates.set(id, mod.saveState(view));
-      if (undoStates.size > 20) undoStates.delete(undoStates.keys().next().value!);
+      const [oldest] = undoStates.keys();
+      if (oldest && undoStates.size > 20) undoStates.delete(oldest);
       view.destroy();
       viewRef.current = null;
     };
@@ -264,8 +265,9 @@ export function PageView({ id }: { id: string }) {
   useEffect(
     () =>
       onJump(() => {
-        const jump = viewRef.current && takeJump(id);
-        if (jump) mod?.jumpTo(viewRef.current!, jump);
+        const view = viewRef.current;
+        const jump = view && takeJump(id);
+        if (jump) mod?.jumpTo(view, jump);
       }),
     [id, mod],
   );
