@@ -24,6 +24,7 @@ import { codeLangSource, codeLanguages } from "./codeLang";
 import { okfRange, okfSource } from "./okf";
 import { diagramSource } from "./diagrams";
 import { pasteHandlers } from "./paste";
+import { teamsPaste } from "./teamsPaste";
 import { cjkMarkdown } from "./cjk";
 import { fullwidthInput } from "./fullwidth";
 import { japaneseWords } from "./words";
@@ -129,6 +130,7 @@ export function createEditor(opts: { parent: HTMLElement; doc: string; env: Edit
     slashKeys,
     fullwidthInput,
     japaneseWords,
+    teamsPaste, // 普通の貼り付けより先に見る
     pasteHandlers,
     copyHtml,
     moveLines,

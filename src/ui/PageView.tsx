@@ -71,6 +71,7 @@ import { ImageView } from "./ImageView";
 import { DiagramView } from "./DiagramView";
 import { lightForNow } from "../lib/theme";
 import { FormatBar } from "./FormatBar";
+import { TeamsTalks } from "./TeamsTalks";
 import { useDismiss } from "./useDismiss";
 import { fitHeight, isMac, isTypingTarget, nameOf } from "./util";
 import { lineDiff } from "../lib/merge";
@@ -666,6 +667,7 @@ export function PageView({ id }: { id: string }) {
       {dragging && <div class="drop-hint">ここに落とすと添付します（PDF・Excel・画像など、100MBまで）</div>}
       <div class="editor-host" ref={host} />
       {mod && <FormatBar view={() => viewRef.current} formats={mod.FORMATS} />}
+      {page && page.folder !== TEMPLATE_FOLDER && <TeamsTalks folder={page.folder} />}
       {(backlinks.length > 0 || mentions.length > 0) && (
         <aside class="backlinks">
           {backlinks.length > 0 && <h3>このページへのリンク（{backlinks.length}）</h3>}

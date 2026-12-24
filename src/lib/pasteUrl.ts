@@ -7,7 +7,7 @@ const OFFICE: Record<string, string> = { w: "Word ファイル", x: "Excel フ�
 const LONG = 80;
 
 /** [ ] が入ると、リンクの表示名がそこで終わってしまう */
-const labelOf = (s: string) => s.replace(/[[\]\\`*<>|]/g, "").replace(/\s+/g, " ").trim();
+export const labelOf = (s: string) => s.replace(/[[\]\\`*<>|]/g, "").replace(/\s+/g, " ").trim();
 /** かっこの付いた URL は、リンクがそこで終わってしまう */
 export const linkTo = (label: string, url: string) => `[${label}](${url.replace(/\(/g, "%28").replace(/\)/g, "%29").replace(/</g, "%3C").replace(/>/g, "%3E")})`;
 
