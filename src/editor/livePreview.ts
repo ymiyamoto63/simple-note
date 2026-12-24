@@ -1,8 +1,8 @@
 import { syntaxTree } from "@codemirror/language";
 import type { EditorState, Range } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, logException } from "@codemirror/view";
-import { daysLeft, dueLabel, dueOf } from "../lib/due";
-import { listProgress } from "../lib/tasks";
+import { daysLeft, dueLabel, dueOf } from "../features/tasks/domain/due";
+import { listProgress } from "../features/tasks/domain/tasks";
 import { okfRange } from "./okf";
 import { CodeCopyWidget } from "./codeCopy";
 import { BulletWidget, CheckboxWidget, HrWidget, ImageWidget, ProgressWidget } from "./widgets";
@@ -16,7 +16,7 @@ const hide = Decoration.replace({});
 const lineDeco = (cls: string) => Decoration.line({ class: cls });
 const mark = (cls: string, attrs?: Record<string, string>) => Decoration.mark({ class: cls, attributes: attrs });
 
-export function activeLines(state: EditorState): Set<number> {
+function activeLines(state: EditorState): Set<number> {
   const set = new Set<number>();
   for (const r of state.selection.ranges) {
     const a = state.doc.lineAt(r.from).number;

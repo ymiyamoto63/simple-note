@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
-import { COPILOT_URL, DEFAULT_PROMPTS, defaultPromptPage, fillPrompt, parseCopilotUrl, parsePrompts } from "../src/lib/copilot";
-import { htmlToMarkdown, looksLikeRichHtml } from "../src/lib/htmlToMarkdown";
+import { COPILOT_URL, DEFAULT_PROMPTS, defaultPromptPage, fillPrompt, parseCopilotUrl, parsePrompts } from "../src/features/copilot/domain/prompts";
+import { htmlToMarkdown, looksLikeRichHtml } from "../src/editor/htmlToMarkdown";
 
 describe("Copilot プロンプト", () => {
   it("既定のページを読み戻すと既定の項目になる", () => {

@@ -3,17 +3,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Page } from "../shared/types";
 
 const mocks = vi.hoisted(() => ({ pages: [] as Page[], pull: vi.fn() }));
-vi.mock("../src/lib/idb", () => ({
+vi.mock("../src/kit/idb", () => ({
   getAll: async (store: string) => (store === "pages" ? mocks.pages : []),
   kvGet: async (k: string) => (k === "mine" ? ["mine"] : k === "recent" ? [{ id: "read", at: 1 }] : undefined),
   put: vi.fn(),
   del: vi.fn(),
   kvSet: vi.fn(),
 }));
-vi.mock("../src/lib/search", () => ({ indexDocs: vi.fn(), removeDocs: vi.fn() }));
-vi.mock("../src/lib/remote", () => ({ remoteP: Promise.resolve({ init: async () => "宮本", pull: mocks.pull }) }));
+vi.mock("../src/store/search", () => ({ indexDocs: vi.fn(), removeDocs: vi.fn() }));
+vi.mock("../src/store/remote", () => ({ remoteP: Promise.resolve({ init: async () => "宮本", pull: mocks.pull }) }));
 
-import { boot, isWatched, markNoticesRead, pins, pull, setViewing, setWatched, state, takeSeen } from "../src/lib/store";
+import { boot, isWatched, markNoticesRead, pins, pull, setViewing, setWatched, state, takeSeen } from "../src/store";
 
 const page = (id: string, body: string, etag = "1", updatedBy = "佐藤"): Page => ({ id, title: id, body, folder: null, pinned: id === "read", etag, itemId: id, updatedBy, createdAt: 1, updatedAt: 1 });
 let n = 1;

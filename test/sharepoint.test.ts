@@ -3,9 +3,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { Db } from "../server/db.ts";
-import type { Graph } from "../server/graph.ts";
-import { sharepointCopy } from "../server/sharepoint.ts";
-import { serverStatus } from "../server/status.ts";
+import type { Graph } from "../server/m365/graph.ts";
+import { sharepointCopy } from "../server/m365/sharepoint.ts";
+import { serverStatus } from "../server/ops/status.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "sp-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));

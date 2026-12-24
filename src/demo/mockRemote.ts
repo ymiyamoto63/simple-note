@@ -4,7 +4,7 @@
  * データはこの端末の localStorage にだけ残る。
  */
 import type { Page, ReadAsk, TrashItem, VersionMeta } from "../../shared/types";
-import type { RelayHandlers, Remote, SaveResult } from "../lib/remote/types";
+import type { RelayHandlers, Remote, SaveResult } from "../store/remote/types";
 import { SAMPLE_PAGES } from "./samples";
 
 export const ME = "you@example.com";

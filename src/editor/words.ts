@@ -1,6 +1,6 @@
 import { type EditorState, EditorSelection, type SelectionRange } from "@codemirror/state";
 import { type Command, EditorView, keymap } from "@codemirror/view";
-import { wordAt, wordStop } from "../lib/words";
+import { wordAt, wordStop } from "../note/words";
 
 /**
  * ダブルクリック・Ctrl+←→・Ctrl+Backspace を、日本語でも単語ごとに働かせる。

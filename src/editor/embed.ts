@@ -1,9 +1,9 @@
 import type { Completion, CompletionContext, CompletionResult } from "@codemirror/autocomplete";
 import { type EditorView, WidgetType } from "@codemirror/view";
-import { headingsOf } from "../lib/headings";
-import { fuzzyScore, searchFold } from "../lib/normalize";
-import { type Embed, embedText } from "../lib/section";
-import { onThemeChange } from "../lib/theme";
+import { headingsOf } from "../note/headings";
+import { fuzzyScore, searchFold } from "../note/normalize";
+import { type Embed, embedText } from "../note/section";
+import { onThemeChange } from "../kit/theme";
 import { editorEnv } from "./env";
 import { embedBox } from "./readView";
 

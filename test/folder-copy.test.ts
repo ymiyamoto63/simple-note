@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { okfText, readOkf } from "../shared/okf.ts";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { Db } from "../server/db.ts";
-import { folderCopy } from "../server/folder-copy.ts";
+import { folderCopy } from "../server/export/folder-copy.ts";
 import { parse } from "../shared/frontmatter.ts";
 
 const root = mkdtempSync(join(tmpdir(), "folder-copy-"));

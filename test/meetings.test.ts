@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Db } from "../server/db.ts";
-import type { Graph } from "../server/graph.ts";
-import { meetingImporter, renderMeeting } from "../server/meetings.ts";
+import type { Graph } from "../server/m365/graph.ts";
+import { meetingImporter, renderMeeting } from "../server/m365/meetings.ts";
 
 describe("Teams 会議 → 議事録ページ", () => {
   it("要約・宿題・リンクを Markdown にする（日付は日本時間）", () => {

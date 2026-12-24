@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { findHeading, headingsOf } from "../src/lib/headings";
-import { renameLinks, withoutFile } from "../src/lib/links";
+import { findHeading, headingsOf } from "../src/note/headings";
+import { renameLinks, withoutFile } from "../src/note/links";
 
 describe("見出しとリンク", () => {
   it("見出しを拾う（コードブロックの中は除く、書式は落とす）", () => {

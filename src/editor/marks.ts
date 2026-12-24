@@ -1,7 +1,7 @@
 import { Prec, StateEffect, StateField, Transaction, type EditorState, type Range } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, keymap } from "@codemirror/view";
-import type { Range as TextRange } from "../lib/find";
-import type { Spot } from "../lib/merge";
+import type { Range as TextRange } from "../note/find";
+import type { Spot } from "../note/merge";
 
 /**
  * 本文に重ねる印（表示だけ）。
@@ -91,3 +91,9 @@ export const marks = [
     ]),
   ),
 ];
+
+/** 中に印（検索で見つかった言葉・変わった行）があるブロックに付けるクラス */
+export function markClass(marks: string) {
+  const m = readMarks(marks);
+  return (m.hits.length ? " has-hit" : "") + (m.changed.length || m.removed.length ? " has-changed" : "");
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nextBody, nextTitle } from "../src/lib/nextPage";
+import { nextBody, nextTitle } from "../src/note/nextPage";
 
 const now = new Date(2027, 0, 7, 9, 5); // 木曜
 

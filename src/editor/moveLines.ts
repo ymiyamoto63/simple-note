@@ -1,6 +1,6 @@
 import { type EditorView, keymap } from "@codemirror/view";
 import { EditorSelection } from "@codemirror/state";
-import { moveItem } from "../lib/moveItem";
+import { moveItem } from "../note/moveItem";
 import { inCodeBlock } from "./paste";
 
 const move = (dir: -1 | 1) => (view: EditorView) => {

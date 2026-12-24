@@ -1,12 +1,12 @@
 import { markdownLanguage } from "@codemirror/lang-markdown";
 import { describe, expect, it } from "vitest";
 import { cjkMarkdown } from "../src/editor/cjk";
-import { findTerms, loosePattern } from "../src/lib/find";
-import { markerFromFullwidth, nextDotLine } from "../src/lib/fullwidth";
-import { finder } from "../src/lib/loose";
-import { searchFold } from "../src/lib/normalize";
-import { sameName } from "../src/lib/people";
-import { hasJapanese, wordAt, wordStop } from "../src/lib/words";
+import { findTerms, loosePattern } from "../src/note/find";
+import { markerFromFullwidth, nextDotLine } from "../src/note/fullwidth";
+import { finder } from "../src/note/loose";
+import { searchFold } from "../src/note/normalize";
+import { sameName } from "../src/note/people";
+import { hasJapanese, wordAt, wordStop } from "../src/note/words";
 
 const parser = (markdownLanguage.parser as unknown as { configure(c: unknown): typeof markdownLanguage.parser }).configure(cjkMarkdown);
 /** 読み取った要素のうち、name のものの文字 */

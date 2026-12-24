@@ -1,16 +1,16 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
 import type { Page } from "../shared/types";
-import { dayKey, monthWeeks } from "../src/lib/calendar";
-import { kindOf, parseDecisions } from "../src/lib/decisions";
-import { buildGlossary, glossaryOf, termsOf } from "../src/lib/glossary";
-import { renameLinks } from "../src/lib/links";
-import { hasSteps, isRun, newRun, runSource, setRunTask, stampLine } from "../src/lib/runs";
-import { embedText, readEmbed, sectionOf } from "../src/lib/section";
-import { slidesOf } from "../src/lib/slides";
-import { monthsLater, pageStale, withStale } from "../src/lib/stale";
-import { parseTasks } from "../src/lib/tasks";
-import { DEV_TEMPLATES } from "../src/lib/devTemplates";
+import { dayKey, monthWeeks } from "../src/note/calendar";
+import { kindOf, parseDecisions } from "../src/features/decisions/domain/decisions";
+import { buildGlossary, glossaryOf, termsOf } from "../src/features/glossary/domain/glossary";
+import { renameLinks } from "../src/note/links";
+import { hasSteps, isRun, newRun, runSource, setRunTask, stampLine } from "../src/features/runs/domain/runs";
+import { embedText, readEmbed, sectionOf } from "../src/note/section";
+import { slidesOf } from "../src/features/slides/domain/slides";
+import { monthsLater, pageStale, withStale } from "../src/features/review/domain/stale";
+import { parseTasks } from "../src/features/tasks/domain/tasks";
+import { DEV_TEMPLATES } from "../src/features/templates/domain/devTemplates";
 import { markdownToHtml } from "../src/editor/copyHtml";
 
 const now = new Date(2026, 11, 24, 17, 5);

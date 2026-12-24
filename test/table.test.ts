@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cellToText, editTable, formatTable, looksLikeTsv, setCell, splitRow, tsvToMarkdown } from "../src/lib/table";
+import { cellToText, editTable, formatTable, looksLikeTsv, setCell, splitRow, tsvToMarkdown } from "../src/features/tables/domain/table";
 
 describe("Excel → Markdown 表", () => {
   it("TSV を GFM の表にし、| と改行を逃がす", () => {

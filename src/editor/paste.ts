@@ -5,11 +5,11 @@ import { isolateHistory } from "@codemirror/commands";
 import { editorEnv } from "./env";
 import { insertFiles } from "./complete";
 import { okfRange } from "./okf";
-import { OWN_HTML } from "../lib/ownHtml";
-import { codeLang, fenced } from "../lib/codePaste";
-import { linkTo, shortLink } from "../lib/pasteUrl";
-import { looksLikeTsv, tsvToMarkdown } from "../lib/table";
-import { htmlToMarkdown, looksLikeRichHtml } from "../lib/htmlToMarkdown";
+import { OWN_HTML } from "./ownHtml";
+import { codeLang, fenced } from "./codePaste";
+import { linkTo, shortLink } from "../note/pasteUrl";
+import { looksLikeTsv, tsvToMarkdown } from "../features/tables/domain/table";
+import { htmlToMarkdown, looksLikeRichHtml } from "./htmlToMarkdown";
 
 export let shiftHeld = false;
 addEventListener("keydown", (e) => (shiftHeld = e.shiftKey), true);

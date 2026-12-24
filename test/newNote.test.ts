@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isBlankNote, newNoteBody, stampOf } from "../src/lib/newNote";
+import { isBlankNote, newNoteBody, stampOf } from "../src/note/newNote";
 
 describe("新規ノートの作成日時", () => {
   it("1行目に日付と時刻を入れ、空行を置く", () => {

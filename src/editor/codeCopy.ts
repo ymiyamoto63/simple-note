@@ -1,7 +1,7 @@
 import { syntaxTree } from "@codemirror/language";
 import { type EditorView, WidgetType } from "@codemirror/view";
-import { copyText } from "../lib/copilot";
-import { toast } from "../ui/toast";
+import { copyText } from "../kit/clipboard";
+import { toast } from "../kit/toast";
 
 /** コードブロックの右上の「コピー」。``` と言語の名前を除いた中身だけを入れる */
 export class CodeCopyWidget extends WidgetType {

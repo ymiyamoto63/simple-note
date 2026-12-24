@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { countCombo, breakCombo } from "../src/lib/feel";
-import { artOf } from "../src/ui/DayArt";
-import { changedSpots } from "../src/lib/merge";
-import { mentions, mentionText, ownerFinder, peopleOf } from "../src/lib/people";
-import { isMyTask, listDone, listProgress, pageOwners, parseTasks, setTask } from "../src/lib/tasks";
+import { countCombo, breakCombo } from "../src/kit/feel";
+import { artOf } from "../src/features/tasks/DayArt";
+import { changedSpots } from "../src/note/merge";
+import { mentions, mentionText, ownerFinder, peopleOf } from "../src/note/people";
+import { isMyTask, listDone, listProgress, pageOwners, parseTasks, setTask } from "../src/features/tasks/domain/tasks";
 
 const people = ["佐藤", "佐藤太郎", "山田 花子", "sato"];
 

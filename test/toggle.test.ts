@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
 import { EditorState, Text } from "@codemirror/state";
-import { blocks, blocksField, findToggles, loadToggleState, migrateToggles, setToggle } from "../src/editor/blocks";
+import { blocks, blocksField } from "../src/editor/blocks";
+import { findToggles, loadToggleState, migrateToggles, setToggle } from "../src/editor/toggles";
 
 const FAQ = ["<details>", "<summary>締め日</summary>", "", "25日", "", "</details>", "", "<details>", "<summary>会議室</summary>", "", "予約", "", "</details>", ""].join("\n");
 

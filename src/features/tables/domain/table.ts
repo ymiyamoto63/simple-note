@@ -1,0 +1,198 @@
+/** 表示幅（全角は2） */
+export function width(s: string) {
+  let w = 0;
+  for (const ch of s) {
+    const c = ch.codePointAt(0)!;
+    w += c > 0x1100 && (c <= 0x115f || (c >= 0x2e80 && c <= 0xa4cf) || (c >= 0xac00 && c <= 0xd7a3) || (c >= 0xf900 && c <= 0xfaff) || (c >= 0xfe30 && c <= 0xfe4f) || (c >= 0xff00 && c <= 0xff60) || (c >= 0xffe0 && c <= 0xffe6) || (c >= 0x1f300 && c <= 0x1faff) || (c >= 0x20000 && c <= 0x3fffd)) ? 2 : 1;
+  }
+  return w;
+}
+
+/** Excel・スプレッドシートからの TSV か。2列以上ある行が1行以上 */
+export function looksLikeTsv(text: string) {
+  const lines = text.replace(/\r?\n$/, "").split(/\r?\n/);
+  // 行頭のタブは字下げ（ソースコードなど）。文字の後ろにタブがある行が無ければ表ではない
+  return lines.some((l) => /[^\t]\t/.test(l)) && lines.every((l) => !/^\s*[-*>#|]/.test(l) || l.includes("\t"));
+}
+
+/** TSV（Excel はセル内改行を "..." で囲む）を行×セルに分ける */
+export function parseTsv(text: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = "";
+  let i = 0;
+  let quoted = false;
+  const s = text.replace(/\r\n?/g, "\n").replace(/\n$/, "");
+  while (i < s.length) {
+    const ch = s[i];
+    if (quoted) {
+      if (ch === '"' && s[i + 1] === '"') {
+        cell += '"';
+        i += 2;
+        continue;
+      }
+      if (ch === '"') {
+        quoted = false;
+        i++;
+        continue;
+      }
+      cell += ch;
+      i++;
+      continue;
+    }
+    if (ch === '"' && cell === "") {
+      quoted = true;
+      i++;
+      continue;
+    }
+    if (ch === "\t") {
+      row.push(cell);
+      cell = "";
+    } else if (ch === "\n") {
+      row.push(cell);
+      rows.push(row);
+      row = [];
+      cell = "";
+    } else cell += ch;
+    i++;
+  }
+  row.push(cell);
+  rows.push(row);
+  return rows;
+}
+
+const escapeCell = (c: string) => c.trim().replace(/\|/g, "\\|").replace(/\n/g, "<br>");
+
+export function tsvToMarkdown(text: string): string {
+  const rows = parseTsv(text);
+  const cols = Math.max(...rows.map((r) => r.length));
+  const cells = rows.map((r) => Array.from({ length: cols }, (_, i) => escapeCell(r[i] ?? "")));
+  return formatRows(cells[0], cells.slice(1), Array(cols).fill("---"));
+}
+
+/** GFM の表の行を、セルの配列に分ける（\| はセル区切りではない） */
+export function splitRow(line: string): string[] {
+  let s = line.trim();
+  if (s.startsWith("|")) s = s.slice(1);
+  if (s.endsWith("|") && !s.endsWith("\\|")) s = s.slice(0, -1);
+  const out: string[] = [];
+  let cur = "";
+  for (let i = 0; i < s.length; i++) {
+    if (s[i] === "\\" && s[i + 1] === "|") {
+      cur += "\\|";
+      i++;
+    } else if (s[i] === "|") {
+      out.push(cur.trim());
+      cur = "";
+    } else cur += s[i];
+  }
+  out.push(cur.trim());
+  return out;
+}
+
+function formatRows(header: string[], body: string[][], aligns: string[]) {
+  const cols = header.length;
+  const w = Array.from({ length: cols }, (_, i) => Math.max(3, width(header[i] ?? ""), ...body.map((r) => width(r[i] ?? ""))));
+  const pad = (s: string, n: number) => s + " ".repeat(Math.max(0, n - width(s)));
+  const line = (r: string[]) => "| " + w.map((n, i) => pad(r[i] ?? "", n)).join(" | ") + " |";
+  const sep =
+    "| " +
+    w
+      .map((n, i) => {
+        const a = aligns[i] ?? "---";
+        const left = a.startsWith(":");
+        const right = a.endsWith(":");
+        return (left ? ":" : "-") + "-".repeat(Math.max(1, n - 2)) + (right ? ":" : "-");
+      })
+      .join(" | ") +
+    " |";
+  return [line(header), sep, ...body.map(line)].join("\n");
+}
+
+/** Tab で列幅を揃える */
+export function formatTable(text: string): string {
+  return text.includes("\n") ? buildGrid(parseGrid(text)) : text;
+}
+
+// ---------- 表をその場で編集する時の、Markdown の書き換え ----------
+// セル1つの変更ではその場所だけを書き換え、ほかの行やセルには触らない（同時編集の統合でぶつかりにくくするため）
+
+/** 本文のセル ↔ 入力欄の文字。<br> は改行、\| は | として見せる */
+export const cellToText = (raw: string) => raw.replace(/<br\s*\/?>/gi, "\n").replace(/\\\|/g, "|");
+const textToCell = escapeCell;
+
+/** 行の中の、各セルの範囲（区切りの | は含まない） */
+export function cellSpans(line: string): { from: number; to: number }[] {
+  const bars: number[] = [];
+  for (let i = 0; i < line.length; i++) {
+    if (line[i] === "\\") i++;
+    else if (line[i] === "|") bars.push(i);
+  }
+  const start = line.length - line.trimStart().length;
+  const end = line.trimEnd().length;
+  const edges = [...(bars[0] === start ? [] : [start - 1]), ...bars, ...(bars.length && bars[bars.length - 1] === end - 1 ? [] : [end])];
+  return edges.slice(1).map((to, i) => ({ from: edges[i] + 1, to }));
+}
+
+/** 1つのセルを書き換えた行。元の幅に収まるなら桁をそろえたままにする */
+export function setCell(line: string, col: number, text: string): string {
+  const value = textToCell(text);
+  const spans = cellSpans(line);
+  if (col < spans.length) {
+    const { from, to } = spans[col];
+    const pad = Math.max(0, width(line.slice(from, to)) - width(value) - 2);
+    return line.slice(0, from) + ` ${value}${" ".repeat(pad)} ` + line.slice(to);
+  }
+  // 列が足りない行は、足りない分のセルを足す
+  const base = line.trimEnd().replace(/([^|\\])$/, "$1 |");
+  return base + Array.from({ length: col - spans.length }, () => "  |").join("") + ` ${value} |`;
+}
+
+type Grid = { indent: string; header: string[]; aligns: string[]; body: string[][] };
+function parseGrid(source: string): Grid {
+  const lines = source.split("\n");
+  const header = splitRow(lines[0]);
+  const body = lines.slice(2).map(splitRow);
+  const cols = Math.max(header.length, ...body.map((r) => r.length));
+  const fill = (r: string[], blank = "") => Array.from({ length: cols }, (_, i) => r[i] || blank);
+  return { indent: /^\s*/.exec(lines[0])![0], header: fill(header), aligns: fill(splitRow(lines[1] ?? "").map((a) => a.replace(/\s/g, "")), "---"), body: body.map((r) => fill(r)) };
+}
+const buildGrid = (g: Grid) =>
+  formatRows(g.header, g.body, g.aligns)
+    .split("\n")
+    .map((l) => g.indent + l)
+    .join("\n");
+
+/** row は 0 が見出し、1 からが中身の行 */
+export type TableOp = { kind: "insertRow"; row: number } | { kind: "deleteRow"; row: number } | { kind: "insertCol"; col: number } | { kind: "deleteCol"; col: number } | { kind: "paste"; row: number; col: number; cells: string[][] };
+
+/** 行・列の追加と削除、Excel の範囲の貼り付け。できない操作（見出しや最後の列の削除）なら元のまま返す */
+export function editTable(source: string, op: TableOp): string {
+  const lines = source.split("\n");
+  const g = parseGrid(source);
+  const cols = g.header.length;
+  if (op.kind === "insertRow" || op.kind === "deleteRow") {
+    // 見出しの下の区切り線があるので、中身の1行目は lines[2]
+    if (op.row < 1) return source;
+    if (op.kind === "insertRow") lines.splice(op.row + 1, 0, `${g.indent}|${"  |".repeat(cols)}`);
+    else lines.splice(op.row + 1, 1);
+    return lines.join("\n");
+  }
+  if (op.kind === "insertCol") {
+    g.aligns.splice(op.col, 0, "---");
+    for (const r of [g.header, ...g.body]) r.splice(op.col, 0, "");
+    return buildGrid(g);
+  }
+  if (op.kind === "deleteCol") {
+    if (cols < 2) return source;
+    for (const r of [g.aligns, g.header, ...g.body]) r.splice(op.col, 1);
+    return buildGrid(g);
+  }
+  const rows = [g.header, ...g.body];
+  const width = Math.max(cols, op.col + Math.max(...op.cells.map((r) => r.length)));
+  while (rows.length < op.row + op.cells.length) rows.push([]);
+  for (const r of rows) while (r.length < width) r.push("");
+  while (g.aligns.length < width) g.aligns.push("---");
+  op.cells.forEach((r, i) => r.forEach((c, j) => (rows[op.row + i][op.col + j] = textToCell(c))));
+  return buildGrid({ ...g, body: rows.slice(1) });
+}

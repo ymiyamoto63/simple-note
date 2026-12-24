@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { createApp } from "../server/app.ts";
 import { Db } from "../server/db.ts";
-import { allowedHost } from "../server/hosts.ts";
+import { allowedHost } from "../server/http/hosts.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "notes-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));

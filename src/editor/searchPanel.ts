@@ -1,8 +1,8 @@
 import { EditorState, type Extension, Prec } from "@codemirror/state";
 import { type EditorView, type Panel, runScopeHandlers, type ViewUpdate } from "@codemirror/view";
 import { closeSearchPanel, findNext, findPrevious, getSearchQuery, replaceAll, replaceNext, search, SearchQuery, setSearchQuery } from "@codemirror/search";
-import { loosePattern } from "../lib/find";
-import { isImeKey } from "../lib/ime";
+import { loosePattern } from "../note/find";
+import { isImeKey } from "../kit/ime";
 
 /**
  * ページ内の検索と置換（Ctrl+F）。Cmd+K と同じく、全角半角・大文字小文字・かなカナを区別せずに探す。

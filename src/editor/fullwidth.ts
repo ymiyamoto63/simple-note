@@ -2,11 +2,11 @@ import { syntaxTree } from "@codemirror/language";
 import { isolateHistory } from "@codemirror/commands";
 import { type EditorState, Prec } from "@codemirror/state";
 import { EditorView, keymap, ViewPlugin } from "@codemirror/view";
-import { markerFromFullwidth, nextDotLine } from "../lib/fullwidth";
+import { markerFromFullwidth, nextDotLine } from "../note/fullwidth";
 import { okfRange } from "./okf";
 
 /** コードと先頭のメタデータの中では、打ったままにする */
-export function isRaw(state: EditorState, pos: number) {
+function isRaw(state: EditorState, pos: number) {
   if (pos < (okfRange(state.doc)?.body ?? 0)) return true;
   for (let n: ReturnType<typeof syntaxTree>["topNode"] | null = syntaxTree(state).resolveInner(pos, -1); n; n = n.parent) {
     if (n.name === "FencedCode" || n.name === "CodeBlock") return true;

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { serialize } from "../shared/frontmatter";
 import { okfIndex } from "../shared/okf";
-import { type Draft, readText, relink, toDraft } from "../src/lib/importMd";
-import { imageName, imageWidth, withWidth } from "../src/lib/imageSize";
+import { type Draft, readText, relink, toDraft } from "../src/features/transfer/domain/importMd";
+import { imageName, imageWidth, withWidth } from "../src/note/imageSize";
 
 const file = (path: string, text: string) => ({ path, data: new TextEncoder().encode(text) });
 const H = "0123456789abcdef0123456789abcdef";
