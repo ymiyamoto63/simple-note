@@ -33,6 +33,7 @@ import { isAttachment } from "./widgets";
 import { voiceInput } from "./voice";
 import { getTheme, onThemeChange } from "../lib/theme";
 import { isBlankNote } from "../lib/newNote";
+import { downloadUrl } from "../lib/downloadUrl";
 
 const highlight = HighlightStyle.define([
   { tag: t.heading, fontWeight: "700" },
@@ -70,7 +71,7 @@ const linkClicks = EditorView.domEventHandlers({
     if (pdf && navigator.pdfViewerEnabled) {
       if (e.metaKey || e.ctrlKey) window.open(`${href}?view=1`, "_blank", "noopener");
       else env.openPdf(href, el.textContent?.trim() || "PDF");
-    } else if (href.startsWith("/f/")) window.open(href, "_blank", "noopener"); // 添付（Excel など）
+    } else if (href.startsWith("/f/")) window.open(downloadUrl(href, el.textContent ?? ""), "_blank", "noopener"); // 添付（Excel など）
     else if (href.startsWith("/")) env.navigate(href);
     else if (isAttachment(href)) {
       // 添付は認証付きで取ってから開く（ポップアップを止められないよう、先に窓を開けておく）

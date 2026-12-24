@@ -16,6 +16,35 @@ function setup() {
     app.request(`/api/pages/${id}`, { method: "PUT", headers: { "content-type": "application/json", "x-user": encodeURIComponent(user) }, body: JSON.stringify(body) });
   return { db, app, sent, put };
 }
+const upload = async (app: ReturnType<typeof setup>["app"], name: string, data = name) =>
+  ((await (await app.request("/api/files", { method: "POST", headers: { "x-filename": encodeURIComponent(name) }, body: data })).json()) as { url: string }).url;
+
+describe("添付を保存する時の名前", () => {
+  it("リンクの表示名を使い、拡張子は添付のものにする", async () => {
+    const { app } = setup();
+    const url = await upload(app, "見積書.xlsx");
+    const name = async (q: string) => decodeURIComponent((await app.request(url + q)).headers.get("content-disposition") ?? "");
+    expect(await name(`?name=${encodeURIComponent("見積書.xlsx")}`)).toBe("attachment; filename*=UTF-8''見積書.xlsx");
+    expect(await name(`?name=${encodeURIComponent("12月の見積")}`)).toBe("attachment; filename*=UTF-8''12月の見積.xlsx");
+    expect(await name(`?name=${encodeURIComponent("a/b\r\n\"x.exe")}`)).toBe("attachment; filename*=UTF-8''a_b___x.exe.xlsx");
+    expect(await name("")).toBe("attachment");
+  });
+});
+
+describe("圧縮", () => {
+  it("長い文字の応答だけを縮め、添付はそのまま送る", async () => {
+    const { app, put } = setup();
+    const get = (path: string, accept = "gzip, br") => app.request(path, { headers: { "accept-encoding": accept } });
+    expect((await get("/api/pages?since=0")).headers.get("content-encoding")).toBeNull();
+    await put(ID, { title: "a", body: "あいう".repeat(2000), baseEtag: null });
+    const res = await get("/api/pages?since=0");
+    expect(res.headers.get("content-encoding")).toBe("gzip");
+    const { gunzipSync } = await import("node:zlib");
+    expect(JSON.parse(gunzipSync(Buffer.from(await res.arrayBuffer())).toString()).pages[0].body).toHaveLength(6000);
+    expect((await get("/api/pages?since=0", "gzip;q=0")).headers.get("content-encoding")).toBeNull();
+    expect((await get(await upload(app, "a.csv", "x,".repeat(5000)))).headers.get("content-encoding")).toBeNull();
+  });
+});
 const ID = "01JTESTPAGE000000000000000";
 
 describe("社内サーバー API", () => {

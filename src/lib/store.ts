@@ -11,7 +11,7 @@ import { remoteP } from "./remote";
 import { ServerError, type Remote, type SaveResult } from "./remote/types";
 import { abandonUploads, isUploading } from "./uploads";
 import { mentionLines, peopleOf } from "./people";
-import { personalSet } from "./personal";
+import { personalSet, personalValue } from "./personal";
 import { setTask, type Task } from "./tasks";
 import { errorText } from "./errorText";
 
@@ -188,16 +188,17 @@ export async function boot() {
     idb.kvGet<string[]>("opened"),
     idb.kvGet<string[]>("unseen"),
   ]);
-  state.mine = new Set(mine ?? []);
-  state.notices = notices ?? [];
+  // 以前は IndexedDB に置いていた。使っていた端末では、その分を引き継ぐ
+  state.mine = new Set(mineIds.open(mine ?? []));
+  state.notices = noticeList.open(notices ?? []);
   for (const p of pages) {
     pageChanged(state.pages.get(p.id), p);
     state.pages.set(p.id, p);
   }
   for (const o of outbox) state.outbox.set(o.id, o);
   state.me = me ?? "";
-  state.recent = recent ?? [];
-  state.opened = new Set(opened ?? [...state.recent.map((r) => r.id), ...state.mine]);
+  state.recent = recentList.open(recent ?? []);
+  state.opened = new Set(openedIds.open(opened ?? [...state.recent.map((r) => r.id), ...state.mine]));
   state.unseen = new Set(unseen ?? []);
   // ピン留めは以前は全員共通だった。使っていた端末では、見えていたピンを自分の分として引き継ぐ
   pins.seed(pages.filter((p) => p.pinned).map((p) => p.id));
@@ -356,6 +357,19 @@ function applyRemote(changed: Page[], removed: string[], opts: { quiet?: boolean
   notify();
 }
 
+// ---- 自分だけの記録（この端末だけ。タブどうしで分け合う） ----
+const withId = (id: string) => (ids: string[]) => (ids.includes(id) ? ids : [...ids, id]);
+const mineIds = personalValue<string[]>("mine", [], (v) => void (state.mine = new Set(v)));
+const openedIds = personalValue<string[]>("opened", [], (v) => void (state.opened = new Set(v)));
+const recentList = personalValue<typeof state.recent>("recent", [], (v) => {
+  state.recent = v;
+  notify();
+});
+const noticeList = personalValue<Notice[]>("notices", [], (v) => {
+  state.notices = v;
+  notify();
+});
+
 // ---- 自分だけの印: ピン留め・見守り（この端末だけ） ----
 export const pins = personalSet("pins", () => notify());
 const watching = personalSet("watching", () => notify());
@@ -384,9 +398,12 @@ function noticeChange(before: Page | undefined, p: Page, people: string[]) {
   } else if (before && isWatched(p.id)) addNotice(base);
 }
 function addNotice(n: Notice) {
-  // 同じページの未読があれば1件にまとめる
-  state.notices = [n, ...state.notices.filter((x) => !(x.pageId === n.pageId && !x.read))].slice(0, MAX_NOTICES);
-  idb.kvSet("notices", state.notices);
+  state.notices = noticeList.update((now) => {
+    // 同じ変更は、開いているどのタブにも届く。別のタブでもう読んだものを、未読に戻さない
+    if (now.some((x) => x.pageId === n.pageId && x.read && x.at >= n.at)) return now;
+    // 同じページの未読があれば1件にまとめる
+    return [n, ...now.filter((x) => !(x.pageId === n.pageId && !x.read))].slice(0, MAX_NOTICES);
+  });
 }
 
 // ---- 前に見た時からの変更 ----
@@ -399,8 +416,7 @@ export function setViewing(id: string | null) {
   if (viewing?.id === id) return;
   viewing = id ? { id, since: Date.now() } : null;
   if (!id || state.opened.has(id)) return;
-  state.opened.add(id);
-  idb.kvSet("opened", [...state.opened]);
+  state.opened = new Set(openedIds.update(withId(id)));
 }
 /** 目の前で変わったか。開いた直後に届く分は、見ていない間の変更なので含めない */
 const watchingLive = (id: string) => viewing?.id === id && Date.now() - viewing.since > LIVE_AFTER;
@@ -437,8 +453,7 @@ export function checkTask(pageId: string, task: Task, done: boolean) {
 export const people = () => peopleOf(state.pages.values(), state.me);
 export function markNoticesRead(pageId?: string) {
   if (!state.notices.some((n) => !n.read && (!pageId || n.pageId === pageId))) return;
-  state.notices = state.notices.map((n) => (!pageId || n.pageId === pageId ? { ...n, read: true } : n));
-  idb.kvSet("notices", state.notices);
+  state.notices = noticeList.update((now) => now.map((n) => (!pageId || n.pageId === pageId ? { ...n, read: true } : n)));
   notify();
 }
 export const unreadCount = () => state.notices.filter((n) => !n.read && state.pages.has(n.pageId)).length;
@@ -447,8 +462,7 @@ export function rememberMine(id: string) {
 }
 function markMine(id: string) {
   if (state.mine.has(id)) return;
-  state.mine.add(id);
-  idb.kvSet("mine", [...state.mine]);
+  state.mine = new Set(mineIds.update(withId(id)));
 }
 
 // ---- リンク ----
@@ -965,8 +979,7 @@ export function restoreFromHistory(id: string, title: string, body: string) {
 
 // ---- 最近開いた・トグル状態（人ごと・この端末だけ） ----
 export function touchRecent(id: string) {
-  state.recent = [{ id, at: Date.now() }, ...state.recent.filter((r) => r.id !== id)].slice(0, 50);
-  idb.kvSet("recent", state.recent);
+  state.recent = recentList.update((now) => [{ id, at: Date.now() }, ...now.filter((r) => r.id !== id)].slice(0, 50));
 }
 
 /** キーは summary の文字＋何個目か。配列は以前の形式（通し番号）で、エディタが読み替える */

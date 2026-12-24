@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, existsSync, renameSync, rmSync, writeFileSync, statSync } from "node:fs";
 import { join, extname, resolve, sep } from "node:path";
 import { Hono } from "hono";
+import { compress } from "./compress.ts";
 import type { Db } from "./db.ts";
 import { normalizeWorkspace } from "../shared/frontmatter.ts";
 import { serverStatus, type StatusConfig } from "./status.ts";
@@ -31,6 +32,7 @@ export function createApp(db: Db, hub: Hub, dataDir: string, staticDir: string |
   const filesDir = join(dataDir, "files");
   mkdirSync(filesDir, { recursive: true });
   const app = new Hono();
+  app.use(compress());
 
   // http の画面から https 側へ問い合わせて「証明書が信頼されているか」を確かめるので、ここだけ別オリジンから読めるようにする
   app.get("/api/health", (c) => {
@@ -140,12 +142,13 @@ export function createApp(db: Db, hub: Hub, dataDir: string, staticDir: string |
     // 画面の中で開く PDF（?view=1）。スクリプトは PDF ビューアの中で動くだけで、このサイトには触れない。
     // 別の URL にするのは、ダウンロード用の返事を長くキャッシュしている端末でも開けるようにするため
     const view = ext === ".pdf" && c.req.query("view") === "1";
+    const attachment = `attachment${downloadName(c.req.query("name"), ext)}`;
     return c.body(readFileSync(path), 200, {
       "content-type": type,
       "cache-control": "public, max-age=31536000, immutable",
       "x-content-type-options": "nosniff",
       // 画像以外はその場で開かずダウンロードさせる（HTML などを貼られても実行させない）
-      ...(view ? { "content-disposition": "inline" } : type.startsWith("image/") && ext !== ".svg" ? {} : { "content-disposition": "attachment", "content-security-policy": "sandbox" }),
+      ...(view ? { "content-disposition": "inline" } : type.startsWith("image/") && ext !== ".svg" ? {} : { "content-disposition": attachment, "content-security-policy": "sandbox" }),
     });
   });
 
@@ -170,6 +173,15 @@ export function createApp(db: Db, hub: Hub, dataDir: string, staticDir: string |
     });
   }
   return app;
+}
+
+/** 保存する時のファイル名。拡張子は必ず添付のものにする（別の種類のファイルに見せかけられないように） */
+function downloadName(raw: string | undefined, ext: string) {
+  let name = (raw ?? "").replace(/[\p{Cc}\p{Cf}\p{Cs}\\/:*?"<>|]/gu, "_").trim();
+  if (ext && name.toLowerCase().endsWith(ext)) name = name.slice(0, -ext.length);
+  name = [...name].slice(0, 100).join("").replace(/^[.\s]+|[.\s]+$/g, "");
+  if (!name) return "";
+  return `; filename*=UTF-8''${encodeURIComponent(name + ext).replace(/['()]/g, (c) => `%${c.charCodeAt(0).toString(16)}`)}`;
 }
 
 /** ビルド時に index.html へ埋めた版（vite.config.ts の app-version） */

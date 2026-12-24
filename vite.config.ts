@@ -1,12 +1,26 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { defineConfig } from "vite";
+import { defineConfig, type Rolldown } from "vite";
 import preact from "@preact/preset-vite";
 import { defaultHosts, ensureLocalCerts } from "./server/tls.ts";
 
 // `npm run dev:https` の時だけ、サーバーと同じローカル CA（./data/tls）の証明書で https にし、LAN の他の端末からも開けるようにする。
 // スマホでマイク・クリップボードを試す用（PC の localhost は http のままでも使える）
 const tls = process.env.DEV_HTTPS === "1" ? ensureLocalCerts("data/tls", defaultHosts(process.env.TLS_HOSTS)) : null;
+
+/** エディタ（後から読み込む）と、それが直に使う部品のファイル */
+function editorFiles(bundle: Rolldown.OutputBundle): string[] {
+  const files = new Set<string>();
+  const add = (name: string) => {
+    const chunk = bundle[name];
+    if (files.has(name) || chunk?.type !== "chunk") return;
+    files.add(name);
+    chunk.imports.forEach(add);
+  };
+  for (const c of Object.values(bundle)) if (c.type === "chunk" && c.facadeModuleId?.replaceAll("\\", "/").endsWith("/src/editor/index.ts")) add(c.fileName);
+  if (!files.size) throw new Error("エディタの部品が見つかりません（src/editor/index.ts）");
+  return [...files].map((f) => `/${f}`);
+}
 
 // フロントは Vite で dist/ にビルドし、Node のサーバー（server/main.ts）が同じポートで配る。
 // 開発時は `npm run dev:api`（:8787）と `npm run dev`（Vite, :5173）を並べて起動する。https で試す時は `npm run dev:https`。
@@ -19,7 +33,14 @@ export default defineConfig({
       apply: "build",
       transformIndexHtml: {
         order: "post",
-        handler: (html) => ({ html, tags: [{ tag: "meta", attrs: { name: "app-version", content: createHash("sha256").update(html).digest("hex").slice(0, 12) }, injectTo: "head" }] }),
+        handler: (html, ctx) => ({
+          html,
+          tags: [
+            { tag: "meta", attrs: { name: "app-version", content: createHash("sha256").update(html).digest("hex").slice(0, 12) }, injectTo: "head" },
+            // ページを開くのに要る部品。Service Worker が、つながらない時のために一緒に控える
+            { tag: "meta", attrs: { name: "app-files", content: editorFiles(ctx.bundle ?? {}).join(" ") }, injectTo: "head" },
+          ],
+        }),
       },
     },
     // フォントは woff2 だけ配る（今のブラウザは旧形式の woff を使わない）。ライセンス（OFL）の決まりで、その文書も一緒に置く
