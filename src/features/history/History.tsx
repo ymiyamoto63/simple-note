@@ -57,7 +57,6 @@ export function History({ current, onClose, onRestore }: { current: Page; onClos
                 {timeAgo(v.createdAt)}
                 <span class="muted">
                   {nameOf(v.author)}
-                  {v.count > 1 ? `・${v.count}回の保存` : ""}
                 </span>
               </button>
             ))}

@@ -115,6 +115,16 @@ describe("圧縮", () => {
 const ID = "01JTESTPAGE000000000000000";
 
 describe("社内サーバー API", () => {
+  it("開いたままの以前の画面が読む itemId を付けて返す", async () => {
+    const { app, put } = setup();
+    expect(await (await put(ID, { title: "a", body: "x", baseEtag: null })).json()).toMatchObject({ itemId: ID });
+    expect((await (await put(ID, { title: "a", body: "y", baseEtag: null })).json()).current).toMatchObject({ itemId: ID });
+    expect((await (await app.request("/api/pages?since=0")).json()).pages).toMatchObject([{ itemId: ID }]);
+    await app.request(`/api/pages/${ID}`, { method: "DELETE" });
+    expect(await (await app.request("/api/trash")).json()).toMatchObject([{ id: ID, itemId: ID }]);
+    expect(await (await app.request(`/api/trash/${ID}/restore`, { method: "POST" })).json()).toMatchObject({ itemId: ID });
+  });
+
   it("新規 → 更新 → 古い版からの保存は 409 で今の中身を返す", async () => {
     const { app, put, sent } = setup();
     const r1 = await put(ID, { title: "a", body: "x", baseEtag: null });

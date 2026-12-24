@@ -4,6 +4,7 @@ import type { Db } from "./db.ts";
 import { fileRoutes } from "./files/routes.ts";
 import { compress } from "./http/compress.ts";
 import { allowedHost, hostName, ownOrigin } from "./http/hosts.ts";
+import { oldPage } from "./http/oldScreens.ts";
 import { appVersion, staticRoutes } from "./http/static.ts";
 import type { Hub } from "./live.ts";
 import { serverStatus, type StatusConfig } from "./ops/status.ts";
@@ -48,7 +49,8 @@ export function createApp(db: Db, hub: Hub, dataDir: string, staticDir: string |
   const version = staticDir ? appVersion(join(staticDir, "index.html")) : null;
   app.get("/api/pages", (c) => {
     if (version) c.header("x-app-version", version);
-    return c.json(db.changes(Number(c.req.query("since") ?? 0) || 0));
+    const { pages, ...rest } = db.changes(Number(c.req.query("since") ?? 0) || 0);
+    return c.json({ pages: pages.map(oldPage), ...rest });
   });
 
   pageRoutes(app, db, hub, dataDir);

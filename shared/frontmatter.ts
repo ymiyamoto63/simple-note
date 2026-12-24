@@ -27,7 +27,7 @@ export function parse(text: string): Parsed {
 /** 長さを切り詰める。絵文字などの途中で切れて半端になった文字は捨てる（URL にできず、書き出しが止まるため） */
 const cut = (s: string, n: number) => s.slice(0, n).replace(/\p{Surrogate}/gu, "");
 
-/** OneDrive のファイル名に使えない文字を除いたタイトル */
+/** SharePoint・Windows のファイル名に使えない文字を除いたタイトル */
 const baseName = (title: string) =>
   cut((title || "無題").replace(/[\\/:*?"<>|#%\u0000-\u001f]/g, "_").replace(/^[\s.~]+|[\s.]+$/g, ""), 120) || "無題";
 export function fileNameFor(title: string) {

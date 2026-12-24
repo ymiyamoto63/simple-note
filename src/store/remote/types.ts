@@ -1,6 +1,6 @@
 import type { Page, PageFile, ReadAsk, ServerStatus, TrashItem, VersionMeta } from "../../../shared/types";
 
-export type SaveResult = { ok: true; etag: string; itemId: string; updatedAt: number } | { ok: false; current: Page | null };
+export type SaveResult = { ok: true; etag: string; updatedAt: number } | { ok: false; current: Page | null };
 
 /**
  * reset はサーバーのデータが別物になった（バックアップから戻した・作り直した）印で、changed は全件。
@@ -8,12 +8,12 @@ export type SaveResult = { ok: true; etag: string; itemId: string; updatedAt: nu
  */
 export type PullResult = { changed: Page[]; removed: string[]; reset?: { at: number | null } };
 
-export type RelayHandlers = {
+export type LiveHandlers = {
   onChanged: () => void;
   /** 読んだ確認が変わった */
   onReads: () => void;
-  onPresence: (pageId: string, editors: { email: string; at: number }[]) => void;
-  onPresencePing: (pageId: string, email: string, at: number) => void;
+  onPresence: (pageId: string, editors: { name: string; at: number }[]) => void;
+  onPresencePing: (pageId: string, name: string, at: number) => void;
 };
 
 /** サーバーが返したエラー。通信できなかった時（TypeError など）と区別する */
@@ -29,16 +29,17 @@ export class ServerError extends Error {
 export interface Remote {
   /** 自分の名前。まだ入れていなければ null */
   init(): Promise<string | null>;
-  login(name?: string): Promise<void>;
-  /** 前回からの変更（delta）。初回は全件 */
+  /** 名前を決めて（変えて）、画面を開き直す */
+  saveMyName(name: string): Promise<void>;
+  /** 前回からの変更。初回は全件 */
   pull(): Promise<PullResult>;
   /** keep なら、置き換える前の版を必ず履歴に残す */
-  save(p: Page, baseEtag: string | null, savedTitle: string | null, keep?: boolean): Promise<SaveResult>;
+  save(p: Page, baseEtag: string | null, keep?: boolean): Promise<SaveResult>;
   trash(p: Page): Promise<void>;
-  restore(itemId: string): Promise<Page | null>;
+  restore(id: string): Promise<Page | null>;
   listTrash(): Promise<TrashItem[]>;
   /** ゴミ箱のページを今すぐ完全に消す */
-  purge(itemId: string): Promise<void>;
+  purge(id: string): Promise<void>;
   /** ページ（履歴も含む）で使っている添付。デモには無い */
   files?(p: Page): Promise<PageFile[]>;
   /** 添付を完全に消す。デモには無い */
@@ -59,12 +60,9 @@ export interface Remote {
   versionContent(p: Page, versionId: string): Promise<{ title: string; body: string }>;
   /** 添付を保存し、本文に書く URL を返す */
   upload(file: Blob, name: string): Promise<{ url: string }>;
-  /** 相対 URL の添付を表示用の blob: URL にする */
-  fileUrl(rel: string): Promise<string>;
-  /** 変更の即時通知（本文は通さない）。無ければ定期確認だけで動く */
-  relay?: {
-    connect(h: RelayHandlers): void;
-    changed(pageId: string): void;
+  /** 変更と「編集中」の合図（本文は通さない） */
+  live: {
+    connect(h: LiveHandlers): void;
     presence(pageId: string, editing: boolean): void;
   };
 }

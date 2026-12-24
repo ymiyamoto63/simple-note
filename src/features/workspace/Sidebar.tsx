@@ -139,17 +139,17 @@ export function Sidebar({ currentId, onNavigate, onResize }: { currentId: string
     const page = state.pages.get(id);
     if (!page) return;
     const title = page.title || "無題";
-    const itemId = page.itemId;
-    const message = itemId ? "ゴミ箱へ移動します。" : "まだ保存されていないため、元に戻せません。";
+    const saved = page.etag !== null;
+    const message = saved ? "ゴミ箱へ移動します。" : "まだ保存されていないため、元に戻せません。";
     if (!window.confirm(`「${title}」を削除しますか？\n${message}`)) return;
     shrinkPageRow(page.id);
     const done = deletePage(page.id);
-    if (itemId) {
+    if (saved) {
       let restoredId: string | null = null;
       recordUndo({
         undo: async () => {
           await done;
-          restoredId = await restorePage(itemId);
+          restoredId = await restorePage(id);
         },
         redo: async () => {
           if (restoredId) await deletePage(restoredId);
@@ -161,13 +161,13 @@ export function Sidebar({ currentId, onNavigate, onResize }: { currentId: string
       onNavigate();
     }
     toast(
-      itemId ? `「${title}」をゴミ箱に移しました` : `「${title}」を削除しました`,
-      itemId
+      saved ? `「${title}」をゴミ箱に移しました` : `「${title}」を削除しました`,
+      saved
         ? {
             label: "元に戻す",
             run: () =>
               void done.then(async () => {
-                const back = await restorePage(itemId);
+                const back = await restorePage(id);
                 if (back) navigate(`/p/${back}`);
               }).catch((e) => toast(`元に戻せませんでした。${errorText(e)}`)),
           }
@@ -203,7 +203,7 @@ export function Sidebar({ currentId, onNavigate, onResize }: { currentId: string
   const removeSelected = () => {
     const pages = [...selected].flatMap((id) => state.pages.get(id) ?? []);
     if (pages.length < 2) return pages[0] && removePage(pages[0].id);
-    const saved = pages.flatMap((p) => p.itemId ?? []);
+    const saved = pages.filter((p) => p.etag !== null).map((p) => p.id);
     const lost = pages.length - saved.length;
     if (!window.confirm(`選んだ${pages.length}ページを削除しますか？\nゴミ箱へ移動します。${lost ? `まだ保存されていない${lost}ページは元に戻せません。` : ""}`)) return;
     setSelected(new Set());
@@ -216,9 +216,9 @@ export function Sidebar({ currentId, onNavigate, onResize }: { currentId: string
     const restore = async () => {
       await removing;
       back = [];
-      for (const itemId of saved) {
-        const id = await restorePage(itemId);
-        if (id) back.push(id);
+      for (const id of saved) {
+        const restored = await restorePage(id);
+        if (restored) back.push(restored);
       }
     };
     if (saved.length) recordUndo({ undo: restore, redo: async () => void (await Promise.all(back.map((id) => deletePage(id)))) });

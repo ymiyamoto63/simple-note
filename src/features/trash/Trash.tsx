@@ -23,7 +23,7 @@ export function Trash() {
         {items === null && <p class="muted">読み込み中…</p>}
         {items?.length === 0 && !err && <p class="muted">空です</p>}
         {items?.map((it) => (
-          <div key={it.itemId} class="row">
+          <div key={it.id} class="row">
             <span class="row-title">{it.title || "無題"}</span>
             <span class="row-meta">
               {nameOf(it.deletedBy)}が{timeAgo(it.deletedAt)}に削除・あと{Math.max(1, 30 - Math.floor((Date.now() - it.deletedAt) / 86400_000))}日で完全に消えます
@@ -32,7 +32,7 @@ export function Trash() {
               class="ghost small"
               onClick={async () => {
                 try {
-                  const id = await restorePage(it.itemId);
+                  const id = await restorePage(it.id);
                   if (id) navigate(`/p/${id}`);
                   else toast("このページはもう残っていません");
                 } catch (e) {
@@ -47,8 +47,8 @@ export function Trash() {
               onClick={async () => {
                 if (!confirm(`「${it.title || "無題"}」を完全に消しますか？ 元に戻せません。\n履歴と、このページだけで使っている添付も消えます。`)) return;
                 try {
-                  await purgePage(it.itemId);
-                  setItems((now) => now && now.filter((x) => x.itemId !== it.itemId));
+                  await purgePage(it.id);
+                  setItems((now) => now && now.filter((x) => x.id !== it.id));
                 } catch (e) {
                   toast(`消せませんでした。${errorText(e)}`);
                 }

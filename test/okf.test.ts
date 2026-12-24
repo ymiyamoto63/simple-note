@@ -105,7 +105,7 @@ describe("OKF のメタデータ", () => {
   });
 
   it("zip は index.md の付いた OKF の一式になり、決まった名前とぶつからない", () => {
-    const base = { ...page, etag: "1", itemId: "x" };
+    const base = { ...page, etag: "1" };
     const files = bundle([
       { ...base, title: "index", folder: null },
       { ...base, title: "API (v2)", body: fm("type: a\ndescription: 説明") },

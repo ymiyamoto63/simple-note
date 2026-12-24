@@ -27,6 +27,12 @@ describe("WebSocket の合図", () => {
     const answer = new Promise((r) => ws.once("message", (m) => r(String(m))));
     ws.send("ping");
     expect(await answer).toBe("pong");
+    const other = new WebSocket(`ws://127.0.0.1:${port}/api/ws?client=b&name=b`, { origin: `http://127.0.0.1:${port}` });
+    await new Promise((resolve, reject) => other.once("open", resolve).once("error", reject));
+    const ping = new Promise((r) => ws.once("message", (m) => r(JSON.parse(String(m)))));
+    other.send(JSON.stringify({ type: "presence", pageId: "p", editing: true }));
+    expect(await ping).toMatchObject({ type: "presence-ping", pageId: "p", name: "b", email: "b" }); // email は以前の画面が読む
+    other.terminate();
     ws.terminate();
   });
 });

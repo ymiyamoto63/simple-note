@@ -245,7 +245,7 @@ export const tableEditing = EditorView.updateListener.of((u) => {
   }
 });
 
-/** 横に送られるのは表の部分（.cm-table-grid）。古い描き方の表は枠ごと */
+/** 横に送られるのは、枠の中の表の部分 */
 function scroller(wrap: Element): Element {
   return wrap.querySelector(":scope > .cm-table-grid") ?? wrap;
 }

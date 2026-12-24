@@ -1,4 +1,4 @@
-/** 1ページ = OneDrive（SharePoint ドキュメントライブラリ）上の .md ファイル1つ */
+/** ノート1枚 */
 export type Page = {
   id: string; // ULID。書き出すファイルの先頭（OKF）にも入る
   title: string;
@@ -6,8 +6,7 @@ export type Page = {
   /** ワークスペース。「開発/設計」のように / で入れ子にできる。null = 未分類 */
   folder: string | null;
   pinned: boolean;
-  etag: string | null; // 最後に読み書きしたファイルの eTag。null = まだ保存していない
-  itemId: string | null; // driveItem の ID
+  etag: string | null; // サーバーにある版の番号。null = まだ一度も保存していない
   updatedBy: string;
   createdAt: number;
   updatedAt: number;
@@ -28,9 +27,9 @@ export type ServerStatus = {
   warnings: string[];
 };
 
-export type VersionMeta = { id: string; author: string; createdAt: number; count: number };
+export type VersionMeta = { id: string; author: string; createdAt: number };
 /** ページ（履歴も含む）で使っている添付。current は今の本文にあるか、others は同じ物を使っているほかのページの数 */
 export type PageFile = { name: string; label: string; size: number; current: boolean; others: number };
-export type TrashItem = { itemId: string; title: string; deletedAt: number; deletedBy: string };
+export type TrashItem = { id: string; title: string; deletedAt: number; deletedBy: string };
 /** 「読んだ確認」。names が頼まれた人、reads が「読みました」を押した人 */
 export type ReadAsk = { pageId: string; by: string; at: number; names: string[]; reads: { name: string; at: number }[] };

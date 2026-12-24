@@ -17,13 +17,13 @@ vi.mock("../src/kit/idb", () => ({
 }));
 vi.mock("../src/store/search", () => ({ indexDocs: vi.fn(), removeDocs: vi.fn() }));
 vi.mock("../src/store/remote", () => ({
-  remoteP: Promise.resolve({ init: async () => "利用者", pull: mocks.pull, restore: mocks.restore }),
+  remoteP: Promise.resolve({ init: async () => "利用者", pull: mocks.pull, restore: mocks.restore, live: { connect() {}, presence() {} } }),
 }));
 
 import { backlinksOf, boot, createPage, deletePage, editPage, getReferenceTick, getWorkspaceTick, mentionsOf, pull, restorePage, state } from "../src/store";
 
 const page = (id: string, title: string, body: string): Page => ({
-  id, title, body, folder: "開発", pinned: false, etag: "1", itemId: id, updatedBy: "利用者", createdAt: 1, updatedAt: 1,
+  id, title, body, folder: "開発", pinned: false, etag: "1", updatedBy: "利用者", createdAt: 1, updatedAt: 1,
 });
 
 afterEach(() => {

@@ -50,36 +50,36 @@ export async function boot() {
   indexDocs(pages.map(toSearchDoc));
 
   const remote = await connect();
-  let email: string | null = null;
+  let name: string | null = null;
   try {
-    email = await remote.init();
+    name = await remote.init();
   } catch (e) {
     state.error = errorText(e);
     notify();
   }
-  if (!email) {
-    state.needLogin = true;
+  if (!name) {
+    state.needName = true;
     notify();
     return;
   }
-  if (email !== state.me) {
-    state.me = email;
-    idb.kvSet("me", email);
+  if (name !== state.me) {
+    state.me = name;
+    idb.kvSet("me", name);
   }
   notify();
   await pull();
   readsChanged();
-  remote.relay?.connect({
+  remote.live.connect({
     onChanged: pullChange,
     onReads: () => readsChanged(),
     onPresence: (pageId, editors) => {
       state.presence.set(pageId, editors);
       notify();
     },
-    onPresencePing: (pageId, email, at) => {
-      if (email === state.me) return;
-      const list = (state.presence.get(pageId) ?? []).filter((x) => x.email !== email);
-      list.push({ email, at });
+    onPresencePing: (pageId, name, at) => {
+      if (name === state.me) return;
+      const list = (state.presence.get(pageId) ?? []).filter((x) => x.name !== name);
+      list.push({ name, at });
       state.presence.set(pageId, list);
       notify();
     },
@@ -93,6 +93,6 @@ export async function boot() {
   setInterval(() => document.visibilityState === "visible" && void pull(), POLL_MS);
 }
 
-export async function login(name?: string) {
-  await (await connect()).login(name);
+export async function saveMyName(name: string) {
+  await (await connect()).saveMyName(name);
 }

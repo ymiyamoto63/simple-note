@@ -36,8 +36,8 @@ vi.mock("../src/kit/util", () => ({ get isMac() { return mocks.isMac; }, isTypin
 
 import { Sidebar } from "../src/features/workspace/Sidebar";
 
-const page = (id: string, folder: string | null, itemId: string | null = id): Page => ({
-  id, title: id, body: "", folder, pinned: false, etag: null, itemId, updatedBy: "", createdAt: 0, updatedAt: 0,
+const page = (id: string, folder: string | null, etag: string | null = "1"): Page => ({
+  id, title: id, body: "", folder, pinned: false, etag, updatedBy: "", createdAt: 0, updatedAt: 0,
 });
 
 describe("左メニューからの削除", () => {

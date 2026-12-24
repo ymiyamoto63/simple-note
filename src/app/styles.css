@@ -70,7 +70,7 @@ html, body { margin: 0; background: var(--bg); color: var(--fg); font-family: va
 /* 日本語の組み方: 「ー」や小さい「っ」を行の頭に置かない／英数字との間を少し空ける（本文に空白は入れない）／見出しは文節で折り返す。対応していないブラウザでは今までどおり */
 body, .cm-content { line-break: strict; text-autospace: normal; }
 .cm-code, .cm-inline-code, .cm-okf-line, .diff, code, pre, svg { text-autospace: no-autospace; }
-.title-input, .cm-h, .home h1, .login-card h1 { word-break: auto-phrase; }
+.title-input, .cm-h, .home h1, .welcome-card h1 { word-break: auto-phrase; }
 button { font: inherit; color: inherit; cursor: pointer; }
 a { color: var(--link); text-decoration: none; }
 kbd { font-family: var(--font); font-size: 11px; padding: 2px 6px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; color: var(--muted); background: var(--panel); }
@@ -110,7 +110,7 @@ kbd { font-family: var(--font); font-size: 11px; padding: 2px 6px; border: 1px s
 .settings section h2 { margin: 0 0 10px; font-size: 14px; }
 .settings section > p.muted { margin: 10px 0 0; font-size: 13px; line-height: 1.6; }
 .settings .name-field > span:first-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.settings .name-input, .settings .login-submit { height: 36px; border-radius: 8px; font-size: 14px; }
+.settings .name-input, .settings .name-submit { height: 36px; border-radius: 8px; font-size: 14px; }
 .status { display: grid; grid-template-columns: auto 1fr; gap: 8px 20px; margin: 0; font-size: 14px; }
 .status dt { color: var(--muted); }
 .status dd { margin: 0; overflow-wrap: anywhere; }
@@ -180,13 +180,13 @@ input:focus-visible, .cm-content:focus-visible { outline: none; }
 .empty-hero { text-align: center; padding: 16vh 0 0; }
 .empty-hero h1 { font-size: 28px; margin: 0 0 12px; }
 .empty-hero p { color: var(--muted); margin: 0 0 24px; }
-.login-page { min-height: calc(100vh - 56px); display: grid; place-items: center; align-content: center; padding: 32px 0 12vh; }
-.login-card { width: min(520px, calc(100vw - 32px)); text-align: center; animation: fade-in .24s var(--ease); }
-.login-brand { display: grid; place-items: center; width: 44px; height: 44px; margin: 0 auto 18px; border-radius: 14px; background: var(--accent-soft); }
-.login-brand .brand-mark { display: block; width: 22px; height: 22px; }
-.login-card h1 { margin: 0 0 10px; font-size: 30px; line-height: 1.25; letter-spacing: -.03em; }
-.login-lead { margin: 0; color: var(--fg); font-size: 15px; }
-.login-note { margin: 5px 0 26px; color: var(--muted); font-size: 13px; }
+.welcome-page { min-height: calc(100vh - 56px); display: grid; place-items: center; align-content: center; padding: 32px 0 12vh; }
+.welcome-card { width: min(520px, calc(100vw - 32px)); text-align: center; animation: fade-in .24s var(--ease); }
+.welcome-brand { display: grid; place-items: center; width: 44px; height: 44px; margin: 0 auto 18px; border-radius: 14px; background: var(--accent-soft); }
+.welcome-brand .brand-mark { display: block; width: 22px; height: 22px; }
+.welcome-card h1 { margin: 0 0 10px; font-size: 30px; line-height: 1.25; letter-spacing: -.03em; }
+.welcome-lead { margin: 0; color: var(--fg); font-size: 15px; }
+.welcome-note { margin: 5px 0 26px; color: var(--muted); font-size: 13px; }
 .name-field { display: block; width: min(390px, 100%); margin: 0 auto; text-align: left; }
 .name-field > span:first-child { display: block; margin-bottom: 7px; color: var(--muted); font-size: 12px; font-weight: 650; }
 .name-row { display: flex; gap: 8px; }
@@ -194,8 +194,8 @@ input:focus-visible, .cm-content:focus-visible { outline: none; }
 .name-input::placeholder { color: var(--placeholder); }
 .name-input:hover { border-color: var(--field-line-hover); }
 .name-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
-.login-submit { flex: none; height: 46px; padding-inline: 18px; border-radius: 10px; }
-.login-storage { margin: 12px 0 0; color: var(--muted); font-size: 12px; }
+.name-submit { flex: none; height: 46px; padding-inline: 18px; border-radius: 10px; }
+.welcome-storage { margin: 12px 0 0; color: var(--muted); font-size: 12px; }
 .home-foot { display: flex; align-items: center; gap: 16px; margin-top: 56px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 13px; }
 .home-foot .muted { margin-left: auto; }
 .home-foot > .ghost:first-child { margin-left: -8px; }
@@ -450,12 +450,12 @@ input:focus-visible, .cm-content:focus-visible { outline: none; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 @media (max-width: 640px) { .main { padding: 18px 16px 40vh; } .editor-host { margin-left: 0; } .cm-foldGutter { display: none !important; } .search-trigger kbd { display: none; } }
 @media (max-width: 640px) {
-  .login-page { min-height: calc(100vh - 56px); align-content: start; padding-top: 14vh; }
-  .login-card h1 { font-size: 26px; }
-  .login-note { margin-bottom: 22px; }
+  .welcome-page { min-height: calc(100vh - 56px); align-content: start; padding-top: 14vh; }
+  .welcome-card h1 { font-size: 26px; }
+  .welcome-note { margin-bottom: 22px; }
   .name-input { flex: none; }
   .name-row { flex-direction: column; }
-  .login-submit { width: 100%; }
+  .name-submit { width: 100%; }
 }
 
 /* ---- デモ版 ---- */
@@ -484,8 +484,6 @@ input:focus-visible, .cm-content:focus-visible { outline: none; }
   .editor-host .cm-gutters { display: none !important; }
   .home-foot { flex-wrap: wrap; }
 }
-.cm-image.is-loading { min-height: 80px; background: var(--soft); border-radius: 8px; }
-.cm-image.is-missing::after { content: "画像を読み込めませんでした"; font-size: 12px; color: var(--muted); }
 
 /* ---- Copilot ---- */
 .copilot-trigger { display: inline-flex; align-items: center; gap: 6px; height: 32px; border: 0; background: none; color: var(--muted); border-radius: 8px; padding: 0 10px; font-size: 13px; cursor: pointer; transition: background .1s, color .1s; }
@@ -763,7 +761,7 @@ body.side-resizing, body.side-resizing * { cursor: col-resize !important; user-s
 .cm-image:hover .cm-image-tools button, .cm-image-tools:focus-within button { opacity: 1; }
 .cm-image-grip { position: absolute; right: 0; bottom: 0; width: 20px; height: 20px; border-radius: 8px 0; cursor: nwse-resize; touch-action: none; opacity: 0; transition: opacity .12s; background: linear-gradient(135deg, transparent 50%, var(--accent) 50%); }
 .cm-image:hover .cm-image-grip { opacity: .9; }
-.cm-image.is-uploading .cm-image-tools, .cm-image.is-uploading .cm-image-grip, .cm-image.is-missing .cm-image-grip { display: none; }
+.cm-image.is-uploading .cm-image-tools, .cm-image.is-uploading .cm-image-grip { display: none; }
 @media (hover: none) { .cm-image-tools button { opacity: .9; } .cm-image-grip { display: none; } }
 @media (pointer: coarse) { .cm-image-tools button { min-height: 36px; padding-inline: 12px; } }
 .cm-image-edit { position: absolute; top: 8px; right: 8px; padding: 3px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); color: var(--fg); font: 12px var(--font); opacity: 0; transition: opacity .12s; }

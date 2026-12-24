@@ -1,5 +1,5 @@
 import { useState } from "preact/hooks";
-import { rememberMine } from "../store";
+import { markMine } from "../store";
 import { colleagueEdits, resetDemo } from "./mockRemote";
 import { WELCOME_ID } from "./samples";
 
@@ -22,7 +22,7 @@ export function DemoBar({ pageId }: { pageId: string | null }) {
         onClick={() => {
           // ホームで押すと、自分が書いた「はじめに」を佐藤さんが更新する（🔔 のお知らせを見せる）
           const target = pageId ?? WELCOME_ID;
-          if (!pageId) rememberMine(WELCOME_ID);
+          if (!pageId) markMine(WELCOME_ID);
           colleagueEdits(target, LINES[n % LINES.length] ?? "");
           setN(n + 1);
           setNote(pageId ? "佐藤さんが末尾に追記中…" : "佐藤さんが「はじめに」を更新しました。右上の 🔔 を見てください");

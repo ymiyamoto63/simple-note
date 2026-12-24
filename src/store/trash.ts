@@ -12,18 +12,18 @@ export async function deletePage(id: string) {
   const edit = state.outbox.get(id);
   forgetPage(page);
   // まだ一度も保存していないページは、送らなければ済む（送っている最中だった分は sendOne が後始末する）
-  if (!page.itemId) dropOutbox(id);
+  if (page.etag === null) dropOutbox(id);
   else putOutbox(trashItem(page, edit));
   notify();
-  if (!page.itemId) return;
+  if (page.etag === null) return;
   state.saveState = "pending";
   await flushOutbox();
 }
 
-export async function restorePage(itemId: string): Promise<string | null> {
+export async function restorePage(id: string): Promise<string | null> {
   while (flushing) await new Promise((r) => setTimeout(r, 50)); // 削除を送っている最中なら、済むまで待つ
   // 削除がまだ届いていなければ、送るのをやめて手元で戻す
-  const queued = [...state.outbox.values()].find((o) => o.trash?.page.itemId === itemId);
+  const queued = state.outbox.get(id);
   if (queued?.trash) {
     const { page, edited } = queued.trash;
     putPage(page);
@@ -34,13 +34,12 @@ export async function restorePage(itemId: string): Promise<string | null> {
     scheduleFlush(0);
     return page.id;
   }
-  const p = await connected().restore(itemId);
+  const p = await connected().restore(id);
   if (!p) return null;
   if (state.outbox.get(p.id)?.trash) dropOutbox(p.id);
   applyRemote([p], [], { quiet: true });
-  connected().relay?.changed(p.id);
   return p.id;
 }
 
 export const listTrash = () => remoteP.then((r) => r.listTrash());
-export const purgePage = (itemId: string) => remoteP.then((r) => r.purge(itemId));
+export const purgePage = (id: string) => remoteP.then((r) => r.purge(id));

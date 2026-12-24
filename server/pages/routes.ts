@@ -3,6 +3,7 @@ import { normalizeWorkspace } from "../../shared/frontmatter.ts";
 import type { Db } from "../db.ts";
 import { removeFile } from "../files/remove.ts";
 import { jsonFields } from "../http/json.ts";
+import { oldPage } from "../http/oldScreens.ts";
 import { who } from "../http/user.ts";
 import type { Hub } from "../live.ts";
 
@@ -30,9 +31,9 @@ export function pageRoutes(app: Hono, db: Db, hub: Hub, dataDir: string) {
       Date.now(),
       b.keep === true,
     );
-    if (!res.ok) return c.json({ current: res.current }, 409);
+    if (!res.ok) return c.json({ current: res.current && oldPage(res.current) }, 409);
     hub.broadcast({ type: "changed", pageId: id }, c.req.header("x-client"));
-    return c.json({ etag: res.page.etag, itemId: id, updatedAt: res.page.updatedAt });
+    return c.json(oldPage({ id, etag: res.page.etag, updatedAt: res.page.updatedAt }));
   });
 
   app.delete("/api/pages/:id", (c) => {
@@ -41,12 +42,12 @@ export function pageRoutes(app: Hono, db: Db, hub: Hub, dataDir: string) {
     return c.body(null, 204);
   });
 
-  app.get("/api/trash", (c) => c.json(db.listTrash()));
+  app.get("/api/trash", (c) => c.json(db.listTrash().map(oldPage)));
   app.post("/api/trash/:id/restore", (c) => {
     const p = db.restore(c.req.param("id"));
     if (!p) return c.json({ error: "not found" }, 404);
     hub.broadcast({ type: "changed", pageId: p.id }, c.req.header("x-client"));
-    return c.json(p);
+    return c.json(oldPage(p));
   });
 
   // ゴミ箱のページを、30日を待たずに完全に消す。このページだけで使っていた添付も消す

@@ -1,5 +1,5 @@
 /** 表示幅（全角は2） */
-export function width(s: string) {
+function width(s: string) {
   let w = 0;
   for (const ch of s) {
     const c = ch.codePointAt(0) ?? 0;

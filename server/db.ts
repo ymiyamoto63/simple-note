@@ -35,7 +35,6 @@ const toPage = (r: Row): Page => ({
   folder: r.folder,
   pinned: !!r.pinned,
   etag: String(r.version),
-  itemId: r.id,
   updatedBy: r.updated_by,
   createdAt: r.created_at,
   updatedAt: r.updated_at,
@@ -200,7 +199,7 @@ export class Db {
 
   listTrash(): TrashItem[] {
     const rows = this.sql.prepare("SELECT id, title, deleted_at, deleted_by FROM pages WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC").all() as Row[];
-    return rows.map((r) => ({ itemId: r.id, title: r.title, deletedAt: r.deleted_at ?? 0, deletedBy: r.deleted_by ?? "" }));
+    return rows.map((r) => ({ id: r.id, title: r.title, deletedAt: r.deleted_at ?? 0, deletedBy: r.deleted_by ?? "" }));
   }
 
   /** ゴミ箱に30日あったページと、その履歴を消す。files は、もうどのページでも使っていない添付 */
@@ -298,7 +297,7 @@ export class Db {
 
   versions(id: string): VersionMeta[] {
     const rows = this.sql.prepare("SELECT id, author, created_at FROM versions WHERE page_id = ? ORDER BY created_at DESC LIMIT 200").all(id) as { id: number; author: string; created_at: number }[];
-    return rows.map((r) => ({ id: String(r.id), author: r.author, createdAt: r.created_at, count: 1 }));
+    return rows.map((r) => ({ id: String(r.id), author: r.author, createdAt: r.created_at }));
   }
   version(id: string, vid: string) {
     return (this.sql.prepare("SELECT title, body FROM versions WHERE page_id = ? AND id = ?").get(id, Number(vid)) as { title: string; body: string } | undefined) ?? null;

@@ -93,7 +93,7 @@ function unquote(raw: string): string {
 }
 
 /** YAML の二重引用符の文字列。YAML に生で書けない制御文字も \u… にする */
-export const quote = (s: string) => JSON.stringify(s).replace(/[\u007f-\u009f\u2028\u2029\ufeff\ufffe\uffff]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+const quote = (s: string) => JSON.stringify(s).replace(/[\u007f-\u009f\u2028\u2029\ufeff\ufffe\uffff]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
 
 const QUOTED = String.raw`"(?:[^"\\]|\\.)*"|'(?:[^']|'')*'`;
 const PLAIN = String.raw`(?:[^\s,\[\]{}"'#&*!|>%@\x60:?-]|[-:?](?=[^\s,\[\]{}]))(?:[^,\[\]{}#:]|:(?=[^\s,\[\]{}])|(?<=\S)#)*`;

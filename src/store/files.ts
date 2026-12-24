@@ -17,4 +17,3 @@ export async function removeFile(id: string, name: string) {
 }
 
 export const uploadFile = (file: Blob, name: string) => remoteP.then((r) => r.upload(file, name));
-export const fileUrl = (rel: string) => remoteP.then((r) => r.fileUrl(rel));
