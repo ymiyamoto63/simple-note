@@ -2,6 +2,7 @@ import { currentCompletions, selectedCompletionIndex, setSelectedCompletion, sta
 import { Prec } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
 import { editorEnv } from "./env";
+import { diagramCode, findDiagrams, type Diagram } from "./diagrams";
 import { openCell } from "./tableEdit";
 import { fold, fuzzyScore } from "../lib/normalize";
 import { dueChoices } from "../lib/due";
@@ -33,7 +34,7 @@ export const ITEMS: Item[] = [
   { label: "コード", keys: "code codeblock こーど コード", code: "Digit8", keyLabel: "8", kind: "block", insert: "```|\n\n```" },
   { label: "ページリンク", keys: "link page りんく リンク ページ ページへのリンク", code: "Digit9", keyLabel: "9", kind: "inline", insert: "[[|" },
   { label: "表", keys: "table hyou ひょう 表 テーブル", code: "KeyT", keyLabel: "T", kind: "block", insert: "| 項目 | 内容 |\n| --- | --- |\n| | |" },
-  { label: "Mermaid 図", keys: "mermaid diagram chart graph ず 図 フローチャート", code: "KeyG", keyLabel: "G", kind: "block", insert: "```mermaid\nflowchart LR\n  A[開始] --> B[|終了]\n```" },
+  { label: "図", keys: "mermaid diagram chart graph ず 図", code: "KeyG", keyLabel: "G", kind: "block", insert: "```mermaid\n|\n```" },
   { label: "引用", keys: "quote いんよう 引用", code: "KeyQ", keyLabel: "Q", kind: "prefix", insert: "> " },
   { label: "区切り線", keys: "hr divider line くぎり 区切り", code: "Minus", keyLabel: "-", kind: "block", insert: "---\n|" },
   { label: "画像・ファイル", keys: "image picture file upload がぞう 画像 ふぁいる ファイル 添付", code: "KeyP", keyLabel: "P", kind: "inline", insert: "upload" },
@@ -92,11 +93,19 @@ function applyItem(item: Item, view: EditorView, from: number, to: number, wrap 
     setTimeout(() => openCell(view, line, 0)); // / メニューが閉じて、表が描かれてから
     return;
   }
-  applySnippet(view, from, to, item.insert);
-  if (item.label === "コード" || item.label === "期限") askCodeLang(view);
+  // 本文の最後に図を入れる時は、図の外に出られるよう下に1行足す（カーソルが中にある間は文字のまま）
+  applySnippet(view, from, to, item.insert + (item.label === "図" && doc.length === to ? "\n" : ""));
+  if (item.label === "コード" || item.label === "期限" || item.label === "図") askCodeLang(view);
 }
 
-/** ``` の直後で言語、〆 の直後で日付の候補を開く（/ メニューの確定処理が終わってから） */
+/** 図のひな形を入れる。/ メニューで「ER図」のように種類の名前を打った時に使う */
+function applyDiagram(d: Diagram, view: EditorView, from: number, to: number) {
+  const { text, cursor } = diagramCode(d);
+  const open = "```mermaid\n";
+  view.dispatch({ changes: { from, to, insert: `${open}${text}\n\`\`\`${view.state.doc.length === to ? "\n" : ""}` }, selection: { anchor: from + open.length + cursor } });
+}
+
+/** ``` の直後で言語、空の図の中で図の種類、〆 の直後で日付の候補を開く（/ メニューの確定処理が終わってから） */
 const askCodeLang = (view: EditorView) => setTimeout(() => view.hasFocus && startCompletion(view));
 
 const MARKER = /^(\s*)(#{1,6} |[-*+] \[[ xX]\] |[-*+] |\d+[.)] |> )?/;
@@ -196,21 +205,18 @@ export function slashSource(ctx: CompletionContext): CompletionResult | null {
   if ((before.match(/^```/gm) ?? []).length % 2 === 1) return null;
   const q = fold(ctx.state.doc.sliceString(slashAt + 1, ctx.pos));
   const items = ITEMS.map((it) => ({ it, s: q ? Math.max(fuzzyScore(q, fold(it.label)), fuzzyScore(q, fold(it.keys))) : 1 }))
-    .filter((x) => x.s > 0)
-    .sort((a, b) => b.s - a.s);
-  if (!items.length) return null;
+    .filter((x) => x.s > 0);
+  // 図の種類は、何か打った時だけ混ぜる（/ だけの時は、全項目がスクロールなしで見える数に保つ）
+  const kinds = q ? findDiagrams(q) : [];
+  const found = [
+    ...items.map(({ it, s }) => ({ s, label: it.label, detail: shortcutLabel(it), apply: (view: EditorView, from: number, to: number) => applyItem(it, view, from, to) })),
+    ...kinds.map(({ d, s }) => ({ s, label: d.label, detail: "図", apply: (view: EditorView, from: number, to: number) => applyDiagram(d, view, from, to) })),
+  ].sort((a, b) => b.s - a.s);
+  if (!found.length) return null;
   return {
     from: slashAt,
     filter: false,
-    options: items.map(
-      ({ it }, i): Completion => ({
-        label: it.label,
-        detail: shortcutLabel(it),
-        type: "slash",
-        boost: -i,
-        apply: (view, _c, from, to) => applyItem(it, view, from, to),
-      }),
-    ),
+    options: found.map(({ label, detail, apply }, i): Completion => ({ label, detail, type: "slash", boost: -i, apply: (view, _c, from, to) => apply(view, from, to) })),
   };
 }
 

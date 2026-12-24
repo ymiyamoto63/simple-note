@@ -301,10 +301,10 @@ input:focus-visible, .cm-content:focus-visible { outline: none; }
 .cm-table th, .cm-table td { border: 1px solid var(--line); padding: 6px 12px; vertical-align: top; }
 .cm-table th { background: var(--soft); font-weight: 600; }
 .cm-table code { font-family: var(--mono); font-size: .9em; background: var(--code-bg); padding: 0 3px; border-radius: 3px; }
-.cm-mermaid { display: flex; justify-content: center; margin: 8px 0; padding: 12px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line); cursor: pointer; min-height: 60px; }
+.cm-mermaid { display: flex; justify-content: center; margin: 8px 0; padding: 12px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line); cursor: zoom-in; min-height: 60px; position: relative; }
 .cm-mermaid svg { max-width: 100%; height: auto; }
 .cm-mermaid.is-loading { color: var(--muted); font-size: 13px; align-items: center; }
-.cm-mermaid.is-error { color: var(--warn); font-size: 13px; justify-content: flex-start; }
+.cm-mermaid.is-error { cursor: pointer; color: var(--warn); font-size: 13px; justify-content: flex-start; }
 
 .cm-tooltip.cm-tooltip-autocomplete { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); box-shadow: var(--shadow); padding: 4px; overflow: hidden; animation: pop .1s var(--ease); }
 .cm-tooltip.cm-tooltip-autocomplete > ul { font-family: var(--font); max-height: 320px; }
@@ -404,6 +404,7 @@ input:focus-visible, .cm-content:focus-visible { outline: none; }
 /* ---- テンプレート・バックリンク・お知らせ ---- */
 .templates { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 8px; font-size: 13px; }
 .templates button { border: 1px solid var(--line); background: var(--panel); color: var(--fg); border-radius: 999px; padding: 3px 12px; cursor: pointer; font: inherit; }
+.templates .is-more { border-style: dashed; color: var(--muted); }
 .templates button:hover { border-color: var(--accent); background: var(--accent-soft); }
 .backlinks .backlink { display: flex; flex-direction: column; padding: 6px 0; text-decoration: none; color: inherit; }
 .backlink-title { color: var(--link); }
@@ -582,7 +583,7 @@ body.side-resizing, body.side-resizing * { cursor: col-resize !important; user-s
 .cm-image { position: relative; width: fit-content; max-width: 100%; }
 .cm-image img { cursor: zoom-in; }
 .cm-image-edit { position: absolute; top: 8px; right: 8px; padding: 3px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); color: var(--fg); font: 12px var(--font); opacity: 0; transition: opacity .12s; }
-.cm-image:hover .cm-image-edit, .cm-image-edit:focus-visible { opacity: 1; }
+.cm-image:hover .cm-image-edit, .cm-mermaid:hover .cm-image-edit, .cm-image-edit:focus-visible { opacity: 1; }
 @media (hover: none) { .cm-image-edit { opacity: .85; } }
 .cm-image.is-uploading .cm-image-edit { display: none; }
 .image-view { position: fixed; inset: 0; z-index: 80; display: flex; padding: 24px; overflow: auto; background: rgba(12, 13, 16, .86); animation: fade-in .12s; }
@@ -591,6 +592,14 @@ body.side-resizing, body.side-resizing * { cursor: col-resize !important; user-s
 .image-view.is-actual img { max-width: none; max-height: none; cursor: zoom-out; }
 .image-view-bar { position: fixed; top: 14px; right: 14px; display: flex; gap: 6px; }
 .image-view-bar .icon, .image-view-bar .icon:hover { width: 38px; height: 38px; background: rgba(40, 42, 48, .9); color: #fff; }
+
+/* ---- 図の拡大 ---- */
+.diagram-view { position: fixed; inset: 0; z-index: 80; background: var(--bg); animation: fade-in .12s; }
+.diagram-view-box { position: absolute; inset: 0; display: flex; padding: 64px 24px 24px; overflow: auto; }
+.diagram-view-svg { flex: none; margin: auto; cursor: grab; user-select: none; }
+.diagram-view-svg:active { cursor: grabbing; }
+.diagram-view-svg svg { display: block; width: 100%; height: 100%; max-width: none !important; }
+.diagram-view-fit { height: 38px; padding: 0 12px; border: 0; border-radius: 8px; background: rgba(40, 42, 48, .9); color: #fff; font: 13px var(--font); }
 
 /* ---- ページ内検索 ---- */
 .find-panel { padding: 8px 10px; font: 13px var(--font); }
@@ -610,7 +619,7 @@ body.side-resizing, body.side-resizing * { cursor: col-resize !important; user-s
 /* ---- 印刷（題名と本文だけ） ---- */
 @page { margin: 16mm; }
 @media print {
-  .topbar, .sidebar, .side-backdrop, .banner, .demo-bar, .toast, .page-meta, .toc, .toc.is-open, .changes, .conflict, .templates, .backlinks, .drawer-backdrop, .image-view, .palette-backdrop, .cm-gutters, .cm-panels, .cm-table-tools, .cm-image-edit, .cm-placeholder, .cm-cursorLayer, .cm-selectionLayer { display: none !important; }
+  .topbar, .sidebar, .side-backdrop, .banner, .demo-bar, .toast, .page-meta, .toc, .toc.is-open, .changes, .conflict, .templates, .backlinks, .drawer-backdrop, .image-view, .diagram-view, .palette-backdrop, .cm-gutters, .cm-panels, .cm-table-tools, .cm-image-edit, .cm-placeholder, .cm-cursorLayer, .cm-selectionLayer { display: none !important; }
   .main, .main:has(> .page-layout > .toc) { max-width: none; margin: 0; padding: 0; }
   .main-wrap { container-type: normal; }
   .page-layout, .page-layout:has(> .toc) { display: block; }

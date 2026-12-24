@@ -654,6 +654,12 @@ class MermaidWidget extends WidgetType {
       const show = (svg: string) => {
         el.classList.remove("is-loading", "is-error", "is-drawing");
         el.innerHTML = svg;
+        const edit = document.createElement("button");
+        edit.type = "button";
+        edit.className = "cm-image-edit";
+        edit.textContent = "編集";
+        edit.title = "図の Markdown を編集";
+        el.append(edit);
       };
       const cached = svgCache.get(svgKey(theme, this.code));
       if (cached) return show(cached);
@@ -678,9 +684,12 @@ class MermaidWidget extends WidgetType {
     };
     draw();
     mermaidStop.set(el, onThemeChange(draw));
-    el.onmousedown = (e) => {
-      e.preventDefault();
-      view.dispatch({ selection: { anchor: this.from + 1 }, userEvent: "select.pointer" });
+    // クリックは拡大。Markdown の編集は右上のボタンから。描けなかった図は、直せるようにクリックで編集に入る
+    el.onmousedown = (e) => e.button === 0 && e.preventDefault();
+    el.onclick = (e) => {
+      const svg = (e.target as Element).closest(".cm-image-edit") ? null : el.querySelector("svg");
+      if (svg) return view.state.facet(editorEnv).openDiagram(svg.outerHTML);
+      view.dispatch({ selection: { anchor: view.posAtDOM(el) + 1 }, userEvent: "select.pointer" });
       view.focus();
     };
     return el;
