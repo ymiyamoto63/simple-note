@@ -462,7 +462,8 @@ class TableWidget extends WidgetType {
           td.dataset.rowAgg = "true";
           td.style.textAlign = "right";
           td.title = `行方向の${AGG_LABEL[st.rowAgg]}。クリックで切り替え`;
-          td.innerHTML = `<span class="cm-agg-label">${AGG_LABEL[st.rowAgg]}</span> ${value === null ? "—" : esc(formatNum(value, info, st.rowAgg))}`;
+          // 何の集計かは列の見出し（行集計: 合計）にあるので、マスには数字だけ
+          td.textContent = value === null ? "—" : formatNum(value, info, st.rowAgg);
           tr.appendChild(td);
         }
         tbody.appendChild(tr);

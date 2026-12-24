@@ -45,9 +45,11 @@ test("リンク先から戻ると読んでいた位置に戻り、リンク先�
   await write(page, uniqueTitle("リンク元"), `${paragraphs(60)}\n\n[${to}](${target})\n\n${paragraphs(60, "後")}`);
   const link = editor(page).locator(".cm-link", { hasText: to });
   await page.evaluate("document.activeElement.blur()");
+  // 上の帯の下に隠れた位置だと、クリック前に Playwright がリンクを見える所へ動かして位置がずれるので、帯より下に来るまで送る
   await expect(async () => {
     await page.mouse.wheel(0, -400);
     await expect(link).toBeInViewport({ timeout: 200 });
+    expect((await link.boundingBox())!.y).toBeGreaterThan(80);
   }).toPass();
   await page.waitForTimeout(200);
   const before = (await link.boundingBox())!.y;
