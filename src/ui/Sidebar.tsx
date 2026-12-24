@@ -1,5 +1,6 @@
 import { Icon } from "./icons";
-import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { createPortal } from "preact/compat";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { Page } from "../../shared/types";
 import { normalizeWorkspace } from "../../shared/frontmatter";
 import { navigate } from "../lib/router";
@@ -11,6 +12,7 @@ import { useStore } from "../lib/useStore";
 import { newPage } from "./App";
 import { errorText } from "../lib/errorText";
 import { toast } from "./toast";
+import { useDismiss } from "./useDismiss";
 import { useDone } from "./useDone";
 import { isMac, isTypingTarget } from "./util";
 
@@ -51,6 +53,8 @@ export function Sidebar({ currentId, onNavigate, onResize }: { currentId: string
   const [adding, setAdding] = useState(false);
   /** 子ワークスペースの名前を入れている親 */
   const [addingIn, setAddingIn] = useState<string | null>(null);
+  /** 「⋯」のメニューを開いているワークスペースと、出す位置 */
+  const [menu, setMenu] = useState<WsMenuAt | null>(null);
   const [dropAt, setDropAt] = useState<string | null>(null);
   const [selected, setSelected] = useState(new Set<string>());
   const [copied, markCopied] = useDone();
@@ -341,7 +345,7 @@ export function Sidebar({ currentId, onNavigate, onResize }: { currentId: string
           <NameInput initial={n.name} onDone={(v) => (v === null ? setRenaming(null) : rename(n.path, v))} />
         ) : (
           <div
-            class="ws-row"
+            class={"ws-row" + (menu?.path === n.path ? " is-menu" : "")}
             data-ws={n.path}
             draggable
             onDragStart={(e) => {
@@ -373,27 +377,6 @@ export function Sidebar({ currentId, onNavigate, onResize }: { currentId: string
             </button>
             <button
               class="ws-act"
-              title="名前を変える"
-              onClick={(e) => {
-                e.stopPropagation();
-                setRenaming(n.path);
-              }}
-            >
-              <Icon name="pencil" size={14} />
-            </button>
-            <button
-              class="ws-act"
-              title="この中にワークスペースを作る"
-              onClick={(e) => {
-                e.stopPropagation();
-                setAddingIn(n.path);
-                if (!isOpen) toggle(n.path);
-              }}
-            >
-              <Icon name="folderPlus" size={15} />
-            </button>
-            <button
-              class="ws-act"
               title="このワークスペースにページを作る"
               onClick={(e) => {
                 e.stopPropagation();
@@ -403,15 +386,18 @@ export function Sidebar({ currentId, onNavigate, onResize }: { currentId: string
               <Icon name="plus" size={15} />
             </button>
             <button
-              class="ws-act"
-              title="ワークスペースを削除"
-              aria-label={`ワークスペース「${n.path}」を削除`}
+              class="ws-act ws-more-act"
+              title="名前の変更・削除など"
+              aria-label={`ワークスペース「${n.path}」のメニュー`}
+              aria-haspopup="menu"
+              aria-expanded={menu?.path === n.path}
               onClick={(e) => {
                 e.stopPropagation();
-                removeWorkspace(n.path);
+                const r = e.currentTarget.getBoundingClientRect();
+                setMenu(menu?.path === n.path ? null : { path: n.path, x: r.left, y: r.bottom + 4, from: e.currentTarget });
               }}
             >
-              <Icon name="trash" size={14} />
+              <Icon name="more" size={15} />
             </button>
           </div>
         )}
@@ -486,6 +472,23 @@ export function Sidebar({ currentId, onNavigate, onResize }: { currentId: string
           {open.has(LOOSE) && <div class="ws-children">{pageLinks(LOOSE, tree.loose)}</div>}
         </div>
       )}
+      {menu && (
+        <WsMenu
+          at={menu}
+          onClose={() => setMenu(null)}
+          items={[
+            { label: "名前を変える", run: () => setRenaming(menu.path) },
+            {
+              label: "この中にワークスペースを作る",
+              run: () => {
+                setAddingIn(menu.path);
+                if (!open.has(menu.path)) toggle(menu.path);
+              },
+            },
+            { label: "ワークスペースを削除", danger: true, run: () => removeWorkspace(menu.path) },
+          ]}
+        />
+      )}
       {!tree.roots.length && !adding && <p class="side-empty">ページの置き場所を作れます。上の ＋ から。中に入れ子のワークスペースも作れます。</p>}
       <div class="side-foot">
         {[
@@ -525,6 +528,62 @@ export function Sidebar({ currentId, onNavigate, onResize }: { currentId: string
         }}
       />
     </nav>
+  );
+}
+
+type WsMenuAt = { path: string; x: number; y: number; from: HTMLElement };
+
+/** ワークスペースの「⋯」メニュー。左メニューの幅で切れないように、画面の一番外側に出す */
+function WsMenu({ at, items, onClose }: { at: WsMenuAt; items: { label: string; danger?: boolean; run: () => void }[]; onClose: () => void }) {
+  const el = useRef<HTMLDivElement>(null);
+  useDismiss(
+    true,
+    () => {
+      onClose();
+      if (el.current?.contains(document.activeElement)) at.from.focus();
+    },
+    ".ws-menu, .ws-more-act",
+  );
+  useLayoutEffect(() => {
+    const box = el.current!;
+    const r = box.getBoundingClientRect();
+    box.style.left = `${Math.max(8, Math.min(at.x, innerWidth - r.width - 8))}px`;
+    box.style.top = `${Math.max(8, Math.min(at.y, innerHeight - r.height - 8))}px`;
+    box.querySelector("button")?.focus({ preventScroll: true });
+    // 左メニューを動かすと、開いた行から離れてしまうので閉じる
+    addEventListener("scroll", onClose, true);
+    return () => removeEventListener("scroll", onClose, true);
+  }, [at]);
+  return createPortal(
+    <div
+      class="menu ctx-menu ws-menu"
+      role="menu"
+      tabIndex={-1}
+      ref={el}
+      onKeyDown={(e) => {
+        const step = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
+        if (!step) return;
+        e.preventDefault();
+        const all = [...el.current!.querySelectorAll("button")];
+        all[(all.indexOf(document.activeElement as HTMLButtonElement) + step + all.length) % all.length].focus();
+      }}
+    >
+      {items.map((it) => (
+        <button
+          key={it.label}
+          type="button"
+          role="menuitem"
+          class={it.danger ? "danger" : ""}
+          onClick={() => {
+            onClose();
+            it.run();
+          }}
+        >
+          {it.label}
+        </button>
+      ))}
+    </div>,
+    document.body,
   );
 }
 
