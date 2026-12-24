@@ -154,6 +154,9 @@ test("ドラッグすると札が浮いて付いてきて、移すと消え、�
   await page.locator(".folder-input").fill(ws);
   await page.locator(".folder-input").press("Enter");
   await createFromPalette(page, title);
+  // ページから作ると今いるワークスペースに入るので、未分類に戻してから始める
+  await page.locator(".folder-input").fill("");
+  await page.locator(".folder-input").press("Enter");
   const row = page.locator(".ws-page-row", { hasText: title });
   const target = page.locator(`.ws-row[data-ws="${ws}"]`);
   const grab = async () => {
