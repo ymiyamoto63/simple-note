@@ -1,7 +1,12 @@
 import { syntaxTree } from "@codemirror/language";
 import type { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
+import { isolateHistory } from "@codemirror/commands";
+import { editorEnv } from "./env";
 import { insertFiles } from "./complete";
+import { okfRange } from "./okf";
+import { OWN_HTML } from "../lib/ownHtml";
+import { linkTo, shortLink } from "../lib/pasteUrl";
 import { looksLikeTsv, tsvToMarkdown } from "../lib/table";
 import { htmlToMarkdown, looksLikeRichHtml } from "../lib/htmlToMarkdown";
 
@@ -12,13 +17,21 @@ addEventListener("keyup", (e) => (shiftHeld = e.shiftKey), true);
 const URL_RE = /^https?:\/\/\S+$/;
 
 /** コードブロックの中身か（``` の行は含まない） */
-function inCodeBlock(state: EditorState, pos: number) {
+export function inCodeBlock(state: EditorState, pos: number) {
   let node: ReturnType<typeof syntaxTree>["topNode"] | null = syntaxTree(state).resolveInner(pos, -1);
   while (node && node.name !== "FencedCode") node = node.parent;
   if (!node) return false;
   const line = state.doc.lineAt(pos).number;
   const closed = node.getChildren("CodeMark").length > 1;
   return line > state.doc.lineAt(node.from).number && (!closed || line < state.doc.lineAt(node.to).number);
+}
+
+/** URL をそのまま書く所か（リンクのかっこの中、引用符の中、行内のコード、先頭のメタデータ） */
+function inUrlPlace(state: EditorState, pos: number) {
+  if (pos < (okfRange(state.doc)?.body ?? 0) || /(?:\]\(|["'<=`])$/.test(state.sliceDoc(Math.max(0, pos - 2), pos))) return true;
+  for (let n: ReturnType<typeof syntaxTree>["topNode"] | null = syntaxTree(state).resolveInner(pos, -1); n; n = n.parent)
+    if (/^(?:Link|Image|InlineCode|HTMLTag)$/.test(n.name) && pos > n.from && pos < n.to) return true;
+  return false;
 }
 
 export const pasteHandlers = EditorView.domEventHandlers({
@@ -41,8 +54,26 @@ export const pasteHandlers = EditorView.domEventHandlers({
       const label = view.state.doc.sliceString(sel.from, sel.to);
       if (!label.includes("\n")) {
         e.preventDefault();
-        const insert = `[${label}](${text.trim()})`;
+        const insert = linkTo(label, text.trim());
         view.dispatch({ changes: { from: sel.from, to: sel.to, insert }, selection: { anchor: sel.from + insert.length } });
+        return true;
+      }
+    }
+    // URL だけを貼った時は、短いリンクにする。Shift 付きか、Ctrl+Z を1回押すと URL のまま
+    if (!shiftHeld && sel.empty && URL_RE.test(text.trim()) && !inUrlPlace(view.state, sel.from)) {
+      const url = text.trim();
+      const pages = view.state.facet(editorEnv).pages;
+      const link = shortLink(url, (id) => [...pages()].find((p) => p.id === id));
+      if (link) {
+        e.preventDefault();
+        view.dispatch({ changes: { from: sel.from, insert: url }, selection: { anchor: sel.from + url.length }, userEvent: "input.paste" });
+        view.dispatch({
+          changes: { from: sel.from, to: sel.from + url.length, insert: link },
+          selection: { anchor: sel.from + link.length },
+          annotations: isolateHistory.of("full"),
+          scrollIntoView: true,
+          userEvent: "input",
+        });
         return true;
       }
     }
@@ -62,7 +93,7 @@ export const pasteHandlers = EditorView.domEventHandlers({
     }
     // Copilot の回答・Web ページ・Word などの書式付きの文章は Markdown にする。Shift 付きで貼ると文字だけ
     const html = shiftHeld ? "" : dt.getData("text/html");
-    if (html && looksLikeRichHtml(html)) {
+    if (html && !html.includes(OWN_HTML) && looksLikeRichHtml(html)) {
       const md = htmlToMarkdown(html);
       if (md) {
         e.preventDefault();

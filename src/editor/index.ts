@@ -10,6 +10,8 @@ import { finishCell } from "./tableEdit";
 import { searchPanel } from "./searchPanel";
 import { tags as t } from "@lezer/highlight";
 import { editorEnv, type EditorEnv } from "./env";
+import { copyHtml } from "./copyHtml";
+import { moveLines } from "./moveLines";
 import { livePreview } from "./livePreview";
 import { blocks, hideRaw, loadToggleState, revealEffects } from "./blocks";
 import { dueSource, mentionSource, slashKeys, slashSource, wikiSource } from "./complete";
@@ -127,6 +129,8 @@ export function createEditor(opts: { parent: HTMLElement; doc: string; env: Edit
     fullwidthInput,
     japaneseWords,
     pasteHandlers,
+    copyHtml,
+    moveLines,
     copilotMenu,
     voiceInput,
     formatKeys,

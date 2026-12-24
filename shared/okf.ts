@@ -1,3 +1,5 @@
+import { byText } from "./collate.ts";
+
 /**
  * OKF（Open Knowledge Format）v0.3 のメタデータ。Markdown の先頭に --- で挟んだ YAML で書く。
  * 仕様: https://github.com/open-knowledge-format/open-knowledge-format/blob/main/SPEC.md
@@ -225,7 +227,7 @@ export function toOkfFile(p: OkfPage): string {
 /** 書き出し先のいちばん上に置く index.md（仕様 §8）。ワークスペースごとのページの一覧 */
 export function okfIndex(pages: { path: string; title: string; workspace: string | null; description: string }[]): string {
   const groups = new Map<string, string[]>();
-  const sorted = [...pages].sort((a, b) => (a.workspace ?? "").localeCompare(b.workspace ?? "", "ja") || a.title.localeCompare(b.title, "ja") || (a.path < b.path ? -1 : 1));
+  const sorted = [...pages].sort((a, b) => byText(a.workspace ?? "", b.workspace ?? "") || byText(a.title, b.title) || (a.path < b.path ? -1 : 1));
   for (const p of sorted) {
     const name = p.workspace ?? "未分類";
     const text = (p.title || "無題").replace(/[\\[\]]/g, "\\$&").replace(/\s+/g, " ");

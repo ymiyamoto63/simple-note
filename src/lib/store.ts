@@ -1,3 +1,4 @@
+import { byText } from "../../shared/collate";
 import { renameLinks } from "./links";
 import { normalizeWorkspace } from "../../shared/frontmatter";
 import { folderAfterWorkspaceDeletion, movedFolder } from "./workspace";
@@ -503,7 +504,7 @@ function followRename(id: string, from: string) {
 
 // ---- テンプレート: 「テンプレート」フォルダのページ ----
 export const TEMPLATE_FOLDER = "テンプレート";
-export const templates = () => [...state.pages.values()].filter((p) => p.folder === TEMPLATE_FOLDER).sort((a, b) => a.title.localeCompare(b.title, "ja"));
+export const templates = () => [...state.pages.values()].filter((p) => p.folder === TEMPLATE_FOLDER).sort((a, b) => byText(a.title, b.title));
 /** {{日付}} {{時刻}} {{名前}} {{タイトル}} を埋める */
 export function fillTemplate(body: string, title: string, now = new Date()) {
   const p = (n: number) => String(n).padStart(2, "0");

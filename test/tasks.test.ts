@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { countCombo, breakCombo } from "../src/lib/feel";
 import { artOf } from "../src/ui/DayArt";
 import { changedSpots } from "../src/lib/merge";
-import { mentions, mentionText, peopleOf } from "../src/lib/people";
-import { isMyTask, listDone, listProgress, parseTasks, setTask } from "../src/lib/tasks";
+import { mentions, mentionText, ownerFinder, peopleOf } from "../src/lib/people";
+import { isMyTask, listDone, listProgress, pageOwners, parseTasks, setTask } from "../src/lib/tasks";
 
 const people = ["佐藤", "佐藤太郎", "山田 花子", "sato"];
 
@@ -103,5 +103,23 @@ describe("連続チェックと今日の一枚", () => {
     expect(of(24, 0)).toEqual(of(24, 23));
     const seen = Array.from({ length: 30 }, (_, i) => of(1 + i)).map((a) => `${a.scene}/${a.sky}`);
     expect(new Set(seen).size).toBe(30);
+  });
+});
+
+describe("やることの担当者", () => {
+  const find = ownerFinder(people);
+  const owners = (raw: string, body = "") => pageOwners(body, find)(raw);
+  it("@名前 と末尾の（名前）を拾い、@名前 の読み方は「自分の分」と同じ", () => {
+    expect(owners("- [ ] 送る @佐藤さん @山田 花子 へ")).toEqual(["佐藤", "山田 花子"]);
+    expect(owners("- [ ] 送る（佐藤）〆12/25")).toEqual(["佐藤"]);
+    for (const raw of ["@佐藤太郎さん", "a@sato.example.com", "@satoshi", "@sato: x", "＠佐藤 確認", "@山田花子へ", "なし"])
+      for (const me of people) expect([raw, me, owners(raw).includes(me)]).toEqual([raw, me, isMyTask(raw, me, people)]);
+  });
+  it("まだ使っていない人は、@ か、参加者に書いた名前なら拾う。注釈は人とみなさない", () => {
+    expect(owners("- [ ] 見積 @田中さんが確認")).toEqual(["田中"]);
+    expect(owners("- [ ] 見積（田中）", "参加者：佐藤、田中\n\n- [ ] 見積（田中）")).toEqual(["田中"]);
+    expect(owners("- [ ] 見積（田中）", "## 参加者\n- 佐藤\n- 田中\n## TODO")).toEqual(["田中"]);
+    expect(owners("- [ ] 見積（田中）", "## 宿題\n\n- [ ] 見積（田中）")).toEqual(["田中"]);
+    expect(owners("- [ ] 見積（任意）", "参加者：佐藤\n\n## TODO\n- [ ] 見積（任意）")).toEqual([]);
   });
 });

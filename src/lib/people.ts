@@ -1,3 +1,4 @@
+import { byText } from "../../shared/collate";
 import { fold } from "./normalize";
 
 /** 本文の @名前。名前は各自がブラウザで入れたもの（空白の有無・全角半角の違いは区別しない） */
@@ -16,7 +17,7 @@ export function peopleOf(pages: Iterable<{ updatedBy: string }>, me = ""): strin
   };
   if (me) add(me);
   for (const p of pages) add(p.updatedBy);
-  return [...out.values()].sort((a, b) => a.localeCompare(b, "ja"));
+  return [...out.values()].sort(byText);
 }
 
 /**
@@ -56,3 +57,30 @@ function charAfter(t: string, from: number, name: string) {
 /** 自分を呼んでいる行 */
 export const mentionLines = (body: string, me: string, people: Iterable<string>) =>
   /[@＠]/.test(body) ? body.split("\n").filter((l) => mentions(l, me, people)) : [];
+
+/** @ の後ろの、まだこのアプリを使っていない人の名前（漢字・カタカナ・英字の続き）。「@田中さんが確認」は「田中」 */
+const UNKNOWN = /^(?:[\p{sc=Han}\p{sc=Katakana}ー々]+|[A-Za-z][\w.-]*)/u;
+
+/**
+ * 1行を渡すと、その行の担当者の名前を返す関数を作る。@名前 と、末尾の「（名前）」（tail に渡す）を見る。
+ * @名前 の読み方は mentions と同じ。全ページのやることを一度に分けるので、名前の下ごしらえは先に済ませる
+ */
+export function ownerFinder(people: Iterable<string>) {
+  const known = [...people].map((name) => ({ name, key: compact(plain(name)) })).sort((a, b) => b.key.length - a.key.length);
+  const byKey = new Map(known.map((k) => [k.key, k.name]));
+  return (raw: string, tail?: { name: string; trusted: boolean }): string[] => {
+    const out = new Map<string, string>();
+    const add = (name: string) => out.set(compact(name), byKey.get(compact(name)) ?? name);
+    // 「（確認）」のような注釈を人とみなさないよう、知らない名前は確かな時だけ
+    if (tail && (byKey.has(compact(plain(tail.name))) || tail.trusted)) add(plain(tail.name));
+    for (const m of raw.matchAll(/(?<![\w.-])[@＠]/g)) {
+      const after = raw.slice(m.index + 1, m.index + 80);
+      const t = fold(after);
+      const rest = t.replace(/[ 　\t]+/g, (s, i: number) => (i === 0 ? s : ""));
+      const hit = known.find((k) => k.key && rest.startsWith(k.key) && !(/[a-z0-9]$/.test(k.key) && /[a-z0-9_]/.test(charAfter(t, 0, k.key))));
+      const name = hit?.name ?? UNKNOWN.exec(after)?.[0].replace(/(?<=.)[様君氏殿]$/, "");
+      if (name) add(name);
+    }
+    return [...out.values()];
+  };
+}

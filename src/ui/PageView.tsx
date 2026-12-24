@@ -19,6 +19,7 @@ import { findHeading, headingsOf } from "../lib/headings";
 import { copyText } from "../lib/copilot";
 import {
   chooseVersion,
+  checkTask,
   createPage,
   deletePage,
   editPage,
@@ -56,6 +57,10 @@ import { errorText } from "../lib/errorText";
 import { toast } from "./toast";
 import { useDone } from "./useDone";
 import { isBlankNote, newNoteBody } from "../lib/newNote";
+import { nextBody, nextTitle } from "../lib/nextPage";
+import { parseTasks } from "../lib/tasks";
+import { LastEdit } from "./LastEdit";
+import { WorkspaceInput } from "./WorkspaceInput";
 import { uploadFile } from "../lib/upload";
 import { useStore } from "../lib/useStore";
 import { History } from "./History";
@@ -66,7 +71,7 @@ import { DiagramView } from "./DiagramView";
 import { lightForNow } from "../lib/theme";
 import { FormatBar } from "./FormatBar";
 import { useDismiss } from "./useDismiss";
-import { isMac, isTypingTarget, nameOf } from "./util";
+import { fitHeight, isMac, isTypingTarget, nameOf } from "./util";
 import { lineDiff } from "../lib/merge";
 import { copilotPrompts, copilotUrl, openPromptPage } from "./copilot";
 
@@ -107,7 +112,7 @@ export function PageView({ id }: { id: string }) {
   const page = state.pages.get(id);
   const host = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLTextAreaElement>(null);
-  useLayoutEffect(() => fitTitle(titleRef.current), [page?.title]);
+  useLayoutEffect(() => fitHeight(titleRef.current), [page?.title]);
   const viewRef = useRef<EditorView | null>(null);
   const [showHistory, setShowHistory] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -451,23 +456,16 @@ export function PageView({ id }: { id: string }) {
   const content = (
     <article class="page" ref={article} tabIndex={-1}>
       <div class="page-meta">
-        <input
-          class="folder-input"
-          list="folders"
+        <WorkspaceInput
+          key={id}
           value={page.folder ?? ""}
-          placeholder="ワークスペース"
-          title="ワークスペース（「開発/設計」のように / で入れ子にできます）"
-          onChange={(e) => {
-            editPage(id, { folder: (e.target as HTMLInputElement).value });
+          all={folders}
+          onChange={(v) => {
+            editPage(id, { folder: v });
             const folder = state.pages.get(id)?.folder ?? null;
             if (folder !== page.folder) flashWorkspace(folder);
           }}
         />
-        <datalist id="folders">
-          {folders.map((f) => (
-            <option key={f} value={f} />
-          ))}
-        </datalist>
         <span class="spacer" />
         {editors.length > 0 && (
           <span class="presence" title="同時に編集すると、保存時に自動で統合します">
@@ -533,6 +531,19 @@ export function PageView({ id }: { id: string }) {
                 このページを複製
               </button>
               <button
+                title="題名と日時を今日に直し、見出し・参加者・リンクと、終わっていないやることだけを引き継ぎます"
+                onClick={() => {
+                  const next = createPage({ title: nextTitle(page.title), body: nextBody(page.body), folder: page.folder });
+                  const left = parseTasks(page.body);
+                  navigate(`/p/${next.id}`);
+                  // 前回のページは変えないので、そのままだと「やること」に同じものが2つ並ぶ
+                  if (left.length) toast(`終わっていないやること${left.length}件を引き継ぎました`, { label: "前回の分は済みにする", run: () => left.forEach((t) => checkTask(id, t, true)) });
+                  else toast("次回のページを作りました");
+                }}
+              >
+                次回のページを作る
+              </button>
+              <button
                 onClick={() => {
                   setMenu(false);
                   if (viewRef.current) mod?.editOkf(viewRef.current);
@@ -583,7 +594,7 @@ export function PageView({ id }: { id: string }) {
           const el = e.target as HTMLTextAreaElement;
           if (el.value.includes("\n")) el.value = el.value.replace(/\r?\n/g, " ");
           editPage(id, { title: el.value });
-          fitTitle(el);
+          fitHeight(el);
         }}
         onKeyDown={(e) => {
           const el = e.currentTarget;
@@ -603,6 +614,7 @@ export function PageView({ id }: { id: string }) {
           }
         }}
       />
+      <LastEdit page={page} onClick={() => setShowHistory(true)} />
       {conflict && <ConflictPanel id={id} mine={page.body} theirs={conflict.body} who={conflict.updatedBy} />}
       {changes && (
         <div class="changes" role="status">
@@ -755,12 +767,4 @@ function ConflictPanel({ id, mine, theirs, who }: { id: string; mine: string; th
       </div>
     </div>
   );
-}
-
-/** 題名の高さを中身に合わせる。field-sizing: content が効くブラウザ（Chrome 系）では CSS だけで済むので何もしない */
-const autoField = typeof CSS !== "undefined" && CSS.supports?.("field-sizing", "content");
-function fitTitle(el: HTMLTextAreaElement | null) {
-  if (!el || autoField) return;
-  el.style.height = "auto";
-  el.style.height = el.scrollHeight + "px";
 }
