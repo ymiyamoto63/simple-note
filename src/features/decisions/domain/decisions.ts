@@ -10,16 +10,21 @@ export type Decision = { kind: "decided" | "open"; raw: string; text: string; su
 
 const DECIDED = /^(?:決定事項|決定|決まったこと|決めたこと|合意事項)$/;
 const OPEN = /^(?:未決事項|未決定事項|未決|未定事項|決まっていないこと|保留事項|保留)$/;
-const HEADING = /^\s{0,3}(#{1,6})\s+(.*)$/;
-const NONE = /^(?:なし|無し|特になし|特に無し|ありません|未定|-|―|—)?[。.]?$/;
+export const HEADING = /^\s{0,3}(#{1,6})\s+(.*)$/;
+/** 「なし」とだけ書いた行。空の項目も */
+export const NONE = /^(?:なし|無し|特になし|特に無し|ありません|未定|-|―|—)?[。.]?$/;
 
-/** 見出しの文字が決定・未決のどちらか。「3. 決定事項（12/24）」「■本日の決定事項：」のような飾りは無視する */
-export function kindOf(heading: string): Decision["kind"] | null {
-  const s = plainText(heading)
+/** 見出しの文字。「3. 決定事項（12/24）」「■本日の決定事項：」のような飾りは除く */
+export const bareHeading = (heading: string) =>
+  plainText(heading)
     .replace(/^[\s#*■●◆【]*(?:\d+(?:[.．)）]\d*)*[.．)）]?\s*)?/, "")
     .replace(/\s*[（(].*$/, "")
     .replace(/[\s*】:：#]+$/, "")
     .replace(/^(?:本日|今日|今回|会議|主|前回まで)[のな]/, "");
+
+/** 見出しの文字が決定・未決のどちらか */
+export function kindOf(heading: string): Decision["kind"] | null {
+  const s = bareHeading(heading);
   return DECIDED.test(s) ? "decided" : OPEN.test(s) ? "open" : null;
 }
 
@@ -66,7 +71,7 @@ export function decisionsOf(page: Page): Decision[] {
 
 const indentOf = (raw: string) => raw.length - raw.replace(/^[\s>]*/, "").length;
 /** 行頭の字下げ・箇条書きの記号・チェックを外した中身 */
-const contentOf = (raw: string) => raw.replace(/^[\s>]*(?:(?:[-*+]|\d+[.)])\s+|・)?(?:\[[ xX]\]\s*)?/, "");
+export const itemText = (raw: string) => raw.replace(/^[\s>]*(?:(?:[-*+]|\d+[.)])\s+|・)?(?:\[[ xX]\]\s*)?/, "");
 
 /** その場で決定にできる行か（表の中の行は、列の意味が分からないので移せない） */
 export const canDecide = (d: Decision) => d.kind === "open" && !/^\s*\|/.test(d.raw);
@@ -96,7 +101,7 @@ export function decide(body: string, raw: string, conclusion: string): string | 
   let to = from + 1;
   for (let l = lines[to]; to < end && l?.trim() && indentOf(l) > indent; l = lines[to]) to++;
 
-  const text = contentOf(raw).trim();
+  const text = itemText(raw).trim();
   const answer = conclusion.replace(/\s+/g, " ").trim();
   const moved = [`- ${text}${answer ? ` → ${answer}` : ""}`, ...lines.slice(from + 1, to).map((l) => l.slice(indent))];
   const rest = [...lines.slice(open.at + 1, from), ...lines.slice(to, end)];
@@ -113,7 +118,7 @@ export function decide(body: string, raw: string, conclusion: string): string | 
     while (at > decided.at + shift + 1 && !after[at - 1]?.trim()) at--;
     const last = after[at - 1] ?? "";
     // 「なし」とだけ書いてあれば置き換える
-    const none = at - 1 > decided.at + shift && NONE.test(plainText(contentOf(last)));
+    const none = at - 1 > decided.at + shift && NONE.test(plainText(itemText(last)));
     after.splice(none ? at - 1 : at, none ? 1 : 0, ...moved);
   }
   return body.slice(0, start) + after.join("\n");

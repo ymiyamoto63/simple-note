@@ -9,6 +9,15 @@ const compact = (s: string) => fold(s).replace(/\s+/g, "");
 export const mentionText = (name: string) => "@" + plain(name).replace(/\s+/g, "");
 export const sameName = (a: string, b: string) => compact(plain(a)) === compact(plain(b));
 
+/** 「佐藤」で始まる名前の人が1人だけなら、その名前（佐藤太郎）。同じ名前の人がいるか、決められなければそのまま */
+export function fullName(name: string, people: Iterable<string>): string {
+  const key = compact(plain(name));
+  const all = [...people];
+  const same = all.find((p) => compact(plain(p)) === key);
+  const [only, more] = key ? all.filter((p) => compact(plain(p)).startsWith(key)) : [];
+  return same ?? (only !== undefined && more === undefined ? only : name);
+}
+
 /** ページを書いたことのある人。自動で作られたページの「Teams 会議」と、名前の無い人は除く */
 export function peopleOf(pages: Iterable<{ updatedBy: string }>, me = ""): string[] {
   const out = new Map<string, string>();

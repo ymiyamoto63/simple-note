@@ -28,7 +28,7 @@ export type EditorEnv = {
   openDiagram: (svg: string) => void;
   /** 添付の PDF を画面の中で開く */
   openPdf: (url: string, name: string) => void;
-  copilot: { prompts: () => CopilotPrompt[]; send: (prompt: CopilotPrompt, vars: { selection: string; title: string }) => void; open: () => void; editPrompts: () => void };
+  copilot: { prompts: () => CopilotPrompt[]; send: (prompt: CopilotPrompt, vars: { selection: string; title: string }) => void; open: () => void; editPrompts: () => void; /** 議事録の仕上げを始める */ minutes: () => void };
   toggles: { get: () => SavedToggles; save: (v: ToggleOpenMap) => void };
 };
 

@@ -8,6 +8,7 @@ import { navigate } from "../../kit/router";
 import { toast } from "../../kit/toast";
 import { useDismiss } from "../../kit/useDismiss";
 import { nextBody, nextTitle } from "../../note/nextPage";
+import { isBlankNote } from "../../note/newNote";
 import { summaryPath } from "../../note/workspace";
 import { checkTask, createPage, deletePage, isWatched, restorePage, setWatched, state } from "../../store";
 import { readAsk } from "../reads/reads";
@@ -26,6 +27,7 @@ type Props = {
   onAskRead: () => void;
   onEditInfo: () => void;
   onPrint: () => void;
+  onMinutes: () => void;
 };
 
 /** keys は検索欄（Ctrl+K）から呼ぶ時の別の呼び方。null は検索欄に出さない */
@@ -88,7 +90,7 @@ export function PageMenu(props: Props) {
   );
 }
 
-function groupsOf({ page, onCopyLink, onHistory, onFiles, onSlides, onAskRead, onEditInfo, onPrint }: Props): Group[] {
+function groupsOf({ page, onCopyLink, onHistory, onFiles, onSlides, onAskRead, onEditInfo, onPrint, onMinutes }: Props): Group[] {
   const { id } = page;
   const { folder } = page;
   const watched = isWatched(id);
@@ -118,6 +120,9 @@ function groupsOf({ page, onCopyLink, onHistory, onFiles, onSlides, onAskRead, o
           title: "題名と日時を今日に直し、見出し・参加者・リンクと、終わっていないやることだけを引き継ぎます",
           run: () => makeNext(page),
         },
+        ...(isBlankNote(page.body)
+          ? []
+          : [{ label: "Copilotで議事録を仕上げる", keys: "copilot minutes ぎじろく 議事録 決定事項 宿題 AI 会議", title: "走り書きから、決定事項・未決事項・やることを取り出して、このページに足します", run: onMinutes }]),
         ...(hasSteps(page.body) && !isRun(page.body)
           ? [{ label: "この手順を実行する", keys: "run てじゅん 手順 実行 作業記録", title: "チェックを外した写しを作り、だれがいつチェックしたかを残します。このページは変わりません", run: () => startRun(page) }]
           : []),

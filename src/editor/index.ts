@@ -1,6 +1,6 @@
 import { Compartment, EditorState, type StateEffect, Transaction, type Extension } from "@codemirror/state";
 import { EditorView, ViewPlugin, keymap, drawSelection, placeholder, dropCursor } from "@codemirror/view";
-import { defaultKeymap, history, historyField, historyKeymap, indentWithTab, redo, undo } from "@codemirror/commands";
+import { defaultKeymap, history, historyField, historyKeymap, indentWithTab, isolateHistory, redo, undo } from "@codemirror/commands";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { languages } from "@codemirror/language-data";
 import { HighlightStyle, syntaxHighlighting, foldGutter, foldKeymap, indentOnInput, bracketMatching } from "@codemirror/language";
@@ -197,6 +197,19 @@ export const undoEdit = (view: EditorView, back: boolean) => (back ? undo : redo
 export function applyRemoteDoc(view: EditorView, next: string) {
   const cur = view.state.doc.toString();
   if (cur === next) return;
+  view.dispatch({
+    changes: smallestChange(cur, next),
+    annotations: [Transaction.remote.of(true), Transaction.addToHistory.of(false)],
+  });
+}
+
+/** 自分の操作として本文を書き換える。Ctrl+Z の1回で元に戻る */
+export function rewriteDoc(view: EditorView, next: string) {
+  const cur = view.state.doc.toString();
+  if (cur !== next) view.dispatch({ changes: smallestChange(cur, next), annotations: isolateHistory.of("full"), userEvent: "input" });
+}
+
+function smallestChange(cur: string, next: string) {
   let start = 0;
   const max = Math.min(cur.length, next.length);
   while (start < max && cur.charCodeAt(start) === next.charCodeAt(start)) start++;
@@ -206,10 +219,7 @@ export function applyRemoteDoc(view: EditorView, next: string) {
     endA--;
     endB--;
   }
-  view.dispatch({
-    changes: { from: start, to: endA, insert: next.slice(start, endB) },
-    annotations: [Transaction.remote.of(true), Transaction.addToHistory.of(false)],
-  });
+  return { from: start, to: endA, insert: next.slice(start, endB) };
 }
 
 export { loadToggleState, FORMATS };
@@ -317,6 +327,7 @@ export function restoreSpot(view: EditorView, s: ScrollSpot) {
 }
 export { finishCell } from "../features/tables/editor/tableEdit";
 export { editOkf } from "./okf";
+export { htmlToMarkdown, looksLikeRichHtml } from "./htmlToMarkdown";
 export { renderRead } from "./readView";
 export { refreshTerms } from "../features/glossary/editor/terms";
 /** 本文の URL を差し替える（書き込みをした画像） */
