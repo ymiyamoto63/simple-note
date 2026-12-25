@@ -9,7 +9,8 @@ import { type Spot, type WsNode, allWorkspaces, ancestors, buildTree, droppedInt
 import { flashWorkspace, shrinkPageRow } from "../../kit/feel";
 import { carry } from "./carry";
 import { useStore } from "../../store/useStore";
-import { newPage } from "../page/newPage";
+import { currentFolder, newPage } from "../page/newPage";
+import { addCommands } from "../../kit/commands";
 import { errorText } from "../../kit/errorText";
 import { toast } from "../../kit/toast";
 import { useDone } from "../../kit/useDone";
@@ -49,18 +50,19 @@ const saveOpen = (s: Set<string>) => localStorage.setItem("ws-open", JSON.string
  * 左メニューのワークスペース。ディレクトリのように入れ子で並べ、ページをドラッグで移せる。
  * 実体は各ページの folder だけ（note/workspace.ts）。
  */
-export function Sidebar({ currentId, onNavigate, onResize }: { currentId: string | null; onNavigate: () => void; onResize: (width: number) => void }) {
+export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId: string | null; onNavigate: () => void; onShow: () => void; onResize: (width: number) => void }) {
   useStore(getWorkspaceTick);
   const tick = getWorkspaceTick();
   const tree = useMemo(() => buildTree(state.pages.values()), [tick]);
   const [open, setOpen] = useState(loadOpen);
   const [more, setMore] = useState(new Set<string>());
   const [renaming, setRenaming] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
+  /** 一番上の段に作る名前の欄を出す所。押したボタンのそばに出す */
+  const [adding, setAdding] = useState<"head" | "foot" | null>(null);
   /** 子ワークスペースの名前を入れている親 */
   const [addingIn, setAddingIn] = useState<string | null>(null);
-  /** 「⋯」のメニューを開いているワークスペースと、出す位置 */
-  const [menu, setMenu] = useState<WsMenuAt | null>(null);
+  /** 行の「＋」（作る物を選ぶ）か「⋯」のメニューを開いているワークスペースと、出す位置 */
+  const [menu, setMenu] = useState<(WsMenuAt & { kind: "make" | "more" }) | null>(null);
   /** 選んだページの移動先を選ぶメニュー */
   const [moving, setMoving] = useState<WsMenuAt | null>(null);
   const [drop, setDrop] = useState<Drop | null>(null);
@@ -89,6 +91,37 @@ export function Sidebar({ currentId, onNavigate, onResize }: { currentId: string
     else next.add(path);
     setOpen(next);
     saveOpen(next);
+  };
+
+  /** 中に作るワークスペースの名前の欄を出す。閉じた中にあっても見えるように、親まで開く */
+  const askChild = (parent: string) => {
+    setAddingIn(parent);
+    setOpen((now) => {
+      const next = new Set([...now, ...ancestors(parent)]);
+      saveOpen(next);
+      return next;
+    });
+  };
+
+  // 検索欄（Ctrl+K）からも追加できる。左メニューを隠していれば出す
+  useEffect(
+    () =>
+      addCommands(() => {
+        const keys = "ワークスペース workspace directory folder ついか 新しいワークスペース 作る 作成 ディレクトリ フォルダ";
+        const here = currentFolder();
+        return [
+          { label: "ワークスペースを追加", keys, run: () => (onShow(), setAdding("head")) },
+          ...(here ? [{ label: `「${here}」の中にワークスペースを追加`, keys: `${keys} 入れ子`, run: () => (onShow(), askChild(here)) }] : []),
+        ];
+      }),
+    [onShow],
+  );
+
+  /** 行のボタンの下にメニューを出す。同じボタンをもう一度押すと閉じる */
+  const toggleMenu = (e: MouseEvent & { currentTarget: HTMLElement }, path: string, kind: "make" | "more") => {
+    e.stopPropagation();
+    const r = e.currentTarget.getBoundingClientRect();
+    setMenu(menu?.path === path && menu.kind === kind ? null : { path, kind, x: r.left, y: r.bottom + 4, from: e.currentTarget });
   };
 
   const go = (e: MouseEvent, id: string) => {
@@ -283,7 +316,7 @@ export function Sidebar({ currentId, onNavigate, onResize }: { currentId: string
   };
 
   const addWorkspace = (raw: string) => {
-    setAdding(false);
+    setAdding(null);
     const ws = normalizeWorkspace(raw);
     if (!ws) return;
     // ワークスペースはページの置き場所なので、作る時に最初のページも作る
@@ -476,12 +509,12 @@ export function Sidebar({ currentId, onNavigate, onResize }: { currentId: string
               <span class="ws-count">{n.total}</span>
             </button>
             <button
-              class="ws-act"
-              title="このワークスペースにページを作る"
-              onClick={(e) => {
-                e.stopPropagation();
-                create(n.path);
-              }}
+              class="ws-act ws-more-act"
+              title="この中にページかワークスペースを作る"
+              aria-label={`「${n.path}」の中に作る`}
+              aria-haspopup="menu"
+              aria-expanded={menu?.path === n.path && menu.kind === "make"}
+              onClick={(e) => toggleMenu(e, n.path, "make")}
             >
               <Icon name="plus" size={15} />
             </button>
@@ -490,12 +523,8 @@ export function Sidebar({ currentId, onNavigate, onResize }: { currentId: string
               title="名前の変更・削除など"
               aria-label={`ワークスペース「${n.path}」のメニュー`}
               aria-haspopup="menu"
-              aria-expanded={menu?.path === n.path}
-              onClick={(e) => {
-                e.stopPropagation();
-                const r = e.currentTarget.getBoundingClientRect();
-                setMenu(menu?.path === n.path ? null : { path: n.path, x: r.left, y: r.bottom + 4, from: e.currentTarget });
-              }}
+              aria-expanded={menu?.path === n.path && menu.kind === "more"}
+              onClick={(e) => toggleMenu(e, n.path, "more")}
             >
               <Icon name="more" size={15} />
             </button>
@@ -511,6 +540,8 @@ export function Sidebar({ currentId, onNavigate, onResize }: { currentId: string
       </div>
     );
   };
+
+  const nameNew = <NameInput initial="" placeholder="新しいワークスペースの名前" onDone={(v) => (v === null ? setAdding(null) : addWorkspace(v))} />;
 
   return (
     <nav ref={navRef} class="sidebar" aria-label="ワークスペース" onKeyDown={handleSidebarKeyDown} onDragOver={onDragOver} onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setDrop(null)} onDrop={onDrop} onDragEnd={endDrag}>
@@ -544,7 +575,7 @@ export function Sidebar({ currentId, onNavigate, onResize }: { currentId: string
           {clipboard.size > 0 && (
             <button class="ws-text-act" title={`選択したペースト先へ貼り付け（${isMac ? "⌘" : "Ctrl"}+V）`} aria-label="ペースト先へ貼り付け" onClick={pasteCopied}>ペースト</button>
           )}
-          <button class="ws-act is-visible" title="新しいワークスペース" onClick={() => setAdding(true)}>
+          <button class="ws-act is-visible" title="ワークスペースを追加" onClick={() => setAdding("head")}>
             <Icon name="plus" size={15} />
           </button>
         </div>
@@ -585,8 +616,17 @@ export function Sidebar({ currentId, onNavigate, onResize }: { currentId: string
           </button>
         </div>
       )}
-      {adding && <NameInput initial="" placeholder="新しいワークスペースの名前" onDone={(v) => (v === null ? setAdding(false) : addWorkspace(v))} />}
+      {adding === "head" && nameNew}
+      {!tree.roots.length && !adding && <p class="side-empty">ページを案件やチームごとに分ける置き場所（フォルダ）です。</p>}
       {tree.roots.map(node)}
+      {adding === "foot" ? (
+        nameNew
+      ) : (
+        <button class="ws-add" onClick={() => setAdding("foot")}>
+          <Icon name="plus" size={15} />
+          ワークスペースを追加
+        </button>
+      )}
       {/* 未分類が空でも、ページをつかんでいる間は落とせるように出す */}
       {(tree.loose.length > 0 || !!drag?.ids.length) && (
         <div class={"ws-node" + (!drag?.ws && drop && !drop.at && !drop.folder ? " is-drop" : "")}>
@@ -604,11 +644,7 @@ export function Sidebar({ currentId, onNavigate, onResize }: { currentId: string
                 aria-label="未分類のメニュー"
                 aria-haspopup="menu"
                 aria-expanded={menu?.path === LOOSE}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  const r = e.currentTarget.getBoundingClientRect();
-                  setMenu(menu?.path === LOOSE ? null : { path: LOOSE, x: r.left, y: r.bottom + 4, from: e.currentTarget });
-                }}
+                onClick={(e) => toggleMenu(e, LOOSE, "more")}
               >
                 <Icon name="more" size={15} />
               </button>
@@ -624,27 +660,30 @@ export function Sidebar({ currentId, onNavigate, onResize }: { currentId: string
           items={[...allWorkspaces(state.pages.values()).map((ws) => ({ label: ws, run: () => (moveTo([...selected], ws), expand(ws)) })), { label: "未分類（ワークスペースから外す）", run: () => (moveTo([...selected], null), expand(null)) }]}
         />
       )}
-      {menu && (
+      {menu?.kind === "make" && (
+        <WsMenu
+          at={menu}
+          onClose={() => setMenu(null)}
+          items={[
+            { label: "この中にページを作る", run: () => create(menu.path) },
+            { label: "この中にワークスペースを作る", run: () => askChild(menu.path) },
+          ]}
+        />
+      )}
+      {menu?.kind === "more" && (
         <WsMenu
           at={menu}
           onClose={() => setMenu(null)}
           items={menu.path === LOOSE ? [{ label: "名前の順に戻す", run: () => resetOrder(null) }] : [
             { label: "まとめを見る", run: () => (navigate(summaryPath(menu.path)), onNavigate()) },
             { label: "名前を変える", run: () => setRenaming(menu.path) },
-            {
-              label: "この中にワークスペースを作る",
-              run: () => {
-                setAddingIn(menu.path);
-                if (!open.has(menu.path)) toggle(menu.path);
-              },
-            },
             ...([...state.pages.values()].some((p) => p.folder === menu.path && ordered([p])) ? [{ label: "ページを名前の順に戻す", run: () => resetOrder(menu.path) }] : []),
+            { label: "この中にワークスペースを作る", run: () => askChild(menu.path) },
             { label: "この中に Markdown を取り込む", run: () => pickNotes(menu.path) },
             { label: "ワークスペースを削除", danger: true, run: () => removeWorkspace(menu.path) },
           ]}
         />
       )}
-      {!tree.roots.length && !adding && <p class="side-empty">ページの置き場所を作れます。上の ＋ から。中に入れ子のワークスペースも作れます。</p>}
       <div class="side-foot">
         {([
           ["/help", "使い方"],
