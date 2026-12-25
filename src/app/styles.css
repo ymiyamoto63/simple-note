@@ -12,6 +12,7 @@
   --link: #315f9d;
   --ok: #2f9e5b;
   --warn: #d9534f;
+  --danger: #c93a36;
   --code-bg: #f5f6f8;
   --sel: #ffe7bf;
   --evm-warn: #9a6207;
@@ -330,6 +331,24 @@ input:focus-visible, .cm-content:focus-visible { outline: none; }
 @keyframes slide-in { from { transform: translateX(24px); opacity: 0; } }
 
 /* ---- Cmd+K ---- */
+/* 消す前の確認（kit/confirmRemove.tsx） */
+.confirm { width: min(420px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 0; overflow: auto; border: 1px solid color-mix(in srgb, var(--line) 75%, var(--edge)); border-radius: 16px; background: var(--panel); color: var(--fg); box-shadow: var(--shadow); animation: pop .12s var(--ease); }
+.confirm::backdrop { background: var(--backdrop); backdrop-filter: blur(3px); animation: fade-in .1s; }
+.confirm-box { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 14px; padding: 20px; outline: none; }
+.confirm-icon { grid-row: span 2; display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; background: color-mix(in srgb, var(--warn) 14%, var(--panel)); color: var(--warn); }
+.confirm h2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; align-self: center; margin: 0; font-size: 16px; line-height: 1.5; overflow-wrap: anywhere; word-break: auto-phrase; }
+.confirm-text { grid-column: 2; word-break: auto-phrase; color: var(--muted); font-size: 14px; line-height: 1.7; }
+.confirm-text p { margin: 0; }
+.confirm-text .confirm-final { color: var(--fg); font-weight: 650; }
+.confirm-text ul { margin: 0 0 8px; padding: 8px 12px; border-radius: 8px; background: var(--soft); color: var(--fg); list-style: none; }
+.confirm-text li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.confirm-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.confirm-actions button { min-height: 38px; padding: 0 18px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); font-size: 14px; font-weight: 650; transition: background .12s; }
+.confirm-actions button:hover { background: var(--soft); }
+.confirm-actions button:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+.confirm-actions .confirm-ok { border-color: transparent; background: var(--danger); color: #fff; }
+.confirm-actions .confirm-ok:hover { background: color-mix(in srgb, var(--danger) 88%, #000); }
+@media (max-width: 640px) { .confirm-actions button { flex: 1; min-height: 44px; } }
 .palette-backdrop { position: fixed; inset: 0; z-index: 50; display: flex; justify-content: center; align-items: flex-start; padding-top: 12vh; background: var(--backdrop); backdrop-filter: blur(3px); animation: fade-in .1s; }
 .palette { width: min(640px, 92vw); overflow: hidden; border: 1px solid color-mix(in srgb, var(--line) 75%, var(--edge)); border-radius: 16px; background: var(--panel); box-shadow: var(--shadow); animation: pop .12s var(--ease); }
 .palette-input { width: 100%; padding: 17px 19px; border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--fg); font: 17px var(--font); outline: none; }
@@ -517,7 +536,7 @@ input:focus-visible, .cm-content:focus-visible { outline: none; }
 .tok-type { color: var(--tok-type); }
 .tok-meta { color: var(--muted); }
 
-@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { *, ::backdrop { animation: none !important; transition: none !important; } }
 @media (max-width: 640px) { .main { padding: 18px 16px 40vh; } .editor-host { margin-left: 0; } .cm-foldGutter { display: none !important; } .search-trigger kbd { display: none; } }
 @media (max-width: 640px) {
   .welcome-page { min-height: calc(100vh - 56px); align-content: start; padding-top: 14vh; }
@@ -711,6 +730,7 @@ body.side-resizing, body.side-resizing * { cursor: col-resize !important; user-s
 .ws-page-select:hover { background: var(--accent-soft); }
 .ws-page-select:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .ws-page { display: block; flex: 1; min-width: 0; padding: 5px 3px; color: var(--fg); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (hover: hover) { .ws-page-select { display: none; } .ws-page { padding-left: 21px; } }
 .side-head-actions { display: flex; align-items: center; gap: 4px; }
 .ws-select-bar { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin: 4px 0; padding: 4px 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
 .ws-select-bar .ws-selected-count { margin-right: auto; }
@@ -726,9 +746,10 @@ body.side-resizing, body.side-resizing * { cursor: col-resize !important; user-s
 .drag-card { position: fixed; left: 0; top: 0; z-index: -1; padding: 8px 0 0 14px; pointer-events: none; }
 .drag-card span { display: block; max-width: 220px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--fg); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ws-page-row.is-dragging, .ws-row.is-dragging { opacity: .4; }
-/* ページを落とす位置の線 */
-.ws-page-row.is-drop-before::before, .ws-page-row.is-drop-after::before { content: ""; position: absolute; left: 4px; right: 0; top: -1px; height: 2px; border-radius: 1px; background: var(--accent); pointer-events: none; }
-.ws-page-row.is-drop-after::before { top: auto; bottom: -1px; }
+.ws-node { position: relative; }
+/* ページやワークスペースを落とす位置の線 */
+.is-drop-before::before, .is-drop-after::before { content: ""; z-index: 1; position: absolute; left: 4px; right: 0; top: -1px; height: 2px; border-radius: 1px; background: var(--accent); pointer-events: none; }
+.is-drop-after::before { top: auto; bottom: -1px; }
 .ws-node.is-drop > .ws-row { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
 .ws-input { display: block; width: 100%; box-sizing: border-box; margin: 2px 0; padding: 4px 8px; border: 1px solid var(--accent); border-radius: 6px; background: var(--panel); color: var(--fg); font: inherit; outline: none; }
 .side-backdrop { display: none; }

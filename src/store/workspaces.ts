@@ -1,6 +1,6 @@
 import type { Page } from "../../shared/types";
-import { allWorkspaces, folderAfterWorkspaceDeletion, isUnder, movedFolder } from "../note/workspace";
-import { changeKept } from "./kept";
+import { type Spot, allWorkspaces, byWsPlace, droppedInto, folderAfterWorkspaceDeletion, isUnder, lastName, movedFolder, parentOf, reorder } from "../note/workspace";
+import { changeKept, placeKept } from "./kept";
 import { editPage } from "./pages";
 import { scheduleFlush } from "./send";
 import { notify, state } from "./state";
@@ -9,8 +9,12 @@ import { recordUndo } from "./undo";
 /** すべてのワークスペースの名前（空の物と、途中の段も含む） */
 export const workspaces = () => allWorkspaces(state.pages.values(), state.workspaces);
 
-function change(add: Iterable<string>, remove: Iterable<string> = []) {
+type Order = [string, number | null][];
+const orderOf = (paths: string[]): Order => paths.map((ws) => [ws, state.workspaceOrder.get(ws) ?? null]);
+
+function change(add: Iterable<string>, remove: Iterable<string> = [], order: Order = []) {
   changeKept(add, remove);
+  placeKept(order);
   notify();
   scheduleFlush();
 }
@@ -22,18 +26,24 @@ export function addWorkspace(ws: string) {
   return true;
 }
 
-/** ws と配下を一覧から外し、to が返す名前に置き換える。返り値は外した物と、新しく増えた物 */
-function replace(ws: string, to: (path: string) => string | null | undefined) {
+/** ws と配下を一覧から外し、to が返す名前に置き換える。follows の物は並び順も引き継ぐ。返り値は外した物とその並び順、新しく増えた物 */
+function replace(ws: string, to: (path: string) => string | null | undefined, follows: (path: string) => boolean) {
   const all = workspaces();
   const old = all.filter((x) => isUnder(x, ws));
+  const oldOrder = orderOf(old);
   const next = old.flatMap((x) => to(x) ?? []);
-  change(next, old);
-  return { old, added: next.filter((x) => !all.includes(x)) };
+  const order = oldOrder.flatMap(([x, position]): Order => {
+    const path = to(x);
+    const met = path && all.includes(path) && !old.includes(path); // 元からある所と合わさる時は、元からある方の位置のまま
+    return path && !met && position !== null && follows(x) ? [[path, position]] : [];
+  });
+  change(next, old, order);
+  return { old, oldOrder, added: next.filter((x) => !all.includes(x)) };
 }
 
 /** ワークスペースの名前を変える（＝配下のページの置き場所を書き換える）。入れ子も一緒に移る。変えたページ数を返す */
 export function renameWorkspace(from: string, to: string) {
-  replace(from, (path) => movedFolder(path, from, to));
+  replace(from, (path) => movedFolder(path, from, to), (path) => path !== from || parentOf(from) === parentOf(to));
   let n = 0;
   for (const p of [...state.pages.values()]) {
     const next = movedFolder(p.folder, from, to);
@@ -44,11 +54,47 @@ export function renameWorkspace(from: string, to: string) {
   return n;
 }
 
+/** 同じ段のワークスペース。今の並びの順 */
+const siblings = (parent: string | null) =>
+  workspaces()
+    .filter((ws) => parentOf(ws) === parent)
+    .map((ws) => ({ id: ws, name: lastName(ws), position: state.workspaceOrder.get(ws) ?? null }))
+    .sort(byWsPlace);
+
+/**
+ * ワークスペースを parent の中（null は一番上の段）へ移すか、同じ段の中で並べ替える。at があればその位置へ。
+ * 返り値は新しい名前。自分の中や、同じ名前の物がある所へは移せないので null
+ */
+export function moveWorkspace(from: string, parent: string | null, at?: Spot): string | null {
+  const to = droppedInto(from, parent);
+  if (to === null || (to !== from && workspaces().includes(to))) return null;
+  const there = siblings(parent);
+  const spots = at ? reorder(there, [{ id: from, name: lastName(from), position: null }], at) : new Map<string, number>();
+  const order: Order = [...spots].map(([ws, position]) => [ws === from ? to : ws, position]);
+  if (to === from && !order.length) return to;
+  const before = orderOf([...new Set([from, ...there.map((s) => s.id)])]);
+  const run = (a: string, b: string, places: Order) => {
+    if (a !== b) renameWorkspace(a, b);
+    change([], [], places);
+  };
+  run(from, to, order);
+  recordUndo({ undo: () => run(to, from, before), redo: () => run(from, to, order) });
+  return to;
+}
+
+/** 手で並べた順をやめて、同じ段のワークスペースを名前の順に戻す */
+export function resetWorkspaceOrder(parent: string | null) {
+  const before = orderOf(siblings(parent).map((s) => s.id));
+  const reset = () => change([], [], before.map(([ws]) => [ws, null]));
+  reset();
+  recordUndo({ undo: () => change([], [], before), redo: reset });
+}
+
 /** ワークスペースを削除し、配下のページを一段上へ移す。削除したページ数ではなく移したページ数を返す */
 export function deleteWorkspace(ws: string) {
   const before = new Map<string, Pick<Page, "folder" | "position">>();
-  const remove = () => replace(ws, (path) => folderAfterWorkspaceDeletion(path, ws));
-  const { old, added } = remove();
+  const remove = () => replace(ws, (path) => folderAfterWorkspaceDeletion(path, ws), (path) => parentOf(path) !== ws);
+  const { old, oldOrder, added } = remove();
   for (const p of [...state.pages.values()]) {
     const next = folderAfterWorkspaceDeletion(p.folder, ws);
     if (next === undefined || next === p.folder) continue;
@@ -57,7 +103,7 @@ export function deleteWorkspace(ws: string) {
   }
   recordUndo({
     undo: () => {
-      change(old, added);
+      change(old, added, oldOrder);
       for (const [id, place] of before) editPage(id, place, { auto: true });
     },
     redo: () => {

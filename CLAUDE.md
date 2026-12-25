@@ -59,12 +59,13 @@ Node.js 22.18 以上（TS 直接実行のため）。Docker イメージは Node
 - 変更したら `npm test`・`npm run typecheck`・`npm run lint` を通す。PR は CI がすべて通ってからマージする。画面の動きを変えたら `npm run test:e2e` も。
 - null かもしれない値を `!` や `as` で言い切らない（配列や辞書の取り出し・正規表現の組も対象。型チェックと oxlint が止める）。無い時の動きを書く。外から届いた JSON は `server/http/json.ts` で読む。
 - 依存: サーバーが実行時に使うものだけ `dependencies`、画面側は Vite でまとめるので `devDependencies`。
-- ページがどのワークスペースにあるかは `pages.folder`（`/` 区切りで入れ子）が決める（`src/note/workspace.ts`）。空になっても残すため、名前の一覧だけを `workspaces` 表に持つ。消すのは利用者の削除と改名だけ（`src/store/workspaces.ts`・`kept.ts`）。ページの並び順は全員で共通で `pages.position`（手で並べた所だけに入り、無い物は下に名前の順）。並べ替えただけの保存は、書いた人と更新日時を変えない。タグは廃止済み（DB の `tags` 列は過去の値を残すためだけにある）。
+- ページがどのワークスペースにあるかは `pages.folder`（`/` 区切りで入れ子）が決める（`src/note/workspace.ts`）。空になっても残すため、名前の一覧と手で並べた位置だけを `workspaces` 表に持つ。消すのは利用者の削除と改名だけ（`src/store/workspaces.ts`・`kept.ts`）。ページの並び順は全員で共通で `pages.position`（手で並べた所だけに入り、無い物は下に名前の順）。並べ替えただけの保存は、書いた人と更新日時を変えない。タグは廃止済み（DB の `tags` 列は過去の値を残すためだけにある）。
 - ピン留め・見守り・お知らせ・「前に見た時からの変更」は端末ごとの記録で、サーバーには送らない（`src/store/personal.ts`・`mine.ts`・`notices.ts`・`seen.ts`）。`pages.pinned` は以前の共通ピンの値を残すためだけにある。
 - バックアップの DB には元と違う `epoch`（kv）を付ける。戻したことにブラウザが気付いて全件を取り直すための印なので、消さない（`db.ts`・`src/store/pull.ts` の `reconcile`）。
 - 添付を消すのは `server/files/remove.ts` の `removeFile` だけ。バックアップ・SharePoint・書き出し先からは `removed_files` 表を見て後から消す。
 - `.md` を書き出す所はすべて `shared/okf.ts` の OKF v0.3 を通す。ページごとのメタデータ（type・description・status など）は本文の先頭の `---` の中にあり、DB の列は増やさない。知らない項目を落とさず、必ず YAML として読める形で書く。
 - ほかのページから集めて見せる物（やること・決定事項・用語集・見直し・差し込み・単価表・実績表）は、本文を読むだけで専用の表を持たない。例外は「読んだ確認」（`read_asks`・`read_marks`）で、押すたびにページの版や更新日時が動かないよう本文と分ける。
 - Copilot は API を使わず、コピーと貼り戻しだけでつなぐ（`src/features/copilot/`）。頼む文（`domain/` の `…Prompt`）と答えの読み取りは対なので、片方だけ変えない。元の文章は、利用者が選んだ所のほかは消さない。
+- 消す・捨てる前の確認は `src/kit/confirmRemove.tsx`（`window.confirm` は使わない。oxlint が止める）。元に戻せない事は `final` に書く。
 - 操作を足したら、使い方の文（`src/app/helpTopics.ts`）も直す。ページや画面の操作は、検索欄（Ctrl+K）からも名前で呼べるようにする（`src/kit/commands.ts`。消す操作は出さない）。
 - M365 連携は実環境で未検証。Graph API の仕様はテストのモックが前提。

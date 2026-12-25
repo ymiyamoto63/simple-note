@@ -23,7 +23,7 @@ vi.mock("../src/store/search", () => ({ indexDocs: vi.fn(), removeDocs: vi.fn() 
 
 import { createApp } from "../server/app.ts";
 import { Db } from "../server/db.ts";
-import { byPlace } from "../src/note/workspace";
+import { buildTree, byPlace } from "../src/note/workspace";
 import { signedIn } from "./signIn.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "outbox-"));
@@ -336,7 +336,7 @@ describe("ページの並べ替えと移動", () => {
     const file = join(dir, "old.db");
     const old = new Db(file);
     old.save({ id: "01JORDER000000000000000000", title: "t", body: "", folder: null, pinned: false, createdAt: 1 }, null, "x");
-    old.sql.exec("ALTER TABLE pages DROP COLUMN position");
+    old.sql.exec("ALTER TABLE pages DROP COLUMN position; ALTER TABLE workspaces DROP COLUMN position");
     old.sql.close();
     const opened = new Db(file);
     expect(opened.page("01JORDER000000000000000000")).toMatchObject({ title: "t", position: null });
@@ -433,5 +433,67 @@ describe("空のワークスペース", () => {
     const opened = new Db(file);
     expect(opened.changes(seq).workspaces).toEqual(["開発", "開発/設計"]); // 前から使っている端末にも届く
     opened.sql.close();
+  });
+});
+
+describe("ワークスペースの並べ替え", () => {
+  const delivered = () => vi.waitFor(() => expect(store.hasUnsent()).toBe(false), { timeout: 4000, interval: 20 });
+  /** 画面に出る順。入れ子はかっこの中 */
+  const shown = () => {
+    type Nodes = ReturnType<typeof buildTree>["roots"];
+    const text = (nodes: Nodes): string => nodes.map((n) => n.name + (n.children.length ? `(${text(n.children)})` : "")).join(" ");
+    return text(buildTree(store.state.pages.values(), store.state.workspaces, store.state.workspaceOrder).roots);
+  };
+
+  it("同じ段の中で並べ替え、開き直しても、ほかの端末でも同じ順になる", async () => {
+    for (const ws of ["A", "B/x", "B/y", "C"]) store.addWorkspace(ws);
+    store.moveWorkspace("C", null, { id: "A", after: false });
+    store.moveWorkspace("B/y", "B", { id: "B/x", after: false });
+    expect(shown()).toBe("C A B(y x)");
+    await delivered();
+    await start();
+    expect(shown()).toBe("C A B(y x)");
+    store.resetWorkspaceOrder(null);
+    expect(shown()).toBe("A B(y x) C");
+    await store.undo();
+    expect(shown()).toBe("C A B(y x)");
+  });
+
+  it("別の段の好きな位置へ中身ごと移せ、取り消せる。同じ名前がある所へは移さない", async () => {
+    for (const ws of ["A", "B/x", "B/y", "C/z", "x"]) store.addWorkspace(ws);
+    const p = store.createPage({ title: "P", folder: "C/z" });
+    expect(store.moveWorkspace("C", "B", { id: "B/y", after: false })).toBe("B/C");
+    expect(shown()).toBe("A B(x C(z) y) x");
+    expect(store.state.pages.get(p.id)?.folder).toBe("B/C/z");
+    await delivered();
+    await store.undo();
+    await delivered();
+    await start();
+    expect(shown()).toBe("A B(x y) C(z) x");
+    expect(db.page(p.id)?.folder).toBe("C/z");
+    expect(store.moveWorkspace("B/x", null)).toBeNull();
+    expect(store.moveWorkspace("B", "B/x")).toBeNull();
+  });
+
+  it("名前を変えても並び順は変わらず、削除を取り消すと元の位置に戻る", async () => {
+    for (const ws of ["A", "B", "C/x", "C/y"]) store.addWorkspace(ws);
+    store.moveWorkspace("C", null, { id: "A", after: false });
+    store.moveWorkspace("C/y", "C", { id: "C/x", after: false });
+    store.renameWorkspace("C", "Z");
+    expect(shown()).toBe("Z(y x) A B");
+    store.deleteWorkspace("Z");
+    expect(shown()).toBe("A B x y");
+    await store.undo();
+    expect(shown()).toBe("Z(y x) A B");
+    await delivered();
+    await start();
+    expect(shown()).toBe("Z(y x) A B");
+  });
+
+  it("ほかの人が消したワークスペースの並び順を送っても、復活しない", () => {
+    db.changeWorkspaces(["A", "B"], []);
+    db.changeWorkspaces([], ["B"], [["A", 1]]);
+    expect(db.changeWorkspaces([], [], [["B", 2], ["A", 1]])).toBe(false);
+    expect(db.changes(0)).toMatchObject({ workspaces: ["A"], workspaceOrder: [["A", 1]] });
   });
 });

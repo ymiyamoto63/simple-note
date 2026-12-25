@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "preact/hooks";
+import { confirmRemove } from "../../kit/confirmRemove";
 import { errorText } from "../../kit/errorText";
 import { sameName } from "../../../shared/people";
 import { askRead, hasRead, isAsked, markRead, notYet, readAsk, readCandidates } from "./reads";
@@ -20,6 +21,10 @@ export function ReadBar({ id, asking, onAsked }: { id: string; asking: boolean; 
   const run = (fn: Promise<void>) => {
     setBusy(true);
     void fn.catch(failed).finally(() => setBusy(false));
+  };
+  const end = async () => {
+    const yes = await confirmRemove({ title: "読んだ確認を終えますか？", final: "だれが読んだかの記録も消え、元に戻せません。", ok: "確認を終える" });
+    if (yes) run(askRead(id, null));
   };
   return (
     <div class="read-bar" role="status">
@@ -59,7 +64,7 @@ export function ReadBar({ id, asking, onAsked }: { id: string; asking: boolean; 
               {ask.reads.map((r) => `${nameOf(r.name)}（${timeAgo(r.at)}）`).join("、")}
             </p>
           )}
-          <button class="ghost small" disabled={busy} onClick={() => confirm("読んだ確認を終えますか？ だれが読んだかの記録も消えます。") && run(askRead(id, null))}>
+          <button class="ghost small" disabled={busy} onClick={() => void end()}>
             確認を終える
           </button>
         </div>

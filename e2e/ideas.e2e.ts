@@ -152,6 +152,12 @@ test("選んだページをまとめて移動・削除し、元に戻せる", as
   const node = side.locator(".ws-node", { has: page.locator(`[data-ws="${ws}"]`) });
   for (const n of names) await row(n).click({ modifiers: ["Control"] });
   await expect(side.locator(".ws-selected-count")).toHaveText("2件");
+  // ふつうのクリックは、題名の左の端でも1つだけを開き、複数の選択を外す
+  await row(names[0]!).click({ position: { x: 3, y: 10 } });
+  await expect(side.locator(".ws-selected-count")).toHaveCount(0);
+  await expect(page.locator(".title-input")).toHaveValue(names[0]!);
+  await row(names[1]!).click({ modifiers: ["Control"] });
+  await expect(side.locator(".ws-selected-count")).toHaveText("2件");
   await page.getByRole("button", { name: "選択したページを移動" }).click();
   await page.getByRole("menuitem", { name: ws, exact: true }).click();
   for (const n of names) await expect(node.getByText(n, { exact: true })).toBeVisible();
@@ -159,8 +165,8 @@ test("選んだページをまとめて移動・削除し、元に戻せる", as
   for (const n of names) await expect(node.getByText(n, { exact: true })).toHaveCount(0);
   await waitSaved(page);
   for (const n of names) await row(n).click({ modifiers: ["Control"] });
-  page.once("dialog", (d) => void d.accept());
   await page.getByRole("button", { name: "選択したページを削除" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "2ページを削除" }).click();
   for (const n of names) await expect(row(n)).toHaveCount(0);
   await page.getByRole("button", { name: "元に戻す" }).click();
   for (const n of names) await expect(row(n)).toBeVisible();

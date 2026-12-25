@@ -14,7 +14,7 @@ export { saveNow, unsavedPages, retrySave, chooseVersion } from "./send";
 export { pull } from "./pull";
 export { deletePage, restorePage, listTrash, purgePage } from "./trash";
 export { checkTask, people, createPage, copyPages, movePages, resetOrder, editPage, reviseBody, replaceInPage, restoreFromHistory } from "./pages";
-export { workspaces, addWorkspace, renameWorkspace, deleteWorkspace } from "./workspaces";
+export { workspaces, addWorkspace, renameWorkspace, moveWorkspace, resetWorkspaceOrder, deleteWorkspace } from "./workspaces";
 export { backlinksOf, mentionsOf } from "./links";
 export { TEMPLATE_FOLDER } from "../../shared/tasks";
 export { templates, fillTemplate } from "./templates";

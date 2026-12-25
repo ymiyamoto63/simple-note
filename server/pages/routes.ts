@@ -10,6 +10,14 @@ const MAX_BODY = 2 * 1024 * 1024;
 
 const folders = (v: unknown) => (Array.isArray(v) ? v.slice(0, 5000).flatMap((x) => (typeof x === "string" ? (normalizeWorkspace(x) ?? []) : [])) : []);
 
+/** [名前, 位置] の並び。位置が null なら名前の順に戻す */
+const places = (v: unknown) =>
+  (Array.isArray(v) ? v.slice(0, 5000) : []).flatMap((x): [string, number | null][] => {
+    const [path, position]: unknown[] = Array.isArray(x) ? x : [];
+    const ws = typeof path === "string" ? normalizeWorkspace(path) : null;
+    return ws && (typeof position === "number" || position === null) ? [[ws, position]] : [];
+  });
+
 /** ページの保存・削除・ゴミ箱・履歴と、残しておくワークスペース */
 export function pageRoutes(app: App, db: Db, hub: Hub, dataDir: string) {
   app.put("/api/pages/:id", async (c) => {
@@ -49,7 +57,7 @@ export function pageRoutes(app: App, db: Db, hub: Hub, dataDir: string) {
     const text = await c.req.text();
     if (text.length > MAX_BODY) return c.json({ error: "too large" }, 413);
     const b = jsonFields(text);
-    if (db.changeWorkspaces(folders(b.add), folders(b.remove))) hub.broadcast({ type: "changed" });
+    if (db.changeWorkspaces(folders(b.add), folders(b.remove), places(b.order))) hub.broadcast({ type: "changed" });
     return c.body(null, 204);
   });
 
