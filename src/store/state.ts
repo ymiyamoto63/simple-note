@@ -8,6 +8,8 @@ export type OutboxItem = {
   baseBody: string;
   /** 編集を始めた時の置き場所。その間に他の人が移していたら、移した先に従う */
   baseFolder?: string | null;
+  /** 編集を始めた時の並び順の位置 */
+  basePosition?: number | null;
   /** 送ったが返事が無かった中身（最初と最後）。届いていた時に、自分の書いた分とぶつけないため */
   lost?: Pick<Page, "title" | "body">[];
   /** 置き換える前の版を、間隔に関わらず履歴に残してもらう */
@@ -77,7 +79,7 @@ export const getReferenceTick = (id: string) => referenceTick - (ownReferenceCha
 export function pageChanged(before: Page | undefined, after: Page | undefined) {
   const id = (after ?? before)?.id;
   if (!id) return;
-  if (!before || !after || before.title !== after.title || before.folder !== after.folder) workspaceTick++;
+  if (!before || !after || before.title !== after.title || before.folder !== after.folder || before.position !== after.position) workspaceTick++;
   if (!before || !after || before.body !== after.body || before.title !== after.title || before.folder !== after.folder || before.updatedAt !== after.updatedAt) {
     referenceTick++;
     ownReferenceChanges.set(id, (ownReferenceChanges.get(id) ?? 0) + 1);

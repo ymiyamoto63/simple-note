@@ -82,7 +82,7 @@ export function applyRemote(changed: Page[], removed: string[], opts: { quiet?: 
   for (const p of changed) {
     const local = state.pages.get(p.id);
     // 版の番号が同じでも、サーバーのデータが入れ替わった時は中身が違うことがある
-    if (local && local.etag === p.etag && !(opts.reset && (local.body !== p.body || local.title !== p.title || local.folder !== p.folder))) continue;
+    if (local && local.etag === p.etag && !(opts.reset && (local.body !== p.body || local.title !== p.title || local.folder !== p.folder || (local.position ?? null) !== (p.position ?? null)))) continue;
     // 保存と行き違いに届いた、保存する前の版。後から来るもっと新しい版を待つ
     if (!opts.reset && savedMeanwhile.has(p.id) && Number(p.etag) < Number(local?.etag)) continue;
     if (state.outbox.has(p.id)) continue; // 自分の未送信の編集を優先。送信時に統合する

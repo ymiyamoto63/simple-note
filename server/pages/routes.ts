@@ -22,6 +22,7 @@ export function pageRoutes(app: App, db: Db, hub: Hub, dataDir: string) {
         title: b.title.slice(0, 300),
         body: b.body,
         folder: typeof b.folder === "string" ? normalizeWorkspace(b.folder) : null,
+        position: typeof b.position === "number" || b.position === null ? b.position : undefined,
         pinned: !!b.pinned,
         createdAt: typeof b.createdAt === "number" ? b.createdAt : Date.now(),
       },

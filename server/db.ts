@@ -17,6 +17,7 @@ type Row = {
   title: string;
   body: string;
   folder: string | null;
+  position: number | null;
   pinned: number;
   version: number;
   updated_by: string;
@@ -28,7 +29,7 @@ type Row = {
 };
 
 export type Epoch = { id: string; at: number };
-export type SaveInput = Pick<Page, "id" | "title" | "body" | "folder" | "pinned" | "createdAt">;
+export type SaveInput = Pick<Page, "id" | "title" | "body" | "folder" | "position" | "pinned" | "createdAt">;
 export type SaveOutcome = { ok: true; page: Page } | { ok: false; current: Page | null };
 
 const toPage = (r: Row): Page => ({
@@ -36,6 +37,7 @@ const toPage = (r: Row): Page => ({
   title: r.title,
   body: r.body,
   folder: r.folder,
+  position: r.position,
   pinned: !!r.pinned,
   etag: String(r.version),
   updatedBy: r.updated_by,
@@ -61,7 +63,8 @@ export class Db {
       CREATE TABLE IF NOT EXISTS pages (
         id TEXT PRIMARY KEY, title TEXT NOT NULL, body TEXT NOT NULL, folder TEXT, tags TEXT NOT NULL DEFAULT '[]', -- tags は廃止（過去の値を消さないよう列だけ残す）
         pinned INTEGER NOT NULL DEFAULT 0, version INTEGER NOT NULL, updated_by TEXT NOT NULL,
-        created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, deleted_at INTEGER, deleted_by TEXT, seq INTEGER NOT NULL
+        created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, deleted_at INTEGER, deleted_by TEXT, seq INTEGER NOT NULL,
+        position REAL
       );
       CREATE INDEX IF NOT EXISTS pages_seq ON pages(seq);
       CREATE TABLE IF NOT EXISTS versions (
@@ -87,6 +90,8 @@ export class Db {
       CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user_id TEXT NOT NULL, seen_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS meetings (insight_id TEXT PRIMARY KEY, page_id TEXT, at INTEGER NOT NULL);
     `);
+    // 並べ替えができる前に作られた DB（戻したバックアップも）には、位置の列が無い
+    if (!this.sql.prepare("SELECT 1 FROM pragma_table_info('pages') WHERE name = 'position'").get()) this.sql.exec("ALTER TABLE pages ADD COLUMN position REAL");
   }
 
   /**
@@ -151,6 +156,7 @@ export class Db {
   /**
    * 保存。baseEtag が今の版と違えば競合として今の中身を返す（ブラウザ側で3方向マージする）。
    * 履歴は「前回の控えから10分経った」か「書いた人が替わった」ときだけ前の版を控える。
+   * 並べ替えただけの時は、書いた人と更新日時を変えない。
    * keep なら必ず控える（履歴から戻す・ぶつかった時に相手の版を選ぶ、のように前の版を丸ごと置き換える時）。
    */
   save(p: SaveInput, baseEtag: string | null, author: string, now = Date.now(), keep = false): SaveOutcome {
@@ -171,17 +177,20 @@ export class Db {
       if (!cur) {
         this.sql.prepare("DELETE FROM purged WHERE id = ?").run(p.id);
         this.sql
-          .prepare("INSERT INTO pages (id, title, body, folder, pinned, version, updated_by, created_at, updated_at, seq) VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?)")
-          .run(p.id, p.title, p.body, p.folder, p.pinned ? 1 : 0, author, p.createdAt || now, now, seq);
+          .prepare("INSERT INTO pages (id, title, body, folder, position, pinned, version, updated_by, created_at, updated_at, seq) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)")
+          .run(p.id, p.title, p.body, p.folder, p.position ?? null, p.pinned ? 1 : 0, author, p.createdAt || now, now, seq);
       } else {
         const last = this.sql.prepare("SELECT created_at FROM versions WHERE page_id = ? ORDER BY created_at DESC LIMIT 1").get(p.id) as { created_at: number } | undefined;
         const changedText = cur.title !== p.title || cur.body !== p.body;
         if (changedText && (keep || deleted || cur.updated_by !== author || now - (last?.created_at ?? cur.created_at) >= SNAPSHOT_GAP_MS)) {
           this.sql.prepare("INSERT INTO versions (page_id, title, body, author, created_at) VALUES (?, ?, ?, ?, ?)").run(p.id, cur.title, cur.body, cur.updated_by, cur.updated_at);
         }
+        // 位置を送ってこない以前の画面からは、置き場所が同じなら今の位置を残す
+        const position = p.position !== undefined ? p.position : p.folder === cur.folder ? cur.position : null;
+        const onlyOrder = !deleted && !changedText && p.folder === cur.folder && position !== cur.position;
         this.sql
-          .prepare("UPDATE pages SET title = ?, body = ?, folder = ?, pinned = ?, version = version + 1, updated_by = ?, updated_at = ?, seq = ?, deleted_at = NULL, deleted_by = NULL WHERE id = ?")
-          .run(p.title, p.body, p.folder, p.pinned ? 1 : 0, author, now, seq, p.id);
+          .prepare("UPDATE pages SET title = ?, body = ?, folder = ?, position = ?, pinned = ?, version = version + 1, updated_by = ?, updated_at = ?, seq = ?, deleted_at = NULL, deleted_by = NULL WHERE id = ?")
+          .run(p.title, p.body, p.folder, position, p.pinned ? 1 : 0, onlyOrder ? cur.updated_by : author, onlyOrder ? cur.updated_at : now, seq, p.id);
       }
       const saved = this.row(p.id);
       if (!saved) throw new Error("保存したページを読めませんでした");

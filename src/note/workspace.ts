@@ -26,6 +26,53 @@ export function ancestors(path: string | null): string[] {
 
 const byName = (a: { name: string }, b: { name: string }) => byText(a.name, b.name);
 
+/** ページの並び順。手で並べた物が先、残りは名前の順 */
+export function byPlace(a: Page, b: Page): number {
+  const [x, y] = [a.position ?? Infinity, b.position ?? Infinity];
+  return x === y ? byText(a.title || "無題", b.title || "無題") : x < y ? -1 : 1;
+}
+
+/** 落とす位置。id のページのすぐ上か、すぐ下 */
+export type Spot = { id: string; after: boolean };
+
+/** 位置の間がこれより詰まったら、番号を振り直す */
+const MIN_GAP = 1e-6;
+
+/**
+ * moved を at の所に入れた時に、位置を書き換えるページと新しい位置。pages は移す先の今の並び（byPlace の順）。
+ * 書き換えは要る分だけにする。名前の順のままの所は、入れた所より上だけに位置を付け、下は名前の順のまま残す。
+ */
+export function reorder(pages: Page[], moved: Page[], at: Spot): Map<string, number> {
+  const out = new Map<string, number>();
+  const moving = new Set(moved.map((p) => p.id));
+  const rest = pages.filter((p) => !moving.has(p.id));
+  const i = rest.findIndex((p) => p.id === at.id);
+  if (i < 0 || !moved.length) return out;
+  const cut = at.after ? i + 1 : i;
+  const list = [...rest.slice(0, cut), ...moved, ...rest.slice(cut)];
+  if (list.length === pages.length && list.every((p, k) => p.id === pages[k]?.id)) return out;
+  const old = list.map((p) => (moving.has(p.id) ? null : (p.position ?? null)));
+  const placed = list.slice(0, Math.max(cut + moved.length, old.reduce<number>((n, v, k) => (v === null ? n : k + 1), 0)));
+  let from = 0;
+  while (from < placed.length) {
+    if (typeof old[from] === "number") {
+      from++;
+      continue;
+    }
+    let to = from;
+    while (to < placed.length && typeof old[to] !== "number") to++;
+    const n = to - from;
+    const above = old[from - 1] ?? null;
+    const below = to < placed.length ? (old[to] ?? null) : null;
+    const step = above !== null && below !== null ? (below - above) / (n + 1) : 1;
+    if (step < MIN_GAP) return new Map(placed.map((p, k) => [p.id, k + 1]));
+    const base = above ?? (below !== null ? below - n - 1 : 0);
+    placed.slice(from, to).forEach((p, k) => out.set(p.id, base + step * (k + 1)));
+    from = to;
+  }
+  return out;
+}
+
 /** ページの一覧からワークスペースの木を作る。未分類のページは別に返す */
 export function buildTree(pages: Iterable<Page>): { roots: WsNode[]; loose: Page[] } {
   const nodes = new Map<string, WsNode>();
@@ -49,13 +96,12 @@ export function buildTree(pages: Iterable<Page>): { roots: WsNode[]; loose: Page
     nodeOf(p.folder).pages.push(p);
     for (const a of ancestors(p.folder)) nodeOf(a).total++;
   }
-  const title = (a: Page, b: Page) => byText(a.title || "無題", b.title || "無題");
   for (const n of nodes.values()) {
     n.children.sort(byName);
-    n.pages.sort(title);
+    n.pages.sort(byPlace);
   }
   roots.sort(byName);
-  loose.sort(title);
+  loose.sort(byPlace);
   return { roots, loose };
 }
 

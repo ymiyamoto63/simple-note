@@ -1,3 +1,4 @@
+import type { Page } from "../../shared/types";
 import { folderAfterWorkspaceDeletion, movedFolder } from "../note/workspace";
 import { editPage } from "./pages";
 import { state } from "./state";
@@ -9,7 +10,7 @@ export function renameWorkspace(from: string, to: string) {
   for (const p of [...state.pages.values()]) {
     const next = movedFolder(p.folder, from, to);
     if (next === undefined || next === p.folder) continue;
-    editPage(p.id, { folder: next }, { auto: true });
+    editPage(p.id, { folder: next, position: p.position ?? null }, { auto: true }); // 中の並び順はそのまま
     n++;
   }
   return n;
@@ -17,19 +18,19 @@ export function renameWorkspace(from: string, to: string) {
 
 /** ワークスペースを削除し、配下のページを一段上へ移す。削除したページ数ではなく移したページ数を返す */
 export function deleteWorkspace(ws: string) {
-  const before = new Map<string, string | null>();
+  const before = new Map<string, Pick<Page, "folder" | "position">>();
   let n = 0;
   for (const p of [...state.pages.values()]) {
     const next = folderAfterWorkspaceDeletion(p.folder, ws);
     if (next === undefined || next === p.folder) continue;
-    before.set(p.id, p.folder);
+    before.set(p.id, { folder: p.folder, position: p.position ?? null });
     editPage(p.id, { folder: next }, { auto: true });
     n++;
   }
   if (n) {
     recordUndo({
       undo: () => {
-        for (const [id, folder] of before) editPage(id, { folder }, { auto: true });
+        for (const [id, place] of before) editPage(id, place, { auto: true });
       },
       redo: () => {
         for (const [id] of before) {

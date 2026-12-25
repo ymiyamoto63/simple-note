@@ -5,6 +5,8 @@ export type Page = {
   body: string;
   /** ワークスペース。「開発/設計」のように / で入れ子にできる。null = 未分類 */
   folder: string | null;
+  /** 左メニューで手で並べた時の、同じワークスペースの中での位置（小さいほど上）。無ければ、並べた物の下に名前の順で続く */
+  position?: number | null;
   pinned: boolean;
   etag: string | null; // サーバーにある版の番号。null = まだ一度も保存していない
   updatedBy: string;

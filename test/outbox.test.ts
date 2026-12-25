@@ -23,6 +23,7 @@ vi.mock("../src/store/search", () => ({ indexDocs: vi.fn(), removeDocs: vi.fn() 
 
 import { createApp } from "../server/app.ts";
 import { Db } from "../server/db.ts";
+import { byPlace } from "../src/note/workspace";
 import { signedIn } from "./signIn.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "outbox-"));
@@ -281,5 +282,73 @@ describe("他の人の変更との行き違い", () => {
     ok = true;
     expect(await store.undo()).toBe(true);
     expect(done).toHaveBeenCalledOnce();
+  });
+});
+
+describe("ページの並べ替えと移動", () => {
+  const order = (folder: string | null) => [...store.state.pages.values()].filter((p) => p.folder === folder).sort(byPlace).map((p) => p.title).join("");
+  const make = async (titles: string, folder: string) => {
+    const ids = [...titles].map((title) => store.createPage({ title, folder }).id);
+    await sent();
+    return ids as [string, string, string];
+  };
+
+  it("並べ替えても、書いた人と更新日時は変わらず、ほかの端末にも同じ順で届く", async () => {
+    const [a, , c] = await make("ABC", "開発");
+    db.save({ ...db.page(a)!, body: "佐藤の分" }, db.page(a)!.etag, "佐藤", 5000);
+    await store.pull();
+    store.movePages([c], "開発", { id: a, after: true });
+    expect(order("開発")).toBe("ACB");
+    await sent();
+    expect(db.page(a)).toMatchObject({ updatedBy: "佐藤", updatedAt: 5000, body: "佐藤の分" });
+    await start();
+    expect(order("開発")).toBe("ACB");
+    store.resetOrder("開発");
+    expect(order("開発")).toBe("ABC");
+  });
+
+  it("別のワークスペースの好きな位置へ移せ、取り消すと元の位置に戻る", async () => {
+    const [a, b, c] = await make("ABC", "開発");
+    const [x] = await make("XYZ", "総務");
+    store.movePages([c], "開発", { id: a, after: false });
+    store.movePages([x], "開発", { id: b, after: false });
+    expect(order("開発")).toBe("CAXB");
+    await store.undo();
+    expect([order("開発"), order("総務")]).toEqual(["CAB", "XYZ"]);
+    // 位置を決めずに移すと、前の置き場所での位置は持ち込まない
+    store.movePages([c], "総務");
+    expect(order("総務")).toBe("CXYZ");
+    expect(store.state.pages.get(c)?.position).toBeNull();
+    store.renameWorkspace("開発", "技術");
+    await sent();
+    expect(db.page(c)).toMatchObject({ folder: "総務", position: null });
+  });
+
+  it("並べ替えと、ほかの人の書き込みが重なっても両方残る", async () => {
+    const [a, , c] = await make("ABC", "開発");
+    db.save({ ...db.page(c)!, body: "鈴木の追記" }, db.page(c)!.etag, "鈴木");
+    store.movePages([c], "開発", { id: a, after: false });
+    await sent();
+    expect(db.page(c)).toMatchObject({ body: "鈴木の追記", updatedBy: "鈴木", position: expect.any(Number) });
+  });
+
+  it("位置の列が無い以前の DB も、中身を保って開ける", () => {
+    const file = join(dir, "old.db");
+    const old = new Db(file);
+    old.save({ id: "01JORDER000000000000000000", title: "t", body: "", folder: null, pinned: false, createdAt: 1 }, null, "x");
+    old.sql.exec("ALTER TABLE pages DROP COLUMN position");
+    old.sql.close();
+    const opened = new Db(file);
+    expect(opened.page("01JORDER000000000000000000")).toMatchObject({ title: "t", position: null });
+    opened.sql.close();
+  });
+
+  it("位置を送ってこない以前の画面の保存では並びを保ち、別の所へ移した時は忘れる", () => {
+    const old = { id: "01JORDER000000000000000000", title: "t", body: "", folder: "開発", pinned: false, createdAt: 1 };
+    db.save({ ...old, position: 3 }, null, "x");
+    db.save({ ...old, body: "続き" }, "1", "x");
+    expect(db.page(old.id)?.position).toBe(3);
+    db.save({ ...old, folder: "総務" }, "2", "x");
+    expect(db.page(old.id)?.position).toBeNull();
   });
 });
