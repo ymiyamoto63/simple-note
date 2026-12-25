@@ -37,7 +37,6 @@ import { fullwidthInput } from "./fullwidth";
 import { japaneseWords } from "./words";
 import { copilotMenu } from "../features/copilot/editor/copilotMenu";
 import { FORMATS, formatKeys } from "./format";
-import { voiceInput } from "../features/voice/editor/voice";
 import { getTheme, onThemeChange } from "../kit/theme";
 import { isBlankNote } from "../note/newNote";
 import { downloadUrl } from "../kit/downloadUrl";
@@ -136,7 +135,6 @@ function writing(opts: { env: EditorEnv; preview: Extension; undoKeys: readonly 
     linkPreview,
     moveLines,
     copilotMenu,
-    voiceInput,
     formatKeys,
     // 画面の下に書式バーが出る端末では、カーソルの行がその裏に隠れないようにする
     matchMedia("(pointer: coarse)").matches ? EditorView.scrollMargins.of(() => ({ bottom: 56 })) : [],
@@ -409,5 +407,3 @@ export function replaceUrl(view: EditorView, from: string, to: string) {
   return changes.length;
 }
 export { insertFiles } from "./complete";
-export { voiceStatus, installVoice, startVoice, type VoiceStatus } from "../features/voice/editor/voice";
-export { getPolisher, polishStatus } from "../features/voice/editor/voiceAuto";
