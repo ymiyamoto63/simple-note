@@ -131,8 +131,12 @@ describe("左メニューからの削除", () => {
     expect(host.querySelector('input[type="checkbox"]')).toBeNull();
     expect(selectA.getAttribute("aria-pressed")).toBe("true");
     expect(selectA.closest(".ws-page-row")?.classList.contains("is-selected")).toBe(true);
+    const workspace = host.querySelector<HTMLButtonElement>('button[aria-label="ワークスペース「開発」"]')!;
+    act(() => workspace.click());
+    expect(host.querySelector(".is-paste-target")).toBeNull(); // 貼り付け先の印は、コピーしている間だけ
     act(() => host.querySelector<HTMLButtonElement>('button[aria-label="選択したページをコピー"]')!.click());
-    act(() => host.querySelector<HTMLButtonElement>('button[aria-label="ワークスペース「開発」"]')!.click());
+    act(() => workspace.click());
+    expect(workspace.closest(".ws-node")?.classList.contains("is-paste-target")).toBe(true);
     act(() => host.querySelector<HTMLButtonElement>('button[aria-label="ペースト先へ貼り付け"]')!.click());
     expect(mocks.copyPages).toHaveBeenCalledWith(["表示中", "別ページ"], "開発");
   });
