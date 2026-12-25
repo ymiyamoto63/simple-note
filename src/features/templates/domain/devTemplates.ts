@@ -10,6 +10,36 @@ export type DevTemplate = { name: string; title: string; body: string };
 
 export const DEV_TEMPLATES: DevTemplate[] = [
   {
+    // 「次回のページを作る」で毎回続ける前提。日時・次回の行と見出しの言葉は src/note/nextPage.ts の決まりに合わせてある
+    name: "定例会",
+    title: "定例会 {{日付}}",
+    body: `日時：{{日付}} {{時刻}}
+参加者：{{名前}}
+リンク：
+次回：
+
+## 議題
+
+- 
+
+## 議事メモ
+
+- 
+
+## 決定事項
+
+- 
+
+## 未決事項
+
+- [ ] 
+
+## TODO
+
+- [ ] 
+`,
+  },
+  {
     name: "要件定義",
     title: "要件定義",
     body: `作成：{{日付}} {{名前}}

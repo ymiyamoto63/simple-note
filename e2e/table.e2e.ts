@@ -121,3 +121,33 @@ test("Markdown のまま編集にも切り替えられ、/表 は最初の見出
   await page.keyboard.type("名前");
   await page.keyboard.press("Escape");
 });
+
+test("集計の列と行を消せて、開き直しても消えたまま、戻せる", async ({ page }) => {
+  await openTable(page);
+  await waitSaved(page);
+  const before = await saved(page);
+  const column = page.locator(".cm-table [data-row-agg]:visible");
+  const foot = page.locator(".cm-table tfoot tr");
+  const back = page.getByRole("button", { name: "集計を戻す" });
+  await expect(column).toHaveCount(4);
+  await expect(back).toBeHidden();
+  await page.getByRole("button", { name: "集計の列を消す" }).click();
+  await expect(column).toHaveCount(0);
+  await expect(foot).toContainText("合計 600"); // 下の行はそのまま
+  await page.reload();
+  await expect(foot).toHaveCount(1);
+  await expect(column).toHaveCount(0);
+  // 見出しを変えても、消したまま
+  await page.getByRole("button", { name: "見出しを編集" }).first().click();
+  await page.keyboard.type("名目");
+  await editor(page).getByText("後の文").click();
+  await expect(page.locator(".cm-table thead")).toContainText("名目");
+  await expect(column).toHaveCount(0);
+  await page.getByRole("button", { name: "集計の行を消す" }).click();
+  await expect(foot).toHaveCount(0);
+  await back.click();
+  await expect(column).toHaveCount(4);
+  await expect(foot).toHaveCount(1);
+  await waitSaved(page);
+  expect((await saved(page)).replace(/\| 名目 +\|/, "| 品目 |")).toBe(before); // 本文は見出しのほか変わらない
+});
