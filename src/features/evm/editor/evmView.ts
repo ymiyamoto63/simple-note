@@ -206,7 +206,7 @@ export function drawBand(b: Band, input: HTMLInputElement | null, act: (a: BandA
 }
 
 /** 表の右に足す列。横に送らずに見えるよう、一番見たい SPI・CPI を左に置く。金額の時は、表に無い計画と実績の金額も出す */
-export const calcKeys = (money: boolean) => (money ? (["spi", "cpi", "bac", "ac", "pv", "ev", "sv", "cv"] as const) : (["spi", "cpi", "pv", "ev", "sv", "cv"] as const));
+const calcKeys = (money: boolean) => (money ? (["spi", "cpi", "bac", "ac", "pv", "ev", "sv", "cv"] as const) : (["spi", "cpi", "pv", "ev", "sv", "cv"] as const));
 
 export function calcCells(s: Sums | null, money: boolean): HTMLElement[] {
   const m = s && metrics(s);
