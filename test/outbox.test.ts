@@ -336,7 +336,7 @@ describe("ページの並べ替えと移動", () => {
     const file = join(dir, "old.db");
     const old = new Db(file);
     old.save({ id: "01JORDER000000000000000000", title: "t", body: "", folder: null, pinned: false, createdAt: 1 }, null, "x");
-    old.sql.exec("ALTER TABLE pages DROP COLUMN position; ALTER TABLE workspaces DROP COLUMN position");
+    old.sql.exec("ALTER TABLE pages DROP COLUMN position; ALTER TABLE workspaces DROP COLUMN position; ALTER TABLE workspaces DROP COLUMN notebook");
     old.sql.close();
     const opened = new Db(file);
     expect(opened.page("01JORDER000000000000000000")).toMatchObject({ title: "t", position: null });
@@ -503,5 +503,74 @@ describe("ワークスペースの並べ替え", () => {
     db.changeWorkspaces([], ["B"], [["A", 1]]);
     expect(db.changeWorkspaces([], [], [["B", 2], ["A", 1]])).toBe(false);
     expect(db.changes(0)).toMatchObject({ workspaces: ["A"], workspaceOrder: [["A", 1]] });
+  });
+});
+
+describe("ノートブック", () => {
+  const delivered = () => vi.waitFor(() => expect(store.hasUnsent()).toBe(false), { timeout: 4000, interval: 20 });
+  const kept = () => store.workspaces().sort();
+
+  it("ワークスペースをまとめて作り、開き直しても、ほかの端末にも残る。取り消せる", async () => {
+    for (const ws of ["C", "D", "総務"]) store.addWorkspace(ws);
+    store.moveWorkspace("D", null, { id: "C", after: false });
+    const p = store.createPage({ title: "P", folder: "C" });
+    expect(store.putInNotebook("A社", ["D", "C"])).toBe(2);
+    expect(store.state.pages.get(p.id)?.folder).toBe("A社/C");
+    expect(store.notebooks()).toEqual(["A社"]);
+    expect(store.state.workspaceOrder.get("A社/D")).toBeLessThan(store.state.workspaceOrder.get("A社/C")!);
+    await delivered();
+    expect(db.changes(0).notebooks).toEqual(["A社"]);
+    await start();
+    expect(store.notebooks()).toEqual(["A社"]);
+
+    store.putInNotebook("A社", ["総務"]);
+    expect(kept()).toContain("A社/総務");
+    await store.undo();
+    expect(kept()).toEqual(["A社", "A社/C", "A社/D", "総務"].sort());
+    expect(store.notebooks()).toEqual(["A社"]);
+  });
+
+  it("作ったのを取り消すと、元の場所と並びに戻る", async () => {
+    for (const ws of ["C", "D"]) store.addWorkspace(ws);
+    store.moveWorkspace("D", null, { id: "C", after: false });
+    const order = [...store.state.workspaceOrder];
+    store.putInNotebook("A社", ["D"]);
+    await store.undo();
+    expect(kept()).toEqual(["C", "D"].sort());
+    expect([...store.state.workspaceOrder]).toEqual(order);
+    expect(store.notebooks()).toEqual([]);
+    await store.redo();
+    expect(store.notebooks()).toEqual(["A社"]);
+    expect(kept()).toContain("A社/D");
+  });
+
+  it("中に同じ名前がある物は入れない", () => {
+    for (const ws of ["A社/設計", "設計"]) store.addWorkspace(ws);
+    expect(store.putInNotebook("A社", ["設計"])).toBe(0);
+    expect(kept()).toEqual(["A社", "A社/設計", "設計"].sort());
+  });
+
+  it("名前を変えると印も付いていき、削除すると中身は残って「すべて」に戻る。取り消せば元に戻る", async () => {
+    store.addWorkspace("A社/設計");
+    store.setNotebook("A社", true);
+    store.showNotebook("A社");
+    store.renameWorkspace("A社", "B社");
+    expect(store.notebooks()).toEqual(["B社"]);
+    expect(store.currentNotebook()).toBeNull(); // 付け替えるのは、名前を変えた画面
+    store.showNotebook("B社");
+    store.deleteWorkspace("B社");
+    expect([store.notebooks(), store.currentNotebook(), kept()]).toEqual([[], null, ["設計"]]);
+    await store.undo();
+    expect([store.notebooks(), store.currentNotebook()]).toEqual([["B社"], "B社"]);
+    await delivered();
+    expect(db.changes(0).notebooks).toEqual(["B社"]);
+    store.showNotebook(null);
+  });
+
+  it("別のワークスペースの中へ移すと、ノートブックではなくなる", () => {
+    for (const ws of ["A", "B"]) store.addWorkspace(ws);
+    store.setNotebook("A", true);
+    store.moveWorkspace("A", "B");
+    expect(store.notebooks()).toEqual([]);
   });
 });

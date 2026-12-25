@@ -707,6 +707,33 @@ input:focus-visible, .cm-content:focus-visible { outline: none; }
 .side-resizer:focus-visible { outline: none; }
 body.side-resizing, body.side-resizing * { cursor: col-resize !important; user-select: none !important; }
 .side-head { display: flex; align-items: center; justify-content: space-between; padding: 6px 4px 6px 8px; font-size: 12px; font-weight: 600; color: var(--muted); letter-spacing: .02em; }
+.side-switch { display: flex; align-items: center; gap: 5px; min-width: 0; min-height: 26px; margin-left: -4px; padding: 0 4px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; letter-spacing: inherit; cursor: pointer; }
+.side-switch:hover { background: var(--soft); color: var(--fg); }
+.side-switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.side-switch .ic { flex: none; }
+.side-switch .ic:last-child { transform: rotate(90deg); }
+.side-switch.is-notebook { color: var(--fg); font-size: 14px; }
+.side-away { margin: 2px 4px 6px; padding: 6px 8px; border-radius: 7px; background: var(--soft); color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.side-away button { padding: 0; border: 0; background: none; color: var(--fg); font: inherit; text-decoration: underline; cursor: pointer; }
+.ws-select > .ic { flex: none; color: var(--muted); }
+.ws-menu .has-line { margin-top: 9px; }
+.ws-menu .has-line::before { content: ""; position: absolute; left: 6px; right: 6px; margin-top: -13px; border-top: 1px solid var(--line); }
+.ws-menu [role="menuitemradio"] { display: flex; align-items: center; justify-content: space-between; gap: 12px; overflow: hidden; text-overflow: ellipsis; }
+.ws-menu [aria-checked="true"] { font-weight: 600; }
+.notebook-form { display: flex; flex-direction: column; gap: 12px; padding: 20px; }
+.notebook-form h2 { align-self: flex-start; }
+.notebook-form p { margin: 0; font-size: 13px; }
+.notebook-name { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; }
+.notebook-name input { height: 38px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg); font-size: 16px; font-weight: 400; }
+.notebook-error { color: var(--warn); }
+.notebook-form fieldset { max-height: 40vh; margin: 0; padding: 0; overflow-y: auto; border: 0; }
+.notebook-form legend { margin-bottom: 4px; padding: 0; font-size: 13px; font-weight: 600; }
+.notebook-form fieldset label { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 6px; border-radius: 6px; cursor: pointer; overflow-wrap: anywhere; }
+.notebook-form fieldset label:hover { background: var(--soft); }
+.notebook-form [type="checkbox"] { flex: none; width: 16px; height: 16px; accent-color: var(--accent); }
+.confirm-actions .notebook-ok { border-color: transparent; background: var(--fg); color: var(--bg); }
+.confirm-actions .notebook-ok:hover { background: color-mix(in srgb, var(--fg) 85%, var(--bg)); }
+.confirm-actions button:disabled { opacity: .4; cursor: default; }
 .side-empty { margin: 4px 8px; color: var(--muted); font-size: 13px; }
 .ws-row { display: flex; align-items: center; gap: 3px; padding: 5px 3px 5px 2px; border-radius: 7px; cursor: pointer; user-select: none; color: var(--fg); font-weight: 600; transition: background .12s; }
 .ws-row:hover { background: var(--soft); }
@@ -777,7 +804,7 @@ body.side-resizing, body.side-resizing * { cursor: col-resize !important; user-s
   .ws-act { width: 38px; height: 38px; opacity: .8; }
   .ws-row:not(.is-loose) { padding-top: 0; padding-bottom: 0; }
   .ws-row .ws-select { min-height: 38px; }
-  .ws-add { min-height: 40px; }
+  .ws-add, .side-switch, .notebook-form fieldset label { min-height: 40px; }
   .ws-menu button { padding: 11px 12px; }
   .palette-item kbd { display: none; }
 }

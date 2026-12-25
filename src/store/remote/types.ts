@@ -5,9 +5,9 @@ export type SaveResult = { ok: true; etag: string; updatedAt: number } | { ok: f
 /**
  * reset はサーバーのデータが別物になった（バックアップから戻した・作り直した）印で、changed は全件。
  * at があれば、その時刻より後の変更はサーバーから失われている
- * workspaces は残しておくワークスペースの全部、workspaceOrder は手で並べた物の位置の全部で、前回から変わった時だけ入る
+ * workspaces は残しておくワークスペースの全部、workspaceOrder は手で並べた物の位置の全部、notebooks はノートブックの全部で、前回から変わった時だけ入る
  */
-export type PullResult = { changed: Page[]; removed: string[]; workspaces?: string[]; workspaceOrder?: [string, number][]; reset?: { at: number | null } };
+export type PullResult = { changed: Page[]; removed: string[]; workspaces?: string[]; workspaceOrder?: [string, number][]; notebooks?: string[]; reset?: { at: number | null } };
 
 export type LiveHandlers = {
   onChanged: () => void;
@@ -50,8 +50,8 @@ export interface Remote {
   /** keep なら、置き換える前の版を必ず履歴に残す */
   save(p: Page, baseEtag: string | null, keep?: boolean): Promise<SaveResult>;
   trash(p: Page): Promise<void>;
-  /** 残しておくワークスペースに足す・外す・並べる（null は名前の順に戻す） */
-  changeWorkspaces(add: string[], remove: string[], order: [string, number | null][]): Promise<void>;
+  /** 残しておくワークスペースに足す・外す・並べる（null は名前の順に戻す）・ノートブックの印を付け外しする */
+  changeWorkspaces(add: string[], remove: string[], order: [string, number | null][], notebooks: [string, boolean][]): Promise<void>;
   restore(id: string): Promise<Page | null>;
   listTrash(): Promise<TrashItem[]>;
   /** ゴミ箱のページを今すぐ完全に消す */
