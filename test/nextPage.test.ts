@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { DEV_TEMPLATES } from "../src/features/templates/domain/devTemplates";
 import { nextBody, nextTitle } from "../src/note/nextPage";
 
 const now = new Date(2027, 0, 7, 9, 5); // 木曜
@@ -115,5 +116,21 @@ describe("次回のページの本文", () => {
   it("先頭のメタデータはそのまま残す", () => {
     const meta = "---\ntype: 議事録\nstatus: draft\n---\n";
     expect(nextBody(meta + "2026-12-24 14:00\n\n## 議事\nあ", now)).toBe(meta + "2027-01-07 09:05\n\n## 議事");
+  });
+  it("定例会のひな形は、参加者・リンク・未決・残ったTODOを次回へ引き継ぐ", () => {
+    const tpl = DEV_TEMPLATES.find((t) => t.name === "定例会")?.body ?? "";
+    const held = tpl
+      .replace("{{日付}} {{時刻}}", "2026-12-24 14:00")
+      .replace("{{名前}}", "佐藤、田中")
+      .replace("リンク：", "リンク：https://example.com/")
+      .replace("次回：", "次回：1/7 14:00")
+      .replace("## 議題\n\n- ", "## 議題\n\n- 進み具合")
+      .replace("## 議事メモ\n\n- ", "## 議事メモ\n\n- 順調")
+      .replace("## 決定事項\n\n- ", "## 決定事項\n\n- 案Aにする")
+      .replace("## 未決事項\n\n- [ ] ", "## 未決事項\n\n- [ ] 予算")
+      .replace("## TODO\n\n- [ ] ", "## TODO\n\n- [x] 送付\n- [ ] 見積もり");
+    expect(nextBody(held, now)).toBe(
+      "日時：2027-01-07 14:00\n参加者：佐藤、田中\nリンク：https://example.com/\n次回：\n\n## 議題\n\n## 議事メモ\n\n## 決定事項\n\n## 未決事項\n\n- [ ] 予算\n\n## TODO\n\n- [ ] 見積もり\n",
+    );
   });
 });
