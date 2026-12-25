@@ -10,7 +10,7 @@ import { parseNum, plain } from "../../tables/domain/tableView";
  * 単価表。題名が「単価表」で終わるページの、次の2つの表を読む。
  *   ランク・単価                 ランクごとの単価。「標準単価」の行は、ランクの決まっていない人に使う
  *   名前・ランク（・個別の単価）   人のランク。個別の単価があれば、ランクの単価より先に使う
- * 「1人月：20人日」「1人日：8時間」の行があれば、換算に使う。
+ * 「1人月：20人日」「1人日：7時間」の行があれば、換算に使う。
  */
 export type Unit = "人日" | "人時" | "人月";
 type Price = { yen: number; per: Unit };
@@ -71,10 +71,14 @@ const STANDARD = "標準";
 const rankKey = (s: string) => compact(s).replace(/^標準単価$/, STANDARD);
 const personKey = (s: string) => compact(s.replace(/^[@＠]/, "")).replace(/(?:さん|様)$/, "");
 
+/** 単価表に換算の行が無い時の値。会社の決まり */
+const MONTH_DAYS = 20;
+const DAY_HOURS = 7;
+
 export function buildRates(sheets: Sheet[]): Rates {
-  const out: Rates = { pageIds: sheets.map((s) => s.pageId), ranks: new Map(), people: new Map(), monthDays: 20, dayHours: 8 };
-  out.monthDays = sheets.find((s) => s.monthDays)?.monthDays ?? 20;
-  out.dayHours = sheets.find((s) => s.dayHours)?.dayHours ?? 8;
+  const out: Rates = { pageIds: sheets.map((s) => s.pageId), ranks: new Map(), people: new Map(), monthDays: MONTH_DAYS, dayHours: DAY_HOURS };
+  out.monthDays = sheets.find((s) => s.monthDays)?.monthDays ?? MONTH_DAYS;
+  out.dayHours = sheets.find((s) => s.dayHours)?.dayHours ?? DAY_HOURS;
   for (const s of sheets) {
     for (const [name, price] of s.ranks) if (!out.ranks.has(name)) out.ranks.set(name, price);
     for (const p of s.people) if (!out.people.has(personKey(p.name))) out.people.set(personKey(p.name), p);
@@ -131,4 +135,4 @@ export const RATE_TABLES = `| ランク | 単価(円/人月) |
 |  |  |  |
 
 - 1人月：20人日
-- 1人日：8時間`;
+- 1人日：7時間`;

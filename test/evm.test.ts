@@ -120,7 +120,7 @@ describe("単価表", () => {
   });
   it("人日・人時へ換算する。換算の値はページに書ける", () => {
     expect(yen("田中", "人日")?.yen).toBe(40_000);
-    expect(yen("田中", "人時")?.yen).toBe(5000);
+    expect(yen("田中", "人時")?.yen).toBeCloseTo(40_000 / 7); // 書いていなければ1人日は7時間
     const r = buildRates([readSheet({ id: "R", body: "- 1人月 = 18人日\n- 1人日は 7.5 時間\n\n| ランク | 単価(万円/人日) |\n|---|---|\n| 標準 | 5 |" })]);
     expect([r.monthDays, r.dayHours]).toEqual([18, 7.5]);
     expect(rateFor("", "人月", r)?.yen).toBe(900_000);
