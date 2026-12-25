@@ -9,18 +9,50 @@ export function looksLikeRichHtml(html: string): boolean {
   return /<(h[1-6]|ul|ol|li|table|pre|blockquote|strong|b|em|i|a\s|code|img|hr)\b/i.test(html);
 }
 
-export function htmlToMarkdown(html: string, parser: DOMParser = new DOMParser()): string {
-  const doc = parser.parseFromString(html, "text/html");
+/**
+ * embed は、HTML の中に埋め込まれた画像（data:）を受け取り、本文に書く URL を返す。渡さなければ埋め込み画像は落とす
+ */
+export function htmlToMarkdown(html: string, embed?: (src: string, alt: string) => string | null): string {
+  const doc = new DOMParser().parseFromString(html, "text/html");
   // Word・Outlook のコメントや style は捨てる
   doc.querySelectorAll("style,script,meta,link,title,head").forEach((n) => n.remove());
+  for (const img of doc.querySelectorAll("img")) {
+    const src = imageSrc(img);
+    const url = src.startsWith("data:") ? embed?.(src, imageAlt(img)) : src;
+    if (url) img.setAttribute("src", url);
+    else img.remove();
+  }
   const md = blocks(doc.body, 0).replace(/\n{3,}/g, "\n\n").trim();
   return md;
 }
+
+/** 画像の本当の URL。スクロールするまで読み込まないサイトでは、src は仮の絵で、本物は data-src などにある */
+function imageSrc(img: Element): string {
+  const src = (img.getAttribute("src") ?? "").trim();
+  if (/^https?:|^\/(?!\/)/i.test(src)) return src;
+  for (const name of ["data-src", "data-original", "data-lazy-src"]) {
+    const url = absolute(img.getAttribute(name) ?? "");
+    if (/^https?:/i.test(url)) return url;
+  }
+  // 写したサイトの中だけの URL（blob:）と、その PC の中のファイル（file:）は、ここからは読めない
+  return /^(?:blob|file):/i.test(src) ? "" : absolute(src);
+}
+const absolute = (url: string) => (url.trim().startsWith("//") ? `https:${url.trim()}` : url.trim());
+
+/** 本文に書く画像の名前。| の後ろは幅の指定（note/imageSize.ts）なので、名前には使わない */
+const imageAlt = (img: Element) => (img.getAttribute("alt") ?? "").replace(/[[\]]/g, "").replace(/[\s|]+/g, " ").trim();
+
+/** リンクや画像の URL を、途中で切れない形にする */
+const escapeUrl = (url: string) => url.replace(/\(/g, "%28").replace(/\)/g, "%29").replace(/\s/g, "%20");
 
 const ELEMENT = 1;
 const TEXT = 3;
 
 const BLOCK = new Set(["p", "div", "section", "article", "header", "footer", "main", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "li", "pre", "blockquote", "table", "hr", "figure", "dl", "dt", "dd"]);
+
+/** 文字が画像1つだけの Markdown */
+const IMAGE_ONLY = /^!\[[^\]]*\]\([^)]*\)$/;
+const IMAGE_FILE = /^[^?#]+\.(?:png|jpe?g|gif|webp|avif|svg)(?:[?#]|$)/i;
 
 const tag = (n: Node) => (n.nodeType === ELEMENT ? (n as Element).tagName.toLowerCase() : "");
 
@@ -159,12 +191,14 @@ function inline(n: Node): string {
       const href = el.getAttribute("href") ?? "";
       const label = inner().trim();
       if (!href || href.startsWith("javascript:") || href.startsWith("#")) return label;
-      return `[${label || href}](${href.replace(/\)/g, "%29").replace(/ /g, "%20")})`;
+      if (!el.querySelector("img")) return `[${label || href}](${escapeUrl(href)})`;
+      // 押すと大きい画像が開くだけのリンクは要らない（このアプリでも、押すと大きく出る）
+      if (IMAGE_ONLY.test(label) && IMAGE_FILE.test(href)) return label;
+      // 画像と説明の段落をまとめて包んだリンクは、段落をまたぐとリンクとして読まれないので分ける
+      return label.split(/\n{2,}/).map((part) => `[${part}](${escapeUrl(href)})`).join("\n\n");
     }
     case "img": {
-      const src = el.getAttribute("src") ?? "";
-      if (!src || src.startsWith("data:") || src.startsWith("blob:") || src.startsWith("file:")) return ""; // 埋め込み画像は画像ファイルとしての貼り付けに任せる
-      return `![${(el.getAttribute("alt") ?? "").replace(/[[\]]/g, "")}](${src})`;
+      return `![${imageAlt(el)}](${escapeUrl(el.getAttribute("src") ?? "")})`;
     }
     case "input":
       return "";

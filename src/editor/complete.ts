@@ -372,29 +372,36 @@ export function dueSource(ctx: CompletionContext): CompletionResult | null {
 
 // ---------- 添付の挿入（貼り付け・ドロップ・/メニュー共通） ----------
 
-export function insertFiles(view: EditorView, files: File[], pos: number) {
-  const env = envOf(view.state);
-  let insertAt = pos;
-  for (const file of files) {
-    const isImage = file.type.startsWith("image/");
-    const local = isImage ? URL.createObjectURL(file) : `blob:${crypto.randomUUID()}`;
-    const name = (file.name || "image").replace(/[[\]]/g, "");
-    // 画像は即座に blob URL で表示し、裏でアップロードしてから URL を差し替える
-    const placeholder = isImage ? `![${name}](${local})` : `[アップロード中: ${name}](${local})`;
-    const done = startUpload(local);
-    const line = view.state.doc.lineAt(insertAt);
-    const prefix = line.text.trim() && insertAt === line.to ? "\n" : "";
-    const text = prefix + placeholder + "\n";
-    view.dispatch({ changes: { from: insertAt, insert: text }, selection: { anchor: insertAt + text.length } });
-    insertAt += text.length;
-    void env
+/** アップロードを始める前の用意。text を本文に入れてから send を呼ぶ */
+export function pendingUpload(file: File, label = file.name || "image") {
+  const isImage = file.type.startsWith("image/");
+  const local = isImage ? URL.createObjectURL(file) : `blob:${crypto.randomUUID()}`;
+  const name = label.replace(/[[\]]/g, "");
+  // 画像は即座に blob URL で表示し、裏でアップロードしてから URL を差し替える
+  const text = isImage ? `![${name}](${local})` : `[アップロード中: ${name}](${local})`;
+  const done = startUpload(local);
+  const send = (view: EditorView) =>
+    void envOf(view.state)
       .upload(file)
-      .then(({ url, name: finalName }) => replaceText(view, placeholder, isImage ? `![${name}](${url})` : `[${finalName}](${url})`))
-      .catch((err) => replaceText(view, placeholder, failedUpload(name, String(err?.message ?? err))))
+      .then(({ url, name: finalName }) => replaceText(view, text, isImage ? `![${name}](${url})` : `[${finalName}](${url})`))
+      .catch((err) => replaceText(view, text, failedUpload(name, String(err?.message ?? err))))
       .finally(() => {
         done();
         if (isImage) setTimeout(() => URL.revokeObjectURL(local), 10_000);
       });
+  return { local, text, send };
+}
+
+export function insertFiles(view: EditorView, files: File[], pos: number) {
+  let insertAt = pos;
+  for (const file of files) {
+    const upload = pendingUpload(file);
+    const line = view.state.doc.lineAt(insertAt);
+    const prefix = line.text.trim() && insertAt === line.to ? "\n" : "";
+    const text = prefix + upload.text + "\n";
+    view.dispatch({ changes: { from: insertAt, insert: text }, selection: { anchor: insertAt + text.length } });
+    insertAt += text.length;
+    upload.send(view);
   }
 }
 
