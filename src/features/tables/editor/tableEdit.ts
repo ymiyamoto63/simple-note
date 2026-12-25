@@ -26,6 +26,9 @@ const sessions = new WeakMap<EditorView, Session>();
 const tables = new WeakMap<Element, { from: number; lines: number }>();
 
 export const placeTable = (wrap: Element, from: number, source: string) => tables.set(wrap, { from, lines: source.split("\n").length });
+/** 手で書かせない列 */
+const locked = new WeakMap<Element, number>();
+export const lockColumn = (wrap: Element, col: number) => locked.set(wrap, col);
 export const tableFrom = (wrap: Element) => tables.get(wrap)?.from ?? 0;
 
 /** 表の中の行（0 が見出し、1 からが中身）と、本文の行番号。間に区切り線の行がある */
@@ -87,7 +90,7 @@ export function openCell(view: EditorView, line: number, col: number, draft?: { 
     if (!looksLikeTsv(text)) return;
     // Excel の範囲は、このセルを左上にして広げて入れる
     e.preventDefault();
-    changeTable(view, (row, col) => ({ kind: "paste", row, col, cells: parseTsv(text) }), (row, col) => [row, col]);
+    changeTable(view, (row, col) => ({ kind: "paste", row, col, cells: parseTsv(text), skip: locked.get(t.wrap) }), (row, col) => [row, col]);
   };
   // 描き直しで入力欄が外れた時にも blur が来る。その場では本文を書き換えられないので、落ち着いてから確かめる
   box.onblur = () => setTimeout(() => sessions.get(view) === s && document.activeElement !== box && finishCell(view));

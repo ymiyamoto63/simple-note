@@ -1,6 +1,4 @@
-import { dueLabel } from "../../../../shared/due";
-import { dayOff } from "../../../../shared/holiday";
-import { type EvmRow, isMoneyIssue, ISSUE_TEXT, type Issue, levelOf, type Logged, metrics, type Metrics, round2, type Sums } from "../domain/evm";
+import { type EvmRow, isHandIssue, isMoneyIssue, ISSUE_TEXT, type Issue, levelOf, type Logged, metrics, type Metrics, round2, type Sums } from "../domain/evm";
 import { TERM_EXAMPLE_TEXT, TERM_GROUPS, TERM_INTRO, type TermKey, termName, termTitle } from "../domain/terms";
 
 /** 工数管理表の上に出す指標の帯と、表の右に足す計算の列。数字を作る計算は domain/evm.ts */
@@ -74,6 +72,7 @@ function tile(k: TermKey, m: Metrics, money: boolean) {
 
 export type Band = {
   basis: Date;
+  today: Date;
   basisBad: boolean;
   mixed: boolean;
   unit: string;
@@ -95,9 +94,40 @@ export type Band = {
 };
 /** セルに出す、だれが何時間かけたか */
 export const loggedText = (list: Logged[]) => (list.length ? `${list.map((x) => `${x.who} ${num(x.hours, 2)}時間`).join("、")}（各人の実績表の合計）` : "基準日までの入力はありません");
-export type BandAction = "effort" | "money" | "detail" | "terms" | "record" | "log";
+export type BandAction = "effort" | "money" | "detail" | "terms" | "record" | "log" | "today" | "clearUsed" | "clearUnused";
 
-export function drawBand(b: Band, act: (a: BandAction) => void): HTMLElement {
+/**
+ * 基準日の入力欄。帯は数字が変わるたびに描き直すので、打っている途中で外れないよう、1つを使い続ける。
+ * 選んだ日は見え方だけで、本文には書かない
+ */
+export function basisInput(pick: (day: Date) => void): HTMLInputElement {
+  const input = document.createElement("input");
+  input.type = "date";
+  input.min = "2000-01-01";
+  input.max = "2999-12-31";
+  input.setAttribute("aria-label", "基準日");
+  input.onchange = () => {
+    const [y, m, d] = input.value.split("-").map(Number);
+    // キーで打っている途中（0002年など）は待つ
+    if (input.validity.valid && y && m && d) pick(new Date(y, m - 1, d));
+  };
+  input.onkeydown = (e) => e.stopPropagation();
+  return input;
+}
+
+/** 帯を next の中身に替える。基準日の入力欄だけは外さない */
+export function updateBand(band: HTMLElement, next: HTMLElement) {
+  const [head, newHead] = [band.firstElementChild, next.firstElementChild];
+  if (!head || !newHead) return;
+  while (head.childNodes.length > 1) head.lastChild?.remove();
+  while (band.childNodes.length > 1) band.lastChild?.remove();
+  head.append(...newHead.childNodes);
+  newHead.remove();
+  band.append(...next.childNodes);
+}
+
+/** input が null なら、基準日の欄を除いて作る（updateBand で今の帯に入れる分） */
+export function drawBand(b: Band, input: HTMLInputElement | null, act: (a: BandAction) => void): HTMLElement {
   const root = tag("div", "cm-evm");
   const button = (label: string, a: BandAction, title = "") => {
     const e = tag("button", "", label) as HTMLButtonElement;
@@ -107,9 +137,14 @@ export function drawBand(b: Band, act: (a: BandAction) => void): HTMLElement {
     return e;
   };
   const head = tag("div", "cm-evm-head");
-  const off = dayOff(b.basis);
-  const day = tag("span", "", `基準日 ${dueLabel(b.basis, new Date(b.basis.getFullYear(), 0, 1)).split(" ")[0]}`);
-  day.title = `この日の終わりまでで計算${off ? `（${off}）` : ""}。表の上に「基準日：2026-12-25」のように書くと変えられます。書かなければ今日`;
+  if (input) {
+    const day = tag("label", "cm-evm-basis", "基準日");
+    day.title = "いつの時点で計算するか。好きな日付を選べます（見え方だけで、本文は変わりません）";
+    day.append(input);
+    head.append(day);
+  }
+  const isToday = +b.basis === +b.today;
+  head.append(isToday ? tag("span", "", "（今日）") : button("今日に戻す", "today"));
   const seg = tag("div", "seg");
   const [effort, money] = [button("工数", "effort"), button("金額", "money", "担当の単価を掛けて、金額で見る")];
   for (const [e, on] of [[effort, !b.money], [money, b.money]] as const) {
@@ -117,7 +152,7 @@ export function drawBand(b: Band, act: (a: BandAction) => void): HTMLElement {
     e.setAttribute("aria-pressed", String(on));
   }
   seg.append(effort, money);
-  head.append(day, tag("span", "cm-evm-unit", `単位：${b.money ? "万円" : b.unit}`));
+  head.append(tag("span", "cm-evm-unit", `単位：${b.money ? "万円" : b.unit}`));
   if (b.filtered) head.append(tag("span", "cm-evm-filtered", "絞り込み中の行だけ"));
   head.append(tag("span", "cm-evm-space"), seg, button(b.detail ? "閉じる" : "詳しく", "detail"));
   const terms = button("用語", "terms", "用語の説明。SPI や EAC などの意味と計算のしかた");
@@ -143,19 +178,28 @@ export function drawBand(b: Band, act: (a: BandAction) => void): HTMLElement {
   root.append(tiles);
   if (b.terms) root.append(drawTerms(m, b.money));
 
-  const notes: [text: string, rows: string[]][] = [];
+  const notes: [text: string, rows: string[], clear?: BandAction][] = [];
+  if (!isToday) notes.push([`PV と実績表の時間は、${b.basis.getFullYear()}/${b.basis.getMonth() + 1}/${b.basis.getDate()} までの分です。進捗は、その日の値ではなく、今の表の値で計算しています`, []]);
   if (b.basisBad) notes.push(["基準日を日付として読めないので、今日で計算しています", []]);
   if (b.mixed) notes.push([`計画工数と実績工数の単位が違います（どちらも${b.unit}として計算）`, []]);
   for (const issue of Object.keys(ISSUE_TEXT) as Issue[]) {
     if (isMoneyIssue(issue) && !b.money) continue;
     const names = b.rows.filter((r) => r.issues.includes(issue)).map((r) => r.name);
-    if (names.length) notes.push([ISSUE_TEXT[issue], names]);
+    if (names.length) notes.push([ISSUE_TEXT[issue], names, isHandIssue(issue) && b.canRecord ? (issue === "handUsed" ? "clearUsed" : "clearUnused") : undefined]);
   }
   if (b.lost.length) notes.push(["作業の名前が変わって行き先の無い実績があり、合計に入れていません。「自分の実績を入れる」の画面で付け直せます", b.lost.map((x) => `${x.label} ${num(x.hours, 2)}時間`)]);
   if (b.unread.length) notes.push(["実績表に、週・工数管理表・作業・時間のどれかを読めない行があり、合計に入れていません", b.unread]);
   if (notes.length) {
     const list = tag("ul", "cm-evm-notes");
-    for (const [text, names] of notes) list.append(tag("li", "", names.length ? `${text}：${names.slice(0, 3).join("、")}${names.length > 3 ? ` ほか${names.length - 3}行` : ""}` : text));
+    for (const [text, names, clear] of notes) {
+      const li = tag("li", "", names.length ? `${text}：${names.slice(0, 3).join("、")}${names.length > 3 ? ` ほか${names.length - 3}行` : ""}` : text);
+      if (clear) {
+        const e = button("手で書いた値を消す", clear, clear === "clearUsed" ? "消すと、実績工数は 0 になります（各人が入れると合計が出ます）" : "計算は変わりません");
+        e.dataset.clear = clear;
+        li.append(" ", e);
+      }
+      list.append(li);
+    }
     root.append(list);
   }
   return root;

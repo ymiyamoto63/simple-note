@@ -1,3 +1,4 @@
+import { undo } from "@codemirror/commands";
 import type { Text } from "@codemirror/state";
 import { type EditorView, WidgetType } from "@codemirror/view";
 import { editorEnv, type TotalPart } from "../../../editor/env";
@@ -8,19 +9,19 @@ import { imageName, imageWidth } from "../../../note/imageSize";
 import { escapeHtml } from "../../../note/html";
 import { isImeKey } from "../../../kit/ime";
 import { toast } from "../../../kit/toast";
-import { autoColumns, basisOf, evmColumns, type EvmRow, readEvm, round2, totalOf } from "../../evm/domain/evm";
+import { autoColumns, basisOf, evmColumns, type EvmRow, type Issue, readEvm, round2, totalOf } from "../../evm/domain/evm";
 import { hasRates } from "../../evm/domain/rates";
 import { evmTables, loggedRows, payOf, sheetOwner, workItems } from "../../evm/domain/timesheet";
 import { pointsOf, recordChange, recordColumns } from "../../evm/domain/record";
-import { amount, calcCells, calcExport, calcExportHeads, calcHeads, drawBand, loggedText } from "../../evm/editor/evmView";
+import { amount, calcCells, calcExport, calcExportHeads, calcHeads, basisInput, drawBand, loggedText, updateBand } from "../../evm/editor/evmView";
 import { payCell, payHead, payNote } from "../../evm/editor/payView";
 import { drawTrend } from "../../evm/editor/trendView";
 import { isNumberColumn, readSchedule, scheduleColumns } from "../../schedule/domain/schedule";
 import { drawSchedule } from "../../schedule/editor/scheduleView";
 import { markTerms } from "../../glossary/editor/terms";
-import { splitRow } from "../domain/table";
+import { setCell, splitRow } from "../domain/table";
 import { AGG_LABEL, AGG_ORDER, type AggKind, aggregate, aggregateAcross, columnInfo, filterRows, formatNum, nextAgg, parseFilter, sortRows } from "../domain/tableView";
-import { changeTable, finishCell, isEditingCell, openCell, placeTable, tableFrom } from "./tableEdit";
+import { changeTable, finishCell, isEditingCell, lockColumn, openCell, placeTable, tableFrom } from "./tableEdit";
 
 type Cell = { text: string; pos: number };
 function parseTable(doc: Text, from: number, to: number): { rows: Cell[][]; aligns: string[] } {
@@ -74,13 +75,13 @@ function inlineHtml(s: string) {
  * 表の見え方（並べ替え・絞り込み・集計の種類）。本文には書かず、開いている間だけ覚える。
  * 編集して描き直しても同じ見え方を保つよう、見出しと「同じ見出しの何個目か」で見分ける。
  */
-type TableViewState = { sort: { col: number; dir: 1 | -1 } | null; filter: string; agg: Record<number, AggKind>; rowAgg: AggKind; filterOpen: boolean; schedule: boolean; scroll: number | null; money: boolean; detail: boolean; terms: boolean; /** 閉じているまとめの行 */ folded: Set<string> };
+type TableViewState = { sort: { col: number; dir: 1 | -1 } | null; filter: string; agg: Record<number, AggKind>; rowAgg: AggKind; filterOpen: boolean; schedule: boolean; scroll: number | null; money: boolean; detail: boolean; terms: boolean; /** 選んだ基準日。選んでいなければ、本文の「基準日：」か今日 */ basis: Date | null; /** 閉じているまとめの行 */ folded: Set<string> };
 const tableViews = new WeakMap<EditorView, Map<string, TableViewState>>();
 function viewStateFor(view: EditorView, key: string): TableViewState {
   let m = tableViews.get(view);
   if (!m) tableViews.set(view, (m = new Map()));
   let st = m.get(key);
-  if (!st) m.set(key, (st = { sort: null, filter: "", agg: {}, rowAgg: "sum", filterOpen: false, schedule: false, scroll: null, money: false, detail: false, terms: false, folded: new Set() }));
+  if (!st) m.set(key, (st = { sort: null, filter: "", agg: {}, rowAgg: "sum", filterOpen: false, schedule: false, scroll: null, money: false, detail: false, terms: false, basis: null, folded: new Set() }));
   return st;
 }
 
@@ -248,9 +249,13 @@ export class TableWidget extends WidgetType {
       return b;
     };
 
-    const basis = basisOf(this.basis);
+    // 実績工数は各人の実績表から出すので、表には入れさせない
+    if (evm) lockColumn(wrap, evm.actual);
+    const basisNow = () => (st.basis ? { day: st.basis, bad: false } : basisOf(this.basis));
+    let basis = basisNow();
     const readRows = () => {
       if (!evm || !env) return null;
+      basis = basisNow();
       const [rates, sheets] = [env.rates(), env.timesheets()];
       // 実績表の時間は作業の名前で付くので、同じページのほかの工数管理表も見て決める
       const { doc } = view.state;
@@ -387,7 +392,8 @@ export class TableWidget extends WidgetType {
         td.textContent = j === evm.plan || j === evm.actual ? amount(j === evm.plan ? row.effort.bac : row.effort.ac, false) : autoText(row, j);
         td.classList.add("is-auto");
         td.title = "下の作業から自動で出しています";
-        if (written) {
+        if (written && j === evm.actual) td.title += `。書いてある「${written}」は使っていません`;
+        else if (written) {
           td.classList.add("is-unused");
           td.textContent ||= "—"; // 押す所が分かるように
           td.title += `。書いてある「${written}」は使っていません。押すと消せます`;
@@ -434,8 +440,16 @@ export class TableWidget extends WidgetType {
           td.dataset.c = String(j);
           markTerms(td, view);
           drawEvmCell(td, at, j, c?.text ?? "");
+          if (j === evm?.actual) {
+            td.dataset.auto = "";
+            if (cost?.kind === "task") {
+              td.classList.add("is-calc");
+              td.textContent ||= "—";
+              td.title = "各人が「自分の実績を入れる」から入れた時間の合計が出ます";
+            }
+          }
           if (j === evm?.actual && cost?.logged) {
-            td.classList.add("is-calc", "is-logged");
+            td.classList.add("is-logged");
             td.textContent = amount(cost.effort.ac, false);
             td.title = loggedText(cost.logged);
           }
@@ -522,13 +536,29 @@ export class TableWidget extends WidgetType {
     };
     /** 工数管理表の指標の帯と、推移の記録のグラフ */
     let band: HTMLElement | null = null;
+    const pickBasis = (day: Date | null) => {
+      st.basis = day;
+      costs = readRows();
+      render();
+      view.requestMeasure();
+    };
+    const basisBox = evm && basisInput(pickBasis);
+    // 打ちかけのまま離れたら、今の基準日に戻す
+    if (basisBox) basisBox.onblur = () => (basisBox.value = dayKey(basis.day));
     const renderEvm = (shown: typeof body) => {
       const old = band;
       band = null;
       if (evm && costs) {
         const { list, effort, money } = shownCosts(shown);
-        const flags = { basis: basis.day, basisBad: basis.bad, mixed: evm.mixed, unit: evm.unit, money: st.money, detail: st.detail, terms: st.terms, priced: hasRates(costs.rates), filtered: !!st.filter, canRecord: editable, lost: costs.lost, unread: costs.unread };
-        band = drawBand({ ...flags, rows: list, total: st.money ? money : effort }, (act) => {
+        const flags = { basis: basis.day, today: basisOf(null).day, basisBad: basis.bad, mixed: evm.mixed, unit: evm.unit, money: st.money, detail: st.detail, terms: st.terms, priced: hasRates(costs.rates), filtered: !!st.filter, canRecord: editable, lost: costs.lost, unread: costs.unread };
+        if (basisBox && document.activeElement !== basisBox) basisBox.value = dayKey(basis.day);
+        const next = drawBand({ ...flags, rows: list, total: st.money ? money : effort }, old ? null : basisBox, (act) => {
+          if (act === "today") {
+            pickBasis(this.basis === null ? null : basisOf(null).day);
+            if (basisBox) basisBox.value = dayKey(basis.day);
+            return;
+          }
+          if (act === "clearUsed" || act === "clearUnused") return clearHand(act);
           if (act === "record") return recordNow();
           if (act === "log") {
             finishCell(view);
@@ -540,6 +570,12 @@ export class TableWidget extends WidgetType {
           render();
           view.requestMeasure();
         });
+        if (old) {
+          updateBand(old, next);
+          band = old;
+          return;
+        }
+        band = next;
       } else if (record) band = drawTrendBox(record);
       else if (pay) band = payNote(pay);
       old?.remove();
@@ -569,15 +605,38 @@ export class TableWidget extends WidgetType {
       box.append(drawTrend(pointsOf(cells, col, st.money), st.money, col.unit));
       return box;
     };
+    /** 書きかけのセルを本文に入れる。それで表が描き直されたら、新しい表の同じ部品を返す */
+    const settle = (selector: string): HTMLElement | null => {
+      finishCell(view);
+      if (wrap.isConnected) return null;
+      const next = [...view.contentDOM.querySelectorAll<HTMLElement>(".cm-table-wrap")].find((w) => w !== wrap && drawn.get(w)?.key === this.key);
+      return next?.querySelector<HTMLElement>(selector) ?? null;
+    };
+    /** 表に手で書いてある実績工数を消す。出している行のうち、知らせに挙げた行だけ */
+    const clearHand = (act: "clearUsed" | "clearUnused") => {
+      const moved = settle(`[data-clear="${act}"]`);
+      if (moved || !wrap.isConnected) return moved?.click();
+      const issue: Issue = act === "clearUsed" ? "handUsed" : "handActual";
+      const { doc } = view.state;
+      const first = doc.lineAt(tableFrom(wrap)).number;
+      const changes = visible().flatMap((r) => {
+        const i = body.indexOf(r);
+        if (!evm || !costs?.rows[i]?.issues.includes(issue)) return [];
+        const line = doc.line(first + i + 2);
+        return [{ from: line.from, to: line.to, insert: setCell(line.text, evm.actual, "") }];
+      });
+      if (!changes.length) return;
+      view.dispatch({ changes, userEvent: "input.table" });
+      const after = view.state.doc;
+      toast(`手で書いてあった実績工数を消しました（${changes.length}行）`, {
+        label: "元に戻す",
+        run: () => (view.state.doc.eq(after) ? undo(view) : toast("その後に本文が変わったので、ここからは戻せません。本文で Ctrl+Z を押してください")),
+      });
+    };
     /** 今の PV・EV・AC を、表の下の「推移の記録」に書く */
     const recordNow = () => {
-      finishCell(view);
-      if (!wrap.isConnected) {
-        // 書きかけのセルを反映して表が描き直された。新しい表の値で書く
-        const next = [...view.contentDOM.querySelectorAll<HTMLElement>(".cm-table-wrap")].find((w) => w !== wrap && drawn.get(w)?.key === this.key);
-        next?.querySelector<HTMLElement>("[data-record]")?.click();
-        return;
-      }
+      const moved = settle("[data-record]");
+      if (moved || !wrap.isConnected) return moved?.click();
       if (!evm || !costs) return;
       const { doc } = view.state;
       const all = shownCosts(body);
@@ -649,6 +708,12 @@ export class TableWidget extends WidgetType {
     wrap.onmousedown = (e) => {
       const target = e.target as HTMLElement;
       if (e.button !== 0 || target.closest("a.cm-link, .cm-cell-input") || target === input) return;
+      if (target === basisBox && !isEditingCell(view)) return; // 日付を打ったり選んだりできるように
+      if (target === basisBox) {
+        e.preventDefault();
+        (settle(".cm-evm-basis input") ?? basisBox).focus();
+        return;
+      }
       if (target.closest(".cm-evm, .cm-trend-box")) return e.preventDefault(); // ボタンは click で受ける
       e.preventDefault();
       const first = () => view.state.doc.lineAt(tableFrom(wrap)).number;
@@ -787,7 +852,8 @@ export class TableWidget extends WidgetType {
         view.focus();
       } else if (cell?.dataset.auto !== undefined) {
         finishCell(view);
-        toast("ここは下の作業から自動で出ます。下の作業の行に入れてください");
+        const actual = Number(cell.dataset.c) === evm?.actual;
+        toast(actual ? "実績工数はここには入れられません。表の上の「自分の実績を入れる」から、かけた時間を入れてください" : "ここは下の作業から自動で出ます。下の作業の行に入れてください");
       } else if (cell) openCell(view, lineOf(Number(cell.dataset.r)), Number(cell.dataset.c));
       else if (isEditingCell(view)) finishCell(view);
     };
