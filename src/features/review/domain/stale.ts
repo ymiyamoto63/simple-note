@@ -31,5 +31,5 @@ export function withStale(body: string, at: Date | null): string {
   const left = head.replace(/^stale_after:.*\n(?:[ \t].*\n)*/m, "");
   if (/^---\r?\n---\r?\n?$/.test(left)) return rest;
   // OKF の項目が1つも無くなると、残りの項目がページ情報と見なされなくなる
-  return (left && !readOkf(left) ? left.replace("\n", `\ntype: ${DEFAULT_TYPE}\n`) : left) + rest;
+  return (left && !readOkf(left) ? left.replace(/^---\r?\n/, (open) => `${open}type: ${DEFAULT_TYPE}\n`) : left) + rest;
 }
