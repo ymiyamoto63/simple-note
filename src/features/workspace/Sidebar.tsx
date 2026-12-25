@@ -70,7 +70,10 @@ export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId
   const [drag, setDrag] = useState<{ ids: string[]; ws?: string } | null>(null);
   /** ドラッグの間だけ開いているワークスペース */
   const [peek, setPeek] = useState(new Set<string>());
+  /** まとめて動かすために選んだページ */
   const [selected, setSelected] = useState(new Set<string>());
+  /** ふつうのクリックで選んだ（開いた）1ページ */
+  const [picked, setPicked] = useState<string | null>(null);
   const [copied, markCopied] = useDone();
   const [clipboard, setClipboard] = useState(new Set<string>());
   const [pasteDestination, setPasteDestination] = useState<string | null>(null);
@@ -238,8 +241,11 @@ export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId
   };
 
   const togglePageSelection = (id: string) => {
+    setPicked(null);
     setSelected((current) => {
       const next = new Set(current);
+      // ふつうに選んだページに、Ctrl+クリックで足していく
+      if (!next.size && picked && picked === currentId && picked !== id) next.add(picked);
       if (next.has(id)) next.delete(id);
       else next.add(id);
       return next;
@@ -430,6 +436,7 @@ export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId
               startDrag(e, DRAG_TYPE, ids.join("\n"), ids.length > 1 ? `${ids.length}ページ` : p.title || "無題", { ids });
             }}
           >
+            {/* Ctrl キーの無い、指で使う端末だけに出す */}
             <button
               class="ws-page-select"
               type="button"
@@ -449,6 +456,8 @@ export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId
                   e.currentTarget.focus();
                   return;
                 }
+                setSelected(new Set());
+                setPicked(p.id);
                 go(e, p.id);
               }}
               onKeyDown={(e) => {
@@ -457,7 +466,7 @@ export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId
                 if (selected.has(p.id)) removeSelected();
                 else removePage(p.id);
               }}
-              title={`${isMac ? "⌘" : "Ctrl"}+クリックで選択、Delete キーで削除`}
+              title={`${isMac ? "⌘" : "Ctrl"}+クリックで複数選択、Delete キーで削除`}
             >
               {p.title || "無題"}
             </a>

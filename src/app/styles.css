@@ -711,6 +711,7 @@ body.side-resizing, body.side-resizing * { cursor: col-resize !important; user-s
 .ws-page-select:hover { background: var(--accent-soft); }
 .ws-page-select:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .ws-page { display: block; flex: 1; min-width: 0; padding: 5px 3px; color: var(--fg); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (hover: hover) { .ws-page-select { display: none; } .ws-page { padding-left: 21px; } }
 .side-head-actions { display: flex; align-items: center; gap: 4px; }
 .ws-select-bar { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin: 4px 0; padding: 4px 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
 .ws-select-bar .ws-selected-count { margin-right: auto; }
