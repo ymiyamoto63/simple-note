@@ -14,11 +14,13 @@ export type Page = {
   updatedAt: number;
 };
 
+/** パスワードの長さの下限。画面の入力欄とサーバーの確認で同じ値を使う */
+export const MIN_PASSWORD = 8;
+
 /** 本人が書き換えられる項目。名前のほかは空でよい */
 export const PROFILE_FIELDS = ["department", "title", "rank", "extension", "about"] as const;
 export type Profile = { name: string } & Record<(typeof PROFILE_FIELDS)[number], string>;
-/** アカウントを作った人。プロファイルは、ログインした全員に見える */
-/** avatar はプロファイル画像の URL（無ければ空） */
+/** アカウントを作った人。プロファイルは、ログインした全員に見える。avatar はプロファイル画像の URL（無ければ空） */
 export type Member = Profile & { id: string; email: string; avatar: string };
 
 /** サーバーの調子（/api/status）。disk の単位はバイト。取れない環境では null */

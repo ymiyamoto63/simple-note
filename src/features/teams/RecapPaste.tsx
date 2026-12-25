@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { dayKey } from "../../note/calendar";
-import { MINUTES_FOLDER } from "../../note/workspace";
 import { navigate } from "../../kit/router";
 import { toast } from "../../kit/toast";
-import { createPage, people, state, TEMPLATE_FOLDER, workspaces } from "../../store";
+import { createPage, people, state, TEMPLATE_FOLDER } from "../../store";
 import { DailySetup } from "./DailySetup";
 import { isDailyPrompt, isNoMeeting, splitMeetings } from "./domain/daily";
-import { lastMeeting, readRecap, recapBody, seriesFolder } from "./domain/recap";
+import { lastMeeting, readRecap, recapBody } from "./domain/recap";
+import { firstFolder, FolderSelect } from "./FolderSelect";
 import { MeetingList } from "./MeetingList";
 
 /** Teams の会議の要約を貼って、議事録ページを作る。Microsoft には問い合わせない */
@@ -25,10 +25,9 @@ export function RecapPaste() {
   const name = own.name ?? recap.name;
   const day = own.day || recap.day || dayKey(new Date());
   const last = lastMeeting(pages, name);
-  const folder = own.folder ?? (last ? (last.folder ?? "") : MINUTES_FOLDER);
+  const folder = own.folder ?? firstFolder(last);
   const title = `${name.trim() || "Teams 会議"} ${day}`;
   const same = pages.find((p) => p.title.trim() === title);
-  const folders = [...new Set([folder, last?.folder ?? MINUTES_FOLDER, MINUTES_FOLDER, ...(name.trim() ? [seriesFolder(name)] : []), ...workspaces().filter((ws) => ws !== TEMPLATE_FOLDER)])].filter(Boolean);
 
   const paste = async (html: string, plain: string) => {
     const { htmlToMarkdown, looksLikeRichHtml } = await import("../../editor/htmlToMarkdown");
@@ -75,17 +74,7 @@ export function RecapPaste() {
               日付
               <input class="copilot-note" type="date" value={day} onChange={(e) => setOwn({ ...own, day: e.currentTarget.value })} />
             </label>
-            <label class="copilot-field">
-              置き場所
-              <select value={folder} onChange={(e) => setOwn({ ...own, folder: e.currentTarget.value })}>
-                {folders.map((f) => (
-                  <option key={f} value={f}>
-                    {f}
-                  </option>
-                ))}
-                <option value="">未分類</option>
-              </select>
-            </label>
+            <FolderSelect caption="置き場所" value={folder} onValue={(v) => setOwn({ ...own, folder: v })} meeting={name} last={last} />
           </div>
           <p role="status">
             {recap.tasks.length ? `宿題 ${recap.tasks.filter((t) => t.startsWith("- ")).length}件を「やること」に載せます。` : "宿題の見出しは見つかりませんでした。貼った文は「要約」に入ります。"}

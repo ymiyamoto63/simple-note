@@ -3,6 +3,8 @@ import type { Page, VersionMeta } from "../../../shared/types";
 import { lineDiff } from "../../note/merge";
 import { listVersions, versionContent } from "../../store";
 import { errorText } from "../../kit/errorText";
+import { Icon } from "../../kit/icons";
+import { useCloseKey } from "../../kit/useCloseKey";
 import { nameOf, timeAgo } from "../../kit/util";
 
 /** 履歴はサーバーが「10分おき」か「編集者が替わった時」に控えた版 */
@@ -12,6 +14,7 @@ export function History({ current, onClose, onRestore }: { current: Page; onClos
   const [body, setBody] = useState<{ title: string; body: string } | null>(null);
   const [err, setErr] = useState("");
   const [bodyErr, setBodyErr] = useState("");
+  const close = useCloseKey(onClose);
 
   useEffect(() => {
     void listVersions(current)
@@ -29,19 +32,14 @@ export function History({ current, onClose, onRestore }: { current: Page; onClos
     );
     return () => void (live = false);
   }, [sel]);
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    addEventListener("keydown", k);
-    return () => removeEventListener("keydown", k);
-  }, []);
 
   return (
     <div class="drawer-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div class="drawer">
         <div class="drawer-head">
           <h3>履歴</h3>
-          <button class="icon" onClick={onClose}>
-            ×
+          <button ref={close} class="icon" title="閉じる（Esc）" aria-label="閉じる" onClick={onClose}>
+            <Icon name="close" />
           </button>
         </div>
         <div class="drawer-body">

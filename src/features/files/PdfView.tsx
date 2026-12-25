@@ -1,15 +1,9 @@
-import { useEffect, useRef } from "preact/hooks";
 import { Icon } from "../../kit/icons";
+import { useCloseKey } from "../../kit/useCloseKey";
 
 /** 添付の PDF を、ページを離れずに開く。中身の表示はブラウザ標準の PDF ビューアに任せる */
 export function PdfView({ url, name, onClose }: { url: string; name: string; onClose: () => void }) {
-  const close = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    close.current?.focus();
-    const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    addEventListener("keydown", k);
-    return () => removeEventListener("keydown", k);
-  }, []);
+  const close = useCloseKey(onClose);
   return (
     <div class="drawer-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div class="drawer pdf-view" role="dialog" aria-label={name}>

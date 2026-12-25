@@ -18,7 +18,7 @@ type Person = { name: string; rank: string; own: Price | null };
 type Sheet = { pageId: string; ranks: [key: string, price: Price][]; /** ランクの名前（書いてあるとおり、上から順） */ rankNames: string[]; people: Person[]; monthDays: number | null; dayHours: number | null };
 export type Rates = { pageIds: string[]; ranks: Map<string, Price>; /** 選べるランクの名前。標準単価は、ランクではないので入れない */ rankNames: string[]; people: Map<string, Person>; monthDays: number; dayHours: number };
 
-export const isRatePage = (title: string) => title.trim().endsWith("単価表");
+const isRatePage = (title: string) => title.trim().endsWith("単価表");
 
 /** 「単価(万円/人日)」のような見出しから、金額の桁と単位を読む。書いていなければ円と人月 */
 function priceReader(head: string) {

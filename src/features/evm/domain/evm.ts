@@ -26,7 +26,7 @@ export function evmColumns(header: string[]): EvmColumns | null {
 
 export type Sums = { bac: number; pv: number; ev: number; ac: number };
 const ZERO: Sums = { bac: 0, pv: 0, ev: 0, ac: 0 };
-export const addSums = (list: Sums[]): Sums => list.reduce((a, b) => ({ bac: a.bac + b.bac, pv: a.pv + b.pv, ev: a.ev + b.ev, ac: a.ac + b.ac }), ZERO);
+const addSums = (list: Sums[]): Sums => list.reduce((a, b) => ({ bac: a.bac + b.bac, pv: a.pv + b.pv, ev: a.ev + b.ev, ac: a.ac + b.ac }), ZERO);
 const scale = (s: Sums, by: number): Sums => ({ bac: s.bac * by, pv: s.pv * by, ev: s.ev * by, ac: s.ac * by });
 
 /** 割る数が 0 で出せない指標は null */
@@ -97,7 +97,7 @@ export type EvmRow = {
   parents: number[];
   issues: Issue[];
 };
-export type Group = {
+type Group = {
   count: number;
   start: Date | null;
   end: Date | null;

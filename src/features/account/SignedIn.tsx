@@ -1,26 +1,15 @@
 import { useState } from "preact/hooks";
-import type { Member } from "../../../shared/types";
-import { errorText } from "../../kit/errorText";
+import { MIN_PASSWORD, type Member } from "../../../shared/types";
 import { toast } from "../../kit/toast";
 import { changePassword, signOut } from "../../store";
-import { Field } from "./Field";
+import { Field, FieldError } from "./Field";
+import { useRun } from "./useRun";
 
 /** パスワードの変更とログアウト */
 export function SignedIn({ me }: { me: Member }) {
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const run = async (what: () => Promise<void>) => {
-    setBusy(true);
-    setError("");
-    try {
-      await what();
-    } catch (e) {
-      setError(errorText(e));
-    }
-    setBusy(false);
-  };
+  const { busy, error, run } = useRun();
   const change = async () => {
     await changePassword(current, next);
     setCurrent("");
@@ -41,7 +30,7 @@ export function SignedIn({ me }: { me: Member }) {
         >
           <input type="hidden" name="username" autoComplete="username" value={me.email} />
           <Field label="今のパスワード" name="current" type="password" autoComplete="current-password" maxLength={200} required value={current} onValue={setCurrent} />
-          <Field label="新しいパスワード" name="next" type="password" autoComplete="new-password" minLength={8} maxLength={200} required value={next} onValue={setNext} note="8文字以上" />
+          <Field label="新しいパスワード" name="next" type="password" autoComplete="new-password" minLength={MIN_PASSWORD} maxLength={200} required value={next} onValue={setNext} note={`${MIN_PASSWORD}文字以上`} />
           <div class="field-actions">
             <button class="primary" type="submit" disabled={busy}>
               変更する
@@ -49,11 +38,7 @@ export function SignedIn({ me }: { me: Member }) {
           </div>
         </form>
       </details>
-      {error && (
-        <p class="field-error" role="alert">
-          {error}
-        </p>
-      )}
+      <FieldError text={error} />
       <button class="plain-button" disabled={busy} onClick={() => void run(signOut)}>
         ログアウト
       </button>

@@ -1,17 +1,12 @@
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useState } from "preact/hooks";
 import { Icon } from "../../kit/icons";
+import { useCloseKey } from "../../kit/useCloseKey";
 
 /** 画像を画面いっぱいに出す。もう一度クリックすると原寸（はみ出す分はスクロール） */
 export function ImageView({ url, alt, onClose, onEdit }: { url: string; alt: string; onClose: () => void; /** 書き込みのできる画像だけに渡す */ onEdit?: () => void }) {
   const [actual, setActual] = useState(false);
   const [big, setBig] = useState(false);
-  const close = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    close.current?.focus();
-    const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    addEventListener("keydown", k);
-    return () => removeEventListener("keydown", k);
-  }, []);
+  const close = useCloseKey(onClose);
   /** 画面に収めるために縮めているか（縮めていなければ原寸の切り替えは要らない） */
   const measure = (img: HTMLImageElement) => setBig(img.naturalWidth > img.clientWidth + 1);
   return (

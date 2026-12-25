@@ -17,7 +17,7 @@ export type EditorEnv = {
   replaceInPage: (from: string, to: string) => void;
   /** 今のページ名（Copilot のプロンプトに差し込む） */
   title: () => string;
-  /** @ の後に出す名前（ページを書いたことのある人） */
+  /** @ の後に出す名前（アカウントのある人と、ページを書いたことのある人） */
   people: () => string[];
   /** 自分の名前（作業記録のチェックに残す） */
   me: () => string;
