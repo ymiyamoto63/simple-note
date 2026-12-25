@@ -4,7 +4,7 @@ import { useDismiss } from "../../kit/useDismiss";
 
 export type WsMenuAt = { path: string; x: number; y: number; from: HTMLElement };
 
-/** ワークスペースの「⋯」メニュー。左メニューの幅で切れないように、画面の一番外側に出す */
+/** ワークスペースの行の「＋」「⋯」などのメニュー。左メニューの幅で切れないように、画面の一番外側に出す */
 export function WsMenu({ at, items, onClose }: { at: WsMenuAt; items: { label: string; danger?: boolean; run: () => void }[]; onClose: () => void }) {
   const el = useRef<HTMLDivElement>(null);
   useDismiss(

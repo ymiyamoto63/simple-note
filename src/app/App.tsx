@@ -75,6 +75,8 @@ function commands(): Command[] {
 }
 /** ログインが切れると、手元にページが残っていても、検索や新規作成は出さない */
 const inUse = () => state.ready && !state.needLogin;
+/** 左メニューを ☰ で引き出す幅か */
+const isNarrow = () => matchMedia("(max-width: 899px)").matches;
 const MemoSidebar = memo(Sidebar);
 
 export function App() {
@@ -94,8 +96,16 @@ export function App() {
     setSideWidth(next);
     localStorage.setItem("side-width", String(next));
   }, []);
+  /** 隠していても左メニューを出す */
+  const showSide = useCallback(() => {
+    if (isNarrow()) setDrawer(true);
+    else {
+      localStorage.setItem("side-hidden", "0");
+      setSideHidden(false);
+    }
+  }, []);
   const toggleSide = () => {
-    if (matchMedia("(max-width: 899px)").matches) setDrawer(!drawer);
+    if (isNarrow()) setDrawer(!drawer);
     else {
       localStorage.setItem("side-hidden", sideHidden ? "0" : "1");
       setSideHidden(!sideHidden);
@@ -255,7 +265,7 @@ export function App() {
         {inUse() && (
           <>
             <CrashGuard>
-              <MemoSidebar currentId={pageId} onNavigate={closeDrawer} onResize={resizeSide} />
+              <MemoSidebar currentId={pageId} onNavigate={closeDrawer} onShow={showSide} onResize={resizeSide} />
             </CrashGuard>
             {drawer && <div class="side-backdrop" onClick={() => setDrawer(false)} />}
           </>
