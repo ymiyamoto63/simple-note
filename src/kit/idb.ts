@@ -65,6 +65,8 @@ export async function flush() {
     else if (op.store === "kv") s.put(op.value, op.key);
     else s.put(op.value);
   }
+  // 自動の確定は、書き込みの返事をこの画面が受け取った後になる。閉じる・開き直す間際（pagehide）でも残るように、待たずに確定する
+  tx.commit();
   await new Promise<void>((resolve, reject) => {
     tx.oncomplete = () => resolve();
     tx.onerror = tx.onabort = () => reject(tx.error);

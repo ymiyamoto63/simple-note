@@ -35,3 +35,27 @@ export const editor = (page: Page) => page.locator(".editor-host .cm-content");
 export async function waitSaved(page: Page) {
   await expect(page.locator(".save-dot")).toHaveClass(/is-saved/);
 }
+
+export type SavedPage = { id: string; title: string; body: string; folder: string | null; etag: string };
+
+/** サーバーにページを作り、id を返す（画面から作る流れを確かめない時に使う） */
+export async function putPage(request: APIRequestContext, title: string, body: string, folder: string | null = null): Promise<string> {
+  const id = `01${Math.random().toString(36).slice(2, 12).padEnd(10, "0").toUpperCase()}ABCDEFGH`;
+  const res = await request.put(`/api/pages/${id}`, { data: { title, body, folder, baseEtag: null } });
+  expect(res.ok()).toBe(true);
+  return id;
+}
+
+/** サーバーにある今のページ。消されていれば undefined */
+export async function savedPage(request: APIRequestContext, id: string): Promise<SavedPage | undefined> {
+  const { pages } = (await (await request.get("/api/pages?since=0")).json()) as { pages: SavedPage[] };
+  return pages.find((p) => p.id === id);
+}
+
+/** 今の版の続きとして、サーバーのページの本文を書き換える */
+export async function rewrite(request: APIRequestContext, id: string, change: (body: string) => string) {
+  const p = await savedPage(request, id);
+  if (!p) throw new Error(`ページがサーバーに無い: ${id}`);
+  const res = await request.put(`/api/pages/${id}`, { data: { title: p.title, body: change(p.body), folder: p.folder, baseEtag: p.etag } });
+  expect(res.ok()).toBe(true);
+}
