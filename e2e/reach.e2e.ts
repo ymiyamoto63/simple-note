@@ -78,7 +78,7 @@ test("ワークスペースのまとめに、中のページのやることと�
   await search(page, ws);
   await page.locator(".kind-command", { hasText: ws }).first().click();
   await expect(page.getByRole("heading", { name: ws })).toBeVisible();
-  await expect(page).toHaveTitle(`${ws} のまとめ - ノート`);
+  await expect(page).toHaveTitle(`${ws} のまとめ - サクノ`);
   await expect(page.locator(".overview")).toContainText("納期");
   await page.reload();
   await page.getByRole("button", { name: /図面を直す/ }).click();

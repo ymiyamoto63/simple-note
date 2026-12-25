@@ -53,7 +53,7 @@ test("入力欄の外で ? を押すと使い方が開き、設定でサーバ�
   await login(page);
   await page.keyboard.press("?");
   await expect(page.getByRole("heading", { name: "ショートカット" })).toBeVisible();
-  await expect(page).toHaveTitle("使い方 - ノート");
+  await expect(page).toHaveTitle("使い方 - サクノ");
   await page.getByRole("link", { name: "設定" }).first().click();
   await expect(page.locator(".status")).toContainText("自動バックアップは止めてあります");
   await expect(page.locator(".status")).toContainText("空き");

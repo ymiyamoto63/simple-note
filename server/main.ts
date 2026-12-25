@@ -63,12 +63,12 @@ const app = createApp(db, hub, DATA_DIR, STATIC_DIR, tls ? { httpsPort: PUBLIC_H
 }, hostNames);
 const httpServer = serve(
   { fetch: (req, e) => (tls && httpsRedirect(req, PUBLIC_HTTPS_PORT)) || app.fetch(req, e), port: PORT, hostname: "0.0.0.0" },
-  (i) => console.info(`軽量ノート: http://0.0.0.0:${i.port}${tls ? "（画面は https へ転送）" : ""}`),
+  (i) => console.info(`サクノ: http://0.0.0.0:${i.port}${tls ? "（画面は https へ転送）" : ""}`),
 ) as Server;
 const httpsServer = tls
   ? (serve(
       { fetch: app.fetch, port: HTTPS_PORT, hostname: "0.0.0.0", createServer: createHttpsServer, serverOptions: { key: tls.key, cert: tls.cert } },
-      (i) => console.info(`軽量ノート: https://0.0.0.0:${i.port}`),
+      (i) => console.info(`サクノ: https://0.0.0.0:${i.port}`),
     ) as HttpsServer)
   : null;
 
@@ -124,6 +124,7 @@ const m365 = env.M365_TENANT_ID && env.M365_CLIENT_ID && env.M365_CLIENT_SECRET
   : null;
 
 if (m365 && env.SP_SITE) {
+  // 既定のライブラリ名は、今のコピー先が変わらないよう、アプリの以前の名前のままにする
   const copy = sharepointCopy(db, m365, { site: env.SP_SITE, library: env.SP_LIBRARY || "軽量ノート" }, DATA_DIR);
   every(Number(env.SP_COPY_MINUTES || 5) * 60_000, "sharepoint", copy.run);
   console.info(`SharePoint へのコピー: ${env.SP_SITE} / ${env.SP_LIBRARY || "軽量ノート"}（${env.SP_COPY_MINUTES || 5}分おき）`);

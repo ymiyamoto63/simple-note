@@ -20,5 +20,5 @@ export function settingsText(env: Record<string, string | undefined>): string {
     return value ? [`${name}=${value}`] : [];
   });
   for (const { name, again } of SECRETS) if (env[name]) lines.push(`# ${name} は安全のため控えていません。${again}`);
-  return ["# 軽量ノートの .env の控え（自動）。戻す時は .env としてコピーする", ...lines, ""].join("\n");
+  return ["# サクノの .env の控え（自動）。戻す時は .env としてコピーする", ...lines, ""].join("\n");
 }

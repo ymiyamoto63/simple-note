@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-社内30名ほどで使う、Notion 代わりの高速 Markdown ノート「軽量ノート」。使い方・運用・M365 連携は README.md を参照。
+社内30名ほどで使う、Notion 代わりの高速 Markdown ノート「サクノ」（Sakuno。「サクサク」＋「ノート」。以前の名前は「軽量ノート」）。使い方・運用・M365 連携は README.md を参照。
 
 ## 方針
 
@@ -55,6 +55,7 @@ Node.js 22.18 以上（TS 直接実行のため）。Docker イメージは Node
 - ページ・担当・読んだ確認と人とは、アカウントの id ではなく名前でつながる（`shared/people.ts`）。名前はアカウントどうしで重ならない。
 - プロファイル画像は `avatars` 表の中（`server/accounts/avatar.ts`）。ページの添付（`files`）とは別で、書き出しやコピーの対象にしない。
 - ログインが切れても、手元のページと送り残しは消さない（消すのは「ログアウト」だけ）。401 は「受け付けられない」ではなく「ログインし直せば送れる」として扱う（`ServerError.refused`）。
+- 人に見せる名前は「サクノ」。内部の名前（`light-notes…` の保存先やキー・`x-simple-note-…`・Docker のイメージ・`SP_LIBRARY` の既定）は、今のデータ・ログイン・コピー先が切れないよう以前のまま変えない。
 - `data/`・`backups/`・`.env` はコミットしない（.gitignore 済み）。
 - 変更したら `npm test`・`npm run typecheck`・`npm run lint` を通す。PR は CI がすべて通ってからマージする。画面の動きを変えたら `npm run test:e2e` も。
 - null かもしれない値を `!` や `as` で言い切らない（配列や辞書の取り出し・正規表現の組も対象。型チェックと oxlint が止める）。無い時の動きを書く。外から届いた JSON は `server/http/json.ts` で読む。
