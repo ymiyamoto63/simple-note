@@ -6,10 +6,12 @@ import { loadFont } from "./kit/font";
 import { followOtherTabs } from "./kit/theme";
 import { watchMissingParts } from "./kit/version";
 import { CrashGuard } from "./app/Crash";
+import { watchErrors } from "./app/watchErrors";
 import "./app/styles.css";
 
 followOtherTabs();
 watchMissingParts();
+watchErrors();
 loadFont();
 const root = document.getElementById("app");
 if (!root) throw new Error("index.html に #app がありません");

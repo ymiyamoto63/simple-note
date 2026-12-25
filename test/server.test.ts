@@ -103,7 +103,7 @@ describe("圧縮", () => {
   it("長い文字の応答だけを縮め、添付はそのまま送る", async () => {
     const { app, put } = setup();
     const get = (path: string, accept = "gzip, br") => app.request(path, { headers: { "accept-encoding": accept } });
-    expect((await get("/api/pages?since=0")).headers.get("content-encoding")).toBeNull();
+    expect((await get("/api/me")).headers.get("content-encoding")).toBeNull();
     await put(ID, { title: "a", body: "あいう".repeat(2000), baseEtag: null });
     const res = await get("/api/pages?since=0");
     expect(res.headers.get("content-encoding")).toBe("gzip");

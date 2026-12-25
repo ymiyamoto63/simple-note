@@ -10,7 +10,7 @@ export class CrashGuard extends Component<{ body?: () => string | undefined; chi
     return { error: error ?? new Error("不明なエラー") };
   }
   componentDidCatch(error: unknown) {
-    console.error(error);
+    reportError(error); // コンソールに出し、サーバーの記録にも送る（watchErrors.ts）
   }
   render() {
     return this.state.error ? <Crash error={this.state.error} body={this.props.body?.()} /> : this.props.children;

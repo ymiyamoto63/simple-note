@@ -27,6 +27,9 @@ const marks = (v: unknown) =>
     return ws && typeof on === "boolean" ? [[ws, on]] : [];
   });
 
+/** 記録に書く時の、ページの呼び方 */
+const named = (id: string, title: string) => `ページ「${title || "無題"}」（${id}）`;
+
 /** 届いた本文を項目に分けて読む。大きすぎれば null（413 を返す） */
 async function readFields(c: Context<Env>) {
   const text = await c.req.text();
@@ -56,13 +59,18 @@ export function pageRoutes(app: App, db: Db, hub: Hub, dataDir: string) {
       b.keep === true,
     );
     if (!res.ok) return c.json({ current: res.current && oldPage(res.current) }, 409);
+    if (res.created) console.info(`[pages] ${who(c)} が${named(id, res.page.title)}を作成`);
     hub.broadcast({ type: "changed", pageId: id }, c.req.header("x-client"));
     return c.json(oldPage({ id, etag: res.page.etag, updatedAt: res.page.updatedAt }));
   });
 
   app.delete("/api/pages/:id", (c) => {
     const id = c.req.param("id");
-    if (db.trash(id, who(c))) hub.broadcast({ type: "changed", pageId: id }, c.req.header("x-client"));
+    const title = db.page(id)?.title ?? "";
+    if (db.trash(id, who(c))) {
+      console.info(`[pages] ${who(c)} が${named(id, title)}をゴミ箱へ移動`);
+      hub.broadcast({ type: "changed", pageId: id }, c.req.header("x-client"));
+    }
     return c.body(null, 204);
   });
 
@@ -70,7 +78,11 @@ export function pageRoutes(app: App, db: Db, hub: Hub, dataDir: string) {
   app.post("/api/workspaces", async (c) => {
     const b = await readFields(c);
     if (!b) return c.json({ error: "too large" }, 413);
-    if (db.changeWorkspaces(folders(b.add), folders(b.remove), places(b.order), marks(b.notebooks))) hub.broadcast({ type: "changed" });
+    const [add, remove] = [folders(b.add), folders(b.remove)];
+    if (db.changeWorkspaces(add, remove, places(b.order), marks(b.notebooks))) {
+      if (add.length || remove.length) console.info(`[workspaces] ${who(c)} が変更${add.length ? `　追加: ${add.join("、")}` : ""}${remove.length ? `　削除: ${remove.join("、")}` : ""}`);
+      hub.broadcast({ type: "changed" });
+    }
     return c.body(null, 204);
   });
 
@@ -78,6 +90,7 @@ export function pageRoutes(app: App, db: Db, hub: Hub, dataDir: string) {
   app.post("/api/trash/:id/restore", (c) => {
     const p = db.restore(c.req.param("id"));
     if (!p) return c.json({ error: "not found" }, 404);
+    console.info(`[pages] ${who(c)} が${named(p.id, p.title)}をゴミ箱から戻した`);
     hub.broadcast({ type: "changed", pageId: p.id }, c.req.header("x-client"));
     return c.json(oldPage(p));
   });
@@ -85,10 +98,11 @@ export function pageRoutes(app: App, db: Db, hub: Hub, dataDir: string) {
   // ゴミ箱のページを、30日を待たずに完全に消す。このページだけで使っていた添付も消す
   app.delete("/api/trash/:id", (c) => {
     const id = c.req.param("id");
+    const title = db.listTrash().find((t) => t.id === id)?.title ?? "";
     const files = db.purgeOne(id);
     if (!files) return c.json({ error: "not found" }, 404);
     for (const name of files) removeFile(db, dataDir, name);
-    console.info(`[purge] ${who(c)} がゴミ箱のページ ${id} と添付 ${files.length} 件を完全に削除`);
+    console.info(`[purge] ${who(c)} がゴミ箱の${named(id, title)}と添付 ${files.length} 件を完全に削除`);
     return c.body(null, 204);
   });
 

@@ -35,7 +35,7 @@ type Row = {
 
 export type Epoch = { id: string; at: number };
 export type SaveInput = Pick<Page, "id" | "title" | "body" | "folder" | "position" | "pinned" | "createdAt">;
-export type SaveOutcome = { ok: true; page: Page } | { ok: false; current: Page | null };
+export type SaveOutcome = { ok: true; page: Page; /** 新しいページか */ created: boolean } | { ok: false; current: Page | null };
 
 const toPage = (r: Row): Page => ({
   id: r.id,
@@ -63,7 +63,7 @@ export class Db {
     this.sql = new DatabaseSync(file);
     this.sql.exec(`
       PRAGMA journal_mode = WAL;
-      PRAGMA synchronous = NORMAL;
+      PRAGMA synchronous = FULL; -- 停電しても、「保存した」と返した分を失わない（1回の保存が 0.3 ミリ秒ほど延びるだけ）
       PRAGMA busy_timeout = 5000;
       CREATE TABLE IF NOT EXISTS pages (
         id TEXT PRIMARY KEY, title TEXT NOT NULL, body TEXT NOT NULL, folder TEXT, tags TEXT NOT NULL DEFAULT '[]', -- tags は廃止（過去の値を消さないよう列だけ残す）
@@ -140,6 +140,12 @@ export class Db {
   }
   get seq() {
     return this.get<number>("seq") ?? 0;
+  }
+
+  /** 前のバックアップから、書いた物が増えたかを見分ける印（ログインの記録や設定だけの変化は含めない） */
+  changeMark(): string {
+    const r = this.sql.prepare("SELECT (SELECT max(id) FROM versions) AS v, (SELECT count(*) FROM users) AS u, (SELECT count(*) || '/' || COALESCE(max(at), 0) FROM read_marks) AS m, (SELECT count(*) || '/' || COALESCE(max(at), 0) FROM read_asks) AS a").get() ?? {};
+    return [this.seq, ...Object.values(r)].join(" ");
   }
 
   private row(id: string) {
@@ -251,7 +257,7 @@ export class Db {
       const saved = this.row(p.id);
       if (!saved) throw new Error("保存したページを読めませんでした");
       this.sql.exec("COMMIT");
-      return { ok: true, page: toPage(saved) };
+      return { ok: true, page: toPage(saved), created: !cur };
     } catch (e) {
       this.sql.exec("ROLLBACK");
       throw e;

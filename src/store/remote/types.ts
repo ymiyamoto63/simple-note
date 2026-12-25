@@ -9,6 +9,9 @@ export type SaveResult = { ok: true; etag: string; updatedAt: number } | { ok: f
  */
 export type PullResult = { changed: Page[]; removed: string[]; workspaces?: string[]; workspaceOrder?: [string, number][]; notebooks?: string[]; reset?: { at: number | null } };
 
+/** 画面で起きたエラー */
+export type ScreenError = { message: string; stack: string; path: string; version: string };
+
 export type LiveHandlers = {
   onChanged: () => void;
   /** 読んだ確認が変わった */
@@ -64,6 +67,8 @@ export interface Remote {
   names?(): Promise<string[]>;
   /** サーバーの調子。デモには無い */
   status?(): Promise<ServerStatus | null>;
+  /** 画面で起きたエラーを、サーバーの記録に残す。デモには無い */
+  sendError?(e: ScreenError): Promise<void>;
   /** ページは変えずに、使われなかった版を履歴に残す。デモには無い */
   keepVersion?(p: Page): Promise<void>;
   /** 読んだ確認（全ページ分） */

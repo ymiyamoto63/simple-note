@@ -21,7 +21,7 @@ describe("毎晩のバックアップ", () => {
     db.save({ id: "01JBACKUP00000000000000000", title: "t", body: "中身", folder: null, pinned: false, createdAt: 0 }, null, "x");
     mkdirSync(out, { recursive: true });
     writeFileSync(join(out, "notes-2026-11-01.db"), "old");
-    const job = backupJob(db, { dir: out, dataDir: data, keepDays: 14, hour: 3 }, { info() {} } as unknown as Console);
+    const job = backupJob(db, { dir: out, dataDir: data, keepDays: 14, hour: 3, hourlyDays: 0 }, { info() {} } as unknown as Console);
     const now = new Date(2026, 11, 19, 4, 0);
     expect(job.due(new Date(2026, 11, 19, 2, 0))).toBe(false);
     expect(job.due(now)).toBe(true);

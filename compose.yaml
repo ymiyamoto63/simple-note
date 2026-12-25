@@ -1,6 +1,6 @@
 # 起動: docker compose up -d   →  https://<このサーバー>:8443（http://<このサーバー>:8080 で開いても https へ移る）
 # 証明書は初回起動時に ./data/tls へ自動で作る。各 PC・スマホに http://<このサーバー>:8080/ca.crt を1回入れる（README 参照）
-# データは ./data（notes.db と添付の files/）。毎晩3時以降に ./backups へ自動バックアップ（14日分）
+# データは ./data（notes.db と添付の files/）。毎晩3時以降と、変更があれば1時間おきに ./backups へ自動バックアップ（14日分）。戻すのは ./restore.sh
 # バックアップ先は、.env の BACKUP_PATH で NAS など別のディスクを指すと安心（例: BACKUP_PATH=/mnt/nas/notes-backups）
 services:
   notes:

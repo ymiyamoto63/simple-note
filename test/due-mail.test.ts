@@ -115,14 +115,14 @@ describe("やることの期限を Teams に知らせる", () => {
 
   it("失敗したらやり直し、管理者に知らせる。届いたか分からない時は二重に送らない", async () => {
     const { n, db } = setup([new Error("メールを送れません: 550"), new UnsureError("返事がありませんでした")]);
-    const warnings = () => serverStatus(db, { dataDir: "/", backupDir: null, keepDays: 0, startedAt: 0, teamsDue: true }).warnings.join();
+    const warnings = async () => (await serverStatus(db, { dataDir: "/", backupDir: null, keepDays: 0, startedAt: 0, teamsDue: true })).warnings.join();
     await expect(n.run(FRI)).rejects.toThrow("550");
     expect(n.due(FRI)).toBe(true);
-    expect(warnings()).toContain("Teams へ期限を知らせられませんでした");
+    expect(await warnings()).toContain("Teams へ期限を知らせられませんでした");
     await expect(n.run(FRI)).rejects.toThrow("返事");
     expect(n.due(FRI)).toBe(false);
     await n.run(MON);
-    expect(warnings()).not.toContain("期限");
+    expect(await warnings()).not.toContain("期限");
   });
 
   it("メールサーバーへ、宛先・差出人・日本語の件名を付けて渡す", async () => {

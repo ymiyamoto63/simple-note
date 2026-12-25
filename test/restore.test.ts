@@ -49,23 +49,23 @@ it("README の手順で戻すと、ページ・履歴・ゴミ箱・添付がバ
   back.sql.close();
 });
 
-it("失敗したら理由を残し、次の回でやり直して消す", () => {
+it("失敗したら理由を残し、次の回でやり直して消す", async () => {
   const data = join(root, "data2");
   const out = join(root, "backups2");
   mkdirSync(join(data, "files", "壊れた添付"), { recursive: true }); // ファイルとして読めない
   const db = new Db(join(data, "notes.db"));
-  const job = backupJob(db, { dir: out, dataDir: data, keepDays: 14, hour: 3 }, quiet);
+  const job = backupJob(db, { dir: out, dataDir: data, keepDays: 14, hour: 3, hourlyDays: 0 }, quiet);
   const cfg = { dataDir: data, backupDir: out, keepDays: 14, startedAt: NOW.getTime() };
   expect(() => job.run(NOW)).toThrow();
   expect(job.due(NOW)).toBe(true);
-  expect(serverStatus(db, cfg, NOW.getTime()).warnings).toContain("バックアップに失敗しています");
+  expect((await serverStatus(db, cfg, NOW.getTime())).warnings).toContain("バックアップに失敗しています");
   rmSync(join(data, "files", "壊れた添付"), { recursive: true });
   job.run(NOW);
   expect(job.due(NOW)).toBe(false);
-  expect(serverStatus(db, cfg, NOW.getTime()).backup).toMatchObject({ error: null, last: { at: NOW.getTime() } });
+  expect((await serverStatus(db, cfg, NOW.getTime())).backup).toMatchObject({ error: null, last: { at: NOW.getTime() } });
   expect(readFileSync(join(out, "notes-2026-12-24.db")).length).toBeGreaterThan(0);
   const later = NOW.getTime() + 49 * 3600_000;
-  expect(serverStatus(db, cfg, later).warnings).toContain("バックアップが2日以上取れていません");
-  expect(serverStatus(db, { ...cfg, startedAt: later }, later).warnings).not.toContain("バックアップが2日以上取れていません");
+  expect((await serverStatus(db, cfg, later)).warnings).toContain("バックアップが2日以上取れていません");
+  expect((await serverStatus(db, { ...cfg, startedAt: later }, later)).warnings).not.toContain("バックアップが2日以上取れていません");
   db.sql.close();
 });
