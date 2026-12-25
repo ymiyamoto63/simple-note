@@ -1,11 +1,11 @@
 import { useEffect, useState } from "preact/hooks";
 import type { Member } from "../../../shared/types";
-import { errorText } from "../../kit/errorText";
 import { navigate } from "../../kit/router";
 import { toast } from "../../kit/toast";
 import { members, saveProfile, state, TEMPLATE_FOLDER } from "../../store";
 import { ratesOf, sameRank } from "../evm/domain/rates";
-import { Field } from "./Field";
+import { Field, FieldError } from "./Field";
+import { useRun } from "./useRun";
 
 /** 書き方がそろうよう、ほかの人が入れた値を候補に出す項目 */
 const SHARED = [
@@ -17,28 +17,20 @@ const SHARED = [
 export function ProfileForm({ me }: { me: Member }) {
   const [draft, setDraft] = useState(me);
   const [all, setAll] = useState<Member[]>([]);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const { busy, error, run } = useRun();
   useEffect(() => {
     members().then(setAll, () => {}); // 候補が出ないだけなので、つながらなくても入力はできる
   }, []);
   const save = async () => {
-    setBusy(true);
-    setError("");
-    try {
-      await saveProfile(draft);
-      toast("プロファイルを保存しました");
-    } catch (e) {
-      setError(errorText(e));
-    }
-    setBusy(false);
+    await saveProfile(draft);
+    toast("プロファイルを保存しました");
   };
   return (
     <form
       class="fields"
       onSubmit={(e) => {
         e.preventDefault();
-        void save();
+        void run(save);
       }}
     >
       <Field label="お名前" name="name" autoComplete="name" maxLength={40} required value={draft.name} onValue={(name) => setDraft({ ...draft, name })} />
@@ -59,11 +51,7 @@ export function ProfileForm({ me }: { me: Member }) {
         <span>自己紹介</span>
         <textarea class="name-input" name="about" rows={3} maxLength={500} placeholder="担当している案件、得意なことなど" value={draft.about} onInput={(e) => setDraft({ ...draft, about: e.currentTarget.value })} />
       </label>
-      {error && (
-        <p class="field-error" role="alert">
-          {error}
-        </p>
-      )}
+      <FieldError text={error} />
       <div class="field-actions">
         <button class="primary" type="submit" disabled={busy}>
           保存する

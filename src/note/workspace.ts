@@ -5,7 +5,7 @@ import type { Page } from "../../shared/types";
 /**
  * ワークスペース = ディレクトリのようなページの置き場所。
  * どこに入っているかは各ページの folder（「開発/設計」のように / で入れ子）が決める。
- * ページが無くなっても残すため、名前の一覧だけを別に持つ（サーバーの workspaces 表、画面の state.workspaces）。kept はその一覧。
+ * ページが無くなっても残すため、名前の一覧と並び順だけを別に持つ（サーバーの workspaces 表、画面の state.workspaces）。kept はその一覧。
  */
 export type WsNode = { name: string; path: string; children: WsNode[]; pages: Page[]; total: number; position: number | null };
 
@@ -14,6 +14,9 @@ export const MINUTES_FOLDER = "議事録";
 
 /** 「開発/設計」→「設計」 */
 export const lastName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+
+/** 「開発/設計」→「開発」。一番上の段なら null */
+export const parentOf = (path: string) => (path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : null);
 
 export const isUnder = (folder: string | null, ws: string) => !!folder && (folder === ws || folder.startsWith(ws + "/"));
 
@@ -81,11 +84,10 @@ export function buildTree(pages: Iterable<Page>, kept: Iterable<string> = [], or
   const nodeOf = (path: string): WsNode => {
     let n = nodes.get(path);
     if (n) return n;
-    const i = path.lastIndexOf("/");
-    n = { name: path.slice(i + 1), path, children: [], pages: [], total: 0, position: order.get(path) ?? null };
+    const parent = parentOf(path);
+    n = { name: lastName(path), path, children: [], pages: [], total: 0, position: order.get(path) ?? null };
     nodes.set(path, n);
-    if (i < 0) roots.push(n);
-    else nodeOf(path.slice(0, i)).children.push(n);
+    (parent === null ? roots : nodeOf(parent).children).push(n);
     return n;
   };
   for (const p of pages) {
@@ -123,7 +125,7 @@ export function movedFolder(folder: string | null, from: string, to: string): st
 /** ワークスペースを削除した時、配下のページを置き場所の外へ出さず一段上へ移す。 */
 export function folderAfterWorkspaceDeletion(folder: string | null, ws: string): string | null | undefined {
   if (!folder || !isUnder(folder, ws)) return undefined;
-  const parent = ws.includes("/") ? ws.slice(0, ws.lastIndexOf("/")) : null;
+  const parent = parentOf(ws);
   const rest = folder.slice(ws.length);
   if (!rest) return normalizeWorkspace(parent);
   return normalizeWorkspace((parent ?? "") + rest);
@@ -138,9 +140,6 @@ export function droppedInto(ws: string, into: string | null): string | null {
   const name = lastName(ws);
   return into ? `${into}/${name}` : name;
 }
-
-/** 「開発/設計」→「開発」。一番上の段なら null */
-export const parentOf = (path: string) => (path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : null);
 
 /** ワークスペースのまとめ画面の URL と、その逆 */
 export const summaryPath = (ws: string) => `/w/${ws.split("/").map(encodeURIComponent).join("/")}`;

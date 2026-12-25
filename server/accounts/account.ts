@@ -1,11 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { nameOnly, sameName } from "../../shared/people.ts";
-import { PROFILE_FIELDS, type Member, type Profile } from "../../shared/types.ts";
+import { MIN_PASSWORD, PROFILE_FIELDS, type Member, type Profile } from "../../shared/types.ts";
 import type { Db } from "../db.ts";
 import { hashPassword } from "./password.ts";
 
 /** 登録とプロファイルの決まり。断る理由は、そのまま画面に出せる文で返す */
-export const MIN_PASSWORD = 8;
 const MAX_PASSWORD = 200;
 type Fields = Record<string, unknown>;
 export type Refused = { error: string };

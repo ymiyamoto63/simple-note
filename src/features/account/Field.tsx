@@ -14,6 +14,14 @@ type Props = {
   list?: string;
 };
 
+/** 断られた理由。無ければ何も出さない */
+export const FieldError = ({ text }: { text: string }) =>
+  text ? (
+    <p class="field-error" role="alert">
+      {text}
+    </p>
+  ) : null;
+
 /** 見出しと説明の付いた1行の入力欄 */
 export function Field({ label, note, onValue, type = "text", list, ...rest }: Props) {
   const input = { ...rest, class: "name-input", onInput: (e: { currentTarget: HTMLInputElement }) => onValue(e.currentTarget.value) };

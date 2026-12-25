@@ -1,7 +1,8 @@
 import { useState } from "preact/hooks";
+import { MIN_PASSWORD } from "../../../shared/types";
 import { errorText } from "../../kit/errorText";
 import { register, signIn, state } from "../../store";
-import { Field } from "./Field";
+import { Field, FieldError } from "./Field";
 
 /**
  * ログインとアカウント作り。
@@ -45,13 +46,9 @@ export function SignIn() {
             <Field label="お名前" name="name" autoComplete="name" placeholder="例：宮本" maxLength={40} required value={name} onValue={setName} note="書いた人として表示されます。前から使っている方は、同じ名前にすると、書いたページや自分宛てのやることがそのままつながります。" />
           )}
           <Field label="メールアドレス" name="email" type="email" autoComplete="username" maxLength={254} required value={email} onValue={setEmail} />
-          <Field label="パスワード" name="password" type="password" autoComplete={isNew ? "new-password" : "current-password"} minLength={isNew ? 8 : undefined} maxLength={200} required value={password} onValue={setPassword} note={isNew ? "8文字以上" : undefined} />
+          <Field label="パスワード" name="password" type="password" autoComplete={isNew ? "new-password" : "current-password"} minLength={isNew ? MIN_PASSWORD : undefined} maxLength={200} required value={password} onValue={setPassword} note={isNew ? `${MIN_PASSWORD}文字以上` : undefined} />
           {!isSecureContext && <p class="muted">この接続は暗号化されていません。ほかのサービスで使っているパスワードは使わないでください。</p>}
-          {error && (
-            <p class="field-error" role="alert">
-              {error}
-            </p>
-          )}
+          <FieldError text={error} />
           <button class="primary" type="submit" disabled={busy}>
             {isNew ? "アカウントを作って始める" : "ログイン"}
           </button>

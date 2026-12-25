@@ -27,7 +27,7 @@ import { currentFolder, newPage } from "../features/page/newPage";
 import { exportZip } from "../features/transfer/export";
 import { pickNotes } from "../features/transfer/importNotes";
 import { addCommands, type Command } from "../kit/commands";
-import { summaryOf, summaryPath } from "../note/workspace";
+import { lastName, parentOf, summaryOf, summaryPath } from "../note/workspace";
 import { toast as showToast, type ToastAction } from "../kit/toast";
 import { getTheme, setTheme } from "../kit/theme";
 import { useTheme } from "../kit/useTheme";
@@ -67,10 +67,7 @@ function commands(): Command[] {
     { label: next === "dark" ? "ダークモードにする" : "ライトモードにする", keys: "theme dark light ダーク ライト 配色 明るさ", run: () => setTheme(next) },
     { label: "ノートに質問する", keys: "ask copilot しつもん 質問 聞く AI", hint: "Copilot", run: () => askNotes() },
     { label: "Copilot を開く", keys: "copilot ai", run: () => openCopilot(copilotUrl()) },
-    ...workspaces().map((ws) => {
-      const at = ws.lastIndexOf("/");
-      return { label: `${ws.slice(at + 1)} のまとめ`, keys: "まとめ", hint: ws.slice(0, Math.max(0, at)), run: () => navigate(summaryPath(ws)) };
-    }),
+    ...workspaces().map((ws) => ({ label: `${lastName(ws)} のまとめ`, keys: "まとめ", hint: parentOf(ws) ?? "", run: () => navigate(summaryPath(ws)) })),
   ];
 }
 /** ログインが切れると、手元にページが残っていても、検索や新規作成は出さない */

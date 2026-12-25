@@ -1,9 +1,10 @@
+import type { Context } from "hono";
 import { normalizeWorkspace } from "../../shared/frontmatter.ts";
 import type { Db } from "../db.ts";
 import { removeFile } from "../files/remove.ts";
 import { jsonFields } from "../http/json.ts";
 import { oldPage } from "../http/oldScreens.ts";
-import { type App, who } from "../http/user.ts";
+import { type App, type Env, who } from "../http/user.ts";
 import type { Hub } from "../live.ts";
 
 const MAX_BODY = 2 * 1024 * 1024;
@@ -18,13 +19,18 @@ const places = (v: unknown) =>
     return ws && (typeof position === "number" || position === null) ? [[ws, position]] : [];
   });
 
+/** 届いた本文を項目に分けて読む。大きすぎれば null（413 を返す） */
+async function readFields(c: Context<Env>) {
+  const text = await c.req.text();
+  return text.length > MAX_BODY ? null : jsonFields(text);
+}
+
 /** ページの保存・削除・ゴミ箱・履歴と、残しておくワークスペース */
 export function pageRoutes(app: App, db: Db, hub: Hub, dataDir: string) {
   app.put("/api/pages/:id", async (c) => {
     const id = c.req.param("id");
-    const text = await c.req.text();
-    if (text.length > MAX_BODY) return c.json({ error: "too large" }, 413);
-    const b = jsonFields(text);
+    const b = await readFields(c);
+    if (!b) return c.json({ error: "too large" }, 413);
     if (!/^[0-9A-Za-z]{10,40}$/.test(id) || typeof b.title !== "string" || typeof b.body !== "string") return c.json({ error: "bad request" }, 400);
     const res = db.save(
       {
@@ -54,9 +60,8 @@ export function pageRoutes(app: App, db: Db, hub: Hub, dataDir: string) {
 
   // 頼んだ本人にも知らせる（行き違いで取りに行っていた古い一覧に戻らないように）
   app.post("/api/workspaces", async (c) => {
-    const text = await c.req.text();
-    if (text.length > MAX_BODY) return c.json({ error: "too large" }, 413);
-    const b = jsonFields(text);
+    const b = await readFields(c);
+    if (!b) return c.json({ error: "too large" }, 413);
     if (db.changeWorkspaces(folders(b.add), folders(b.remove), places(b.order))) hub.broadcast({ type: "changed" });
     return c.body(null, 204);
   });
@@ -81,9 +86,8 @@ export function pageRoutes(app: App, db: Db, hub: Hub, dataDir: string) {
 
   app.get("/api/pages/:id/versions", (c) => c.json(db.versions(c.req.param("id"))));
   app.post("/api/pages/:id/versions", async (c) => {
-    const text = await c.req.text();
-    if (text.length > MAX_BODY) return c.json({ error: "too large" }, 413);
-    const b = jsonFields(text);
+    const b = await readFields(c);
+    if (!b) return c.json({ error: "too large" }, 413);
     if (typeof b.title !== "string" || typeof b.body !== "string") return c.json({ error: "bad request" }, 400);
     return db.addVersion(c.req.param("id"), b.title.slice(0, 300), b.body, who(c)) ? c.body(null, 204) : c.json({ error: "not found" }, 404);
   });

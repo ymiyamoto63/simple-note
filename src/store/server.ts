@@ -1,7 +1,7 @@
 import type { Page } from "../../shared/types";
 import { remoteP } from "./remote";
 
-/** すでに使われている名前（ページを書いたことのある人）。つながらなければ空 */
+/** 読んだ確認を頼める人の候補（アカウントのある人と、ページを書いたことのある人）。つながらなければ空 */
 export const usedNames = () => remoteP.then((r) => r.names?.() ?? []).catch(() => [] as string[]);
 export const serverStatus = () => remoteP.then((r) => r.status?.() ?? null);
 export const listVersions = (p: Page) => remoteP.then((r) => r.versions(p));
