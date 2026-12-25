@@ -40,7 +40,7 @@ export function createApp(db: Db, hub: Hub, dataDir: string, staticDir: string |
   // ローカル CA の証明書。各 PC・スマホに1回入れると、警告なしで https になる
   app.get("/ca.crt", (c) => {
     if (!tls?.caCert) return c.text("ローカル CA は使っていません（会社の証明書を設定済み、または HTTPS=0）", 404);
-    return c.body(tls.caCert, 200, { "content-type": "application/x-x509-ca-cert", "content-disposition": 'attachment; filename="light-notes-ca.crt"', "cache-control": "no-cache" });
+    return c.body(tls.caCert, 200, { "content-type": "application/x-x509-ca-cert", "content-disposition": 'attachment; filename="sakuno-ca.crt"', "cache-control": "no-cache" });
   });
 
   // 配っている画面の版。開いたままの古い画面が、同期のついでに新しい版に気付けるようにする

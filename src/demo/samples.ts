@@ -17,7 +17,7 @@ export const SAMPLE_PAGES: { id: string; title: string; body: string; folder: st
     folder: null,
     pinned: true,
     by: "you",
-    body: `これは軽量ノートのデモです。サーバーの代わりにブラウザの中で動いていて、書いた内容はこの端末にだけ残ります。
+    body: `これは「サクノ」のデモです。サーバーの代わりにブラウザの中で動いていて、書いた内容はこの端末にだけ残ります。
 
 ## まず試すこと
 
@@ -161,7 +161,7 @@ npm run deploy
 
 - [ ] PC とアカウントを受け取る
 - [ ] 社内チャットに参加して自己紹介
-- [ ] このノートアプリを開く（Ctrl+K だけ覚えれば大丈夫です）
+- [ ] サクノを開く（Ctrl+K だけ覚えれば大丈夫です）
 
 ## 1週目
 

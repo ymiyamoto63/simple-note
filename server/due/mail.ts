@@ -51,12 +51,12 @@ export function dueMail(list: DueList, origin: string | null, now: Date): Mail {
     html.push("</ul>");
   }
   if (!html.length) {
-    text.push("期限の近いやることはありません。ノートとつながりました。");
-    html.push("<p>期限の近いやることはありません。ノートとつながりました。</p>");
+    text.push("期限の近いやることはありません。サクノとつながりました。");
+    html.push("<p>期限の近いやることはありません。サクノとつながりました。</p>");
   }
   if (rest) {
-    text.push(`ほか ${rest} 件は、ノートの「やること」で見られます。`);
-    html.push(`<p>ほか ${rest} 件は、ノートの「やること」で見られます。</p>`);
+    text.push(`ほか ${rest} 件は、サクノの「やること」で見られます。`);
+    html.push(`<p>ほか ${rest} 件は、サクノの「やること」で見られます。</p>`);
   }
   if (origin) {
     text.push(`やることを開く: ${origin}/tasks`);

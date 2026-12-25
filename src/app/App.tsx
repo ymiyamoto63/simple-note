@@ -192,7 +192,7 @@ export function App() {
   // タブ・ブックマーク・閲覧履歴で見分けられるように
   const title = pageId ? state.pages.get(pageId)?.title.trim() || "無題" : workspace ? `${workspace} のまとめ` : (SCREEN_TITLES[path] ?? "");
   useEffect(() => {
-    document.title = title && inUse() ? `${title} - ノート` : "ノート";
+    document.title = title && inUse() ? `${title} - サクノ` : "サクノ";
   }, [title, inUse()]);
   // ページ以外の画面は中身がすぐ出るので、ここで位置を決める（ページは PageView が本文を出してから）
   const shown = state.ready && state.firstSyncDone;
@@ -215,7 +215,7 @@ export function App() {
           }}
         >
           <span class="brand-mark" />
-          <span class="brand-name">ノート</span>
+          <span class="brand-name">サクノ</span>
         </a>
         {state.needLogin ? (
           <span class="spacer" />

@@ -235,7 +235,7 @@ export function okfIndex(pages: { path: string; title: string; workspace: string
     groups.set(name, [...(groups.get(name) ?? []), line]);
   }
   const body = [...groups].map(([name, list]) => `# ${name}\n\n${list.join("\n")}\n`).join("\n") || "# ページ\n";
-  return `---\nokf_version: "${OKF_VERSION}"\ntitle: 軽量ノート\n${INDEX_MARK}\n---\n\n${body}`;
+  return `---\nokf_version: "${OKF_VERSION}"\ntitle: サクノ\n${INDEX_MARK}\n---\n\n${body}`;
 }
 /** 自分が書いた index.md の印。無い index.md は人が置いたものなので上書きしない */
 export const INDEX_MARK = `${OWN}index: true`;

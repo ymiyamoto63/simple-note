@@ -7,7 +7,7 @@ import { join } from "node:path";
 /**
  * HTTPS の証明書。社内 LAN には公開ドメインが無く Let's Encrypt が使えないので、2通り用意する。
  *   1. 会社の CA が出した証明書がある → TLS_CERT / TLS_KEY でそのファイルを指す（そのまま使う）
- *   2. 無い → 初回起動時に「軽量ノート ローカル CA」を作り、その CA でサーバー証明書を発行する。
+ *   2. 無い → 初回起動時に「サクノ ローカル CA」を作り、その CA でサーバー証明書を発行する。
  *      各 PC・スマホには ca.crt を1回だけ入れてもらう（http://<サーバー>:8080/ca.crt で配る）
  * 外部コマンド（openssl）も追加の依存も使わず、node:crypto と自前の DER 組み立てだけで作る。
  */
@@ -46,7 +46,7 @@ export function ensureLocalCerts(dir: string, hosts: string[], now = new Date())
   } else {
     const kp = generateKeyPairSync("ec", { namedCurve: "P-256" });
     caKey = kp.privateKey;
-    const name = `軽量ノート ローカル CA (${hostname()} ${now.toISOString().slice(0, 10)})`;
+    const name = `サクノ ローカル CA (${hostname()} ${now.toISOString().slice(0, 10)})`;
     caCert = issue({ subject: name, issuer: name, publicKey: kp.publicKey, signer: caKey, ca: true, hosts: [], notBefore: now, days: CA_DAYS });
     writeFileSync(p("ca.key"), caKey.export({ type: "pkcs8", format: "pem" }), { mode: 0o600 });
     writeFileSync(p("ca.crt"), caCert);

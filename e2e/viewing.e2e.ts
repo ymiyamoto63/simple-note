@@ -3,12 +3,12 @@ import { createFromPalette, editor, login, uniqueTitle, waitSaved } from "./help
 
 test("ブラウザのタブにページ名が出る", async ({ page }) => {
   await login(page);
-  await expect(page).toHaveTitle("ノート");
+  await expect(page).toHaveTitle("サクノ");
   const title = uniqueTitle("タブ");
   await createFromPalette(page, title);
-  await expect(page).toHaveTitle(`${title} - ノート`);
+  await expect(page).toHaveTitle(`${title} - サクノ`);
   await page.locator('.side-tasks[href="/tasks"]').click();
-  await expect(page).toHaveTitle("やること - ノート");
+  await expect(page).toHaveTitle("やること - サクノ");
 });
 
 test("画像はクリックで拡大し、編集はボタンから", async ({ page }) => {
