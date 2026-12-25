@@ -10,7 +10,8 @@ import { parseNum, plain } from "../../tables/domain/tableView";
  */
 export type ScheduleColumns = { name: number; start: number; end: number; who: number; progress: number; no: number };
 
-const clean = (h: string) => plain(h).normalize("NFKC").replace(/\s/g, "").toLowerCase();
+/** 見出しの文字を、書式と全角半角の違いを除いてそろえる */
+export const clean = (h: string) => plain(h).normalize("NFKC").replace(/\s/g, "").toLowerCase();
 /** 番号の列か。足したり平均したりしても意味が無い */
 export const isNumberColumn = (h: string) => /^(no\.?|#|id|番号|項番|wbs(番号|no\.?)?)$/.test(clean(h));
 
@@ -18,8 +19,8 @@ export const isNumberColumn = (h: string) => /^(no\.?|#|id|番号|項番|wbs(番
 export function scheduleColumns(header: string[]): ScheduleColumns | null {
   const heads = header.map(clean);
   const find = (re: RegExp) => heads.findIndex((h) => re.test(h));
-  const start = find(/^(開始|着手|start)/);
-  const end = find(/^(終了|完了(予定)?日|完了予定|期限|期日|締切|〆|end|due)/);
+  const start = find(/^(?:(?:計画|予定)?(?:開始|着手)|start)/);
+  const end = find(/^(?:(?:計画|予定)?終了|完了(?:予定)?日|完了予定|期限|期日|締切|〆|end|due)/);
   if (start < 0 || end < 0) return null;
   const no = header.findIndex(isNumberColumn);
   const who = find(/^(担当|assignee|owner)/);
@@ -50,7 +51,8 @@ export type ScheduleRow = {
 export type Schedule = { rows: ScheduleRow[]; from: Date; to: Date; days: number };
 
 const DONE = /^(完了|済み?|done|✅|✔|☑)/i;
-function readProgress(cell: string): number | null {
+/** 進捗のセルを 0〜100 で読む。空か、読めなければ null */
+export function readProgress(cell: string): number | null {
   const text = plain(cell);
   if (!text) return null;
   if (DONE.test(text)) return 100;
@@ -60,7 +62,19 @@ function readProgress(cell: string): number | null {
 }
 
 /** 番号「1.2.3」の深さ（1 が 0）。番号でなければ null */
-const numberDepth = (no: string) => (/^\d+([.-]\d+)*\.?$/.test(no) ? no.replace(/\.$/, "").split(/[.-]/).length - 1 : null);
+export const numberDepth = (no: string) => (/^\d+([.-]\d+)*\.?$/.test(no) ? no.replace(/\.$/, "").split(/[.-]/).length - 1 : null);
+
+/** 番号 n が、番号 no の下（1 → 1.1）か */
+export const isUnder = (no: string, n = "") => n.startsWith(no) && /^[.-]/.test(n.slice(no.length));
+
+/** 開始と終了のセルを読む。片方だけでもよい。bad は、読めない日付か、終了が開始より前 */
+export function readSpan(a: string, b: string, now: Date): { from: Date | null; to: Date | null; bad: boolean } {
+  const from = a ? dayOf(a, now) : null;
+  let to = b ? dayOf(b, now) : null;
+  // 年を省いた「12/20〜1/10」は年をまたぐ
+  if (from && to && to < from && !/\d{4}/.test(b.normalize("NFKC"))) to = new Date(to.getFullYear() + 1, to.getMonth(), to.getDate());
+  return { from, to, bad: (!!a && !from) || (!!b && !to) || (!!from && !!to && to < from) };
+}
 
 /** 日付のある行が無ければ null */
 export function readSchedule(cells: string[][], col: ScheduleColumns, now = new Date()): Schedule | null {
@@ -70,11 +84,7 @@ export function readSchedule(cells: string[][], col: ScheduleColumns, now = new 
   cells.forEach((row, index) => {
     const [name, a, b] = [at(row, col.name), at(row, col.start), at(row, col.end)];
     if (!name && !a && !b) return;
-    const from = a ? dayOf(a, now) : null;
-    let to = b ? dayOf(b, now) : null;
-    // 年を省いた「12/20〜1/10」は年をまたぐ
-    if (from && to && to < from && !/\d{4}/.test(b.normalize("NFKC"))) to = new Date(to.getFullYear() + 1, to.getMonth(), to.getDate());
-    const bad = (!!a && !from) || (!!b && !to) || (!!from && !!to && to < from);
+    const { from, to, bad } = readSpan(a, b, now);
     const progress = readProgress(at(row, col.progress));
     const last = to ?? from;
     const no = at(row, col.no).normalize("NFKC");
@@ -99,9 +109,8 @@ export function readSchedule(cells: string[][], col: ScheduleColumns, now = new 
   rows.forEach((g, i) => {
     if (g.kind !== "group") return;
     const no = (numbers[i] ?? "").replace(/\.$/, "");
-    const isUnder = (n = "") => n.startsWith(no) && /^[.-]/.test(n.slice(no.length));
     let under: ScheduleRow[];
-    if (numberDepth(no) !== null) under = rows.filter((r, j) => r.kind !== "group" && isUnder(numbers[j]));
+    if (numberDepth(no) !== null) under = rows.filter((r, j) => r.kind !== "group" && isUnder(no, numbers[j]));
     else {
       const next = rows.findIndex((r, j) => j > i && r.kind === "group");
       under = rows.slice(i + 1, next < 0 ? undefined : next);

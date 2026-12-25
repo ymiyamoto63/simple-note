@@ -9,6 +9,7 @@ import { editOkf } from "./okf";
 import { openCell } from "../features/tables/editor/tableEdit";
 import { endsInFence } from "../../shared/fence";
 import { fold, fuzzyScore, searchFold } from "../../shared/normalize";
+import { evmTable } from "../features/evm/domain/evm";
 import { scheduleTable } from "../features/schedule/domain/schedule";
 import { dueChoices } from "../../shared/due";
 import { mentionText } from "../../shared/people";
@@ -45,6 +46,9 @@ export const ITEMS: Item[] = [
 
 /** 予定表（WBS）にできる表。/ メニューには「/予定」「/wbs」のように打った時か、「ほかの項目…」を選んだ時だけ出す */
 const SCHEDULE: Item = { label: "予定表", keys: "ほか wbs schedule milestone gantt よてい すけじゅーる 予定 工程表 スケジュール マイルストーン ガントチャート", code: "", keyLabel: "", kind: "block", insert: "schedule" };
+
+/** 工数管理表。これも「/工数」「/evm」のように打った時だけ出す */
+const EVM: Item = { label: "工数管理表", keys: "ほか evm こうすう 工数 工数管理 計画工数 実績工数 アーンドバリュー spi cpi", code: "", keyLabel: "", kind: "block", insert: "evm" };
 
 /** 先頭のメタデータ（OKF）。めったに使わないので、これも「/okf」「/情報」のように打った時だけ出す */
 const OKF: Item = { label: "ページ情報", keys: "ほか okf metadata meta yaml type status めたでーた じょうほう メタデータ 情報 ステータス 種類 フロントマター", code: "", keyLabel: "", kind: "block", insert: "okf" };
@@ -98,15 +102,15 @@ function applyItem(item: Item, view: EditorView, from: number, to: number, wrap 
     return;
   }
   if (item.insert === "date") return applySnippet(view, from, to, dayKey(new Date()));
-  if (item.label === "表" || item === SCHEDULE) {
-    const text = item === SCHEDULE ? scheduleTable() : item.insert;
+  if (item.label === "表" || item === SCHEDULE || item === EVM) {
+    const text = item === SCHEDULE ? scheduleTable() : item === EVM ? evmTable() : item.insert;
     // 後に空行がないと、続きの文が表の行として読まれる。カーソルは表の外に置き、最初の見出しをその場で編集する
     const after = doc.sliceString(to, to + 2);
     const tail = after.startsWith("\n\n") ? "" : after.startsWith("\n") ? "\n" : "\n\n";
     const end = from + text.length;
     view.dispatch({ changes: { from, to, insert: text + tail }, selection: { anchor: end + 2 } });
     const line = view.state.doc.lineAt(from).number;
-    setTimeout(() => (item === SCHEDULE ? openCell(view, line + 3, 1) : openCell(view, line, 0))); // / メニューが閉じて、表が描かれてから
+    setTimeout(() => (item !== SCHEDULE && item !== EVM ? openCell(view, line, 0) : openCell(view, line + 3, 1))); // / メニューが閉じて、表が描かれてから
     return;
   }
   // 本文の最後に図を入れる時は、図の外に出られるよう下に1行足す（カーソルが中にある間は文字のまま）
@@ -232,6 +236,7 @@ export function slashSource(ctx: CompletionContext): CompletionResult | null {
   const kinds = q ? findDiagrams(q) : [];
   const extras = [
     { it: SCHEDULE, detail: "表" },
+    { it: EVM, detail: "EVM" },
     { it: OKF, detail: "OKF" },
     { it: EMBED, detail: "ほかのページ" },
   ].map((x) => ({ ...x, s: q ? Math.max(fuzzyScore(q, fold(x.it.label)), fuzzyScore(q, fold(x.it.keys))) : 0 }));
