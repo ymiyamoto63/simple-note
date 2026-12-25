@@ -8,7 +8,7 @@ import { CodeCopyWidget } from "./codeCopy";
 import { BulletWidget, CheckboxWidget, HrWidget, ImageWidget, ProgressWidget } from "./widgets";
 
 /**
- * ライブプレビュー（行内）。カーソルがない行だけ記法を隠して描く。本文は常にただの Markdown。
+ * ライブプレビュー（行内）。カーソルがない行だけ記法を隠して描く（箇条書きの記号は、カーソルのある行でも隠す）。本文は常にただの Markdown。
  * 表示範囲だけを走査するので、長いページでも1打鍵あたりの処理は画面1枚分で済む。
  */
 
@@ -31,6 +31,7 @@ function build(view: EditorView): DecorationSet {
   const doc = state.doc;
   const active = view.hasFocus ? activeLines(state) : new Set<number>();
   const isActive = (pos: number) => active.has(doc.lineAt(pos).number);
+  const cursorIn = (from: number, to: number) => view.hasFocus && state.selection.ranges.some((r) => r.head >= from && r.head <= to);
   const out: Range<Decoration>[] = [];
   /** 記号を隠す。改行をまたぐ範囲はプラグインからは置き換えられない（例外になる）ので、行ごとに分ける */
   const hideAcross = (from: number, to: number) => {
@@ -189,17 +190,19 @@ function build(view: EditorView): DecorationSet {
             const item = n.parent;
             const isTask = !!item?.getChild("Task");
             const inBullet = item?.parent?.name === "BulletList";
-            if (isActive(node.from)) return;
+            if (!isTask && !inBullet) return;
             const line = doc.lineAt(node.from);
             const end = Math.min(node.to + 1, line.to);
+            // 書いている行も同じ形で描く。行に入るたびに形を変えると、文字の位置が動いて書きづらい
+            // 記号を書いたまま見せるのは、カーソルが記号の中にある時だけ（記号を直せるように）。その時も文字の位置は動かさない
+            const box = item?.getChild("Task")?.getChild("TaskMarker");
+            const raw = cursorIn(line.from, (box ?? node).to);
+            // 「-」だけの間は、まだ箇条書きと決まっていない（---・-5 など）
+            if (raw && end === node.to) return;
             // 折り返した2行目以降を、記号の後ろの文字の位置にそろえる（ぶら下げインデント）。字下げした入れ子の行は記号の前の空白ぶんは揃えない
-            if (isTask) {
-              out.push(lineDeco("cm-li cm-li-task").range(line.from));
-              out.push(hide.range(node.from, end));
-            } else if (inBullet) {
-              out.push(lineDeco("cm-li cm-li-bullet").range(line.from));
-              out.push(Decoration.replace({ widget: new BulletWidget() }).range(node.from, end));
-            }
+            out.push(lineDeco(isTask ? "cm-li cm-li-task" : "cm-li cm-li-bullet").range(line.from));
+            if (raw) out.push(mark(isTask ? "cm-raw-task" : "cm-raw-bullet").range(node.from, end));
+            else out.push((isTask ? hide : Decoration.replace({ widget: new BulletWidget() })).range(node.from, end));
             return;
           }
           case "HorizontalRule": {
