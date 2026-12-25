@@ -17,6 +17,7 @@ import { toHours } from "../../evm/domain/toHours";
 import { pointsOf, recordChange, recordColumns } from "../../evm/domain/record";
 import { amount, calcCells, calcExport, calcExportHeads, calcHeads, basisInput, drawBand, loggedText, updateBand } from "../../evm/editor/evmView";
 import { payCell, payHead, payNote } from "../../evm/editor/payView";
+import { forecast } from "../../evm/domain/forecast";
 import { drawTrend } from "../../evm/editor/trendView";
 import { isNumberColumn, readSchedule, scheduleColumns } from "../../schedule/domain/schedule";
 import { drawSchedule } from "../../schedule/editor/scheduleView";
@@ -77,13 +78,13 @@ function inlineHtml(s: string) {
  * 表の見え方（並べ替え・絞り込み・集計の種類）。本文には書かず、開いている間だけ覚える。
  * 編集して描き直しても同じ見え方を保つよう、見出しと「同じ見出しの何個目か」で見分ける。
  */
-type TableViewState = { sort: { col: number; dir: 1 | -1 } | null; filter: string; agg: Record<number, AggKind>; rowAgg: AggKind; filterOpen: boolean; schedule: boolean; scroll: number | null; money: boolean; detail: boolean; terms: boolean; /** 選んだ基準日。選んでいなければ、本文の「基準日：」か今日 */ basis: Date | null; /** 閉じているまとめの行 */ folded: Set<string> };
+type TableViewState = { sort: { col: number; dir: 1 | -1 } | null; filter: string; agg: Record<number, AggKind>; rowAgg: AggKind; filterOpen: boolean; schedule: boolean; scroll: number | null; money: boolean; /** 推移のグラフに予測の線を出すか */ ahead: boolean; detail: boolean; terms: boolean; /** 選んだ基準日。選んでいなければ、本文の「基準日：」か今日 */ basis: Date | null; /** 閉じているまとめの行 */ folded: Set<string> };
 const tableViews = new WeakMap<EditorView, Map<string, TableViewState>>();
 function viewStateFor(view: EditorView, key: string): TableViewState {
   let m = tableViews.get(view);
   if (!m) tableViews.set(view, (m = new Map()));
   let st = m.get(key);
-  if (!st) m.set(key, (st = { sort: null, filter: "", agg: {}, rowAgg: "sum", filterOpen: false, schedule: false, scroll: null, money: false, detail: false, terms: false, basis: null, folded: new Set() }));
+  if (!st) m.set(key, (st = { sort: null, filter: "", agg: {}, rowAgg: "sum", filterOpen: false, schedule: false, scroll: null, money: false, ahead: true, detail: false, terms: false, basis: null, folded: new Set() }));
   return st;
 }
 
@@ -101,7 +102,7 @@ const TOTALS: TotalPart[] = ["column", "row"];
 /** 描いた工数管理表 → 数字を出し直す */
 const again = new WeakMap<Element, () => void>();
 /** 単価表や実績表が変わった時に、工数管理表の数字と、実績表の金額を出し直す */
-export const refreshEvm = (view: EditorView) => view.contentDOM.querySelectorAll(".cm-table-wrap.is-evm, .cm-table-wrap.is-pay").forEach((e) => again.get(e)?.());
+export const refreshEvm = (view: EditorView) => view.contentDOM.querySelectorAll(".cm-table-wrap.is-evm, .cm-table-wrap.is-pay, .cm-table-wrap.is-record").forEach((e) => again.get(e)?.());
 /** 描いた表 → 元のウィジェット */
 const drawn = new WeakMap<HTMLElement, TableWidget>();
 const CHEVRON = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>`;
@@ -111,17 +112,17 @@ const PENCIL = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stro
 const judgedKey = (j: Judged | null) => j && JSON.stringify([j.day, [...j.items]]);
 
 export class TableWidget extends WidgetType {
-  constructor(readonly source: string, readonly from: number, readonly to: number, readonly marks = "", readonly key = "", /** 工数管理表の基準日として書いてある文字 */ readonly basis: string | null = null, readonly judged: Judged | null = null) {
+  constructor(readonly source: string, readonly from: number, readonly to: number, readonly marks = "", readonly key = "", /** 工数管理表の基準日として書いてある文字 */ readonly basis: string | null = null, readonly judged: Judged | null = null, /** 推移の記録のもとになる、工数管理表の元の文字 */ readonly plan: string | null = null) {
     super();
   }
   eq(o: TableWidget) {
-    return o.source === this.source && o.key === this.key && o.from === this.from && o.marks === this.marks && o.basis === this.basis && judgedKey(o.judged) === judgedKey(this.judged);
+    return o.source === this.source && o.key === this.key && o.from === this.from && o.marks === this.marks && o.basis === this.basis && o.plan === this.plan && judgedKey(o.judged) === judgedKey(this.judged);
   }
   /** 表より上が変わって位置だけずれた時は、描き直さない（編集中のセルや絞り込みの入力を保つ） */
   updateDOM(dom: HTMLElement, view: EditorView) {
     const w = drawn.get(dom);
     if (w) this.keepHidden(w, view);
-    if (w?.source !== this.source || w.key !== this.key || w.marks !== this.marks || w.basis !== this.basis || judgedKey(w.judged) !== judgedKey(this.judged)) return false;
+    if (w?.source !== this.source || w.key !== this.key || w.marks !== this.marks || w.basis !== this.basis || w.plan !== this.plan || judgedKey(w.judged) !== judgedKey(this.judged)) return false;
     drawn.set(dom, this);
     placeTable(dom, this.from, this.source);
     return true;
@@ -172,7 +173,7 @@ export class TableWidget extends WidgetType {
     const looks = new Map(body.map((r) => [r, { row: rowClass(r.src), hits: r.src.map(isHit) }]));
 
     const wrap = document.createElement("div");
-    wrap.className = evm ? "cm-table-wrap is-evm" : pay ? "cm-table-wrap is-pay" : "cm-table-wrap";
+    wrap.className = evm ? "cm-table-wrap is-evm" : pay ? "cm-table-wrap is-pay" : record ? "cm-table-wrap is-record" : "cm-table-wrap";
     drawn.set(wrap, this);
     placeTable(wrap, this.from, this.source);
     // 引用（>）の中の表は、行の頭の記号ごと書き換えてしまうので、その場では編集しない
@@ -615,7 +616,25 @@ export class TableWidget extends WidgetType {
         box.append(seg);
       } else st.money = false;
       box.className = "cm-trend-box";
-      box.append(drawTrend(pointsOf(cells, col, st.money), st.money, col.unit));
+      const points = pointsOf(cells, col, st.money);
+      const last = points.at(-1);
+      const book = this.plan === null ? undefined : evmTables(this.plan)[0];
+      const next = last && env && book?.col.unit === col.unit ? forecast(readEvm(book.rows, book.col, last.day, env.rates()), last, st.money) : null;
+      if (next && "points" in next) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "cm-trend-ahead";
+        b.textContent = "予測";
+        b.title = st.ahead ? "予測の線を隠す" : "予測の線を出す";
+        b.classList.toggle("is-on", st.ahead);
+        b.setAttribute("aria-pressed", String(st.ahead));
+        b.onclick = () => {
+          st.ahead = !st.ahead;
+          render();
+        };
+        box.append(b);
+      }
+      box.append(drawTrend(points, st.money, col.unit, st.ahead ? next : null));
       return box;
     };
     /** 書きかけのセルを本文に入れる。それで表が描き直されたら、新しい表の同じ部品を返す */
@@ -713,7 +732,7 @@ export class TableWidget extends WidgetType {
       else requestAnimationFrame(scroll);
     };
     render();
-    if (costs || pay)
+    if (costs || pay || record)
       again.set(wrap, () => {
         costs = readRows();
         if (pay) pay = readPay();

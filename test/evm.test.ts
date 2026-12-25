@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { Page } from "../shared/types";
-import { basisOf, basisText, evmColumns, evmTable, isHandIssue, isMoneyIssue, levelOf, metrics, plannedShare, readEvm, round2, totalOf } from "../src/features/evm/domain/evm";
+import { basisOf, basisText, type EvmRow, evmColumns, evmTable, isHandIssue, isOff, isMoneyIssue, levelOf, metrics, plannedShare, readEvm, round2, totalOf } from "../src/features/evm/domain/evm";
 import { buildRates, rateFor, ratesOf, readSheet, sameRank } from "../src/features/evm/domain/rates";
 import { isMoved, judgedAt, judgePrompt, putJudge, readAnswer, readBook } from "../src/features/evm/domain/judge";
 import type { Timesheets } from "../src/features/evm/domain/timesheet";
-import { pointsOf, recordChange, recordColumns } from "../src/features/evm/domain/record";
+import { forecast } from "../src/features/evm/domain/forecast";
+import { type Point, pointsOf, recordChange, recordColumns, recordedTable } from "../src/features/evm/domain/record";
 import { toHours } from "../src/features/evm/domain/toHours";
 import { TERM_EXAMPLE, TERM_GROUPS } from "../src/features/evm/domain/terms";
 import { splitRow } from "../src/features/tables/domain/table";
@@ -306,5 +307,65 @@ describe("Copilot の評価", () => {
     const got = judgedAt(lines.map((l, i) => next.get(i) ?? l).join("\n"), 0)!;
     expect(got.items.get("sv")?.value).toBe(-196);
     expect(got.items.get("spi")?.value).toBe(0.87);
+  });
+});
+
+describe("推移の予測", () => {
+  const d = (m: number, x: number, y = 2026) => new Date(y, m - 1, x);
+  // 12/7（月）から 12/18（金）までの10営業日、1日10人時の計画
+  const plan = (...rows: string[][]) => read(rows.map(([name, from, to, bac]) => ["", name, "佐藤", from, to, bac, "", ""]));
+  const flat = plan(["実装", "12/7", "12/18", "100"]);
+  const at = (day: Date, ev: number, ac: number) => ({ day, pv: 0, ev, ac });
+  const run = (rows: EvmRow[], last: Point, money = false) => {
+    const f = forecast(rows, last, money);
+    if (!f || !("points" in f)) throw new Error(f?.why ?? "予測なし");
+    return f;
+  };
+  it("計画どおりなら計画の終わりに、計画の工数で終わる", () => {
+    const f = run(flat, at(d(12, 11), 50, 50));
+    expect([f.end, f.late, f.eac]).toEqual([d(12, 18), 0, 100]);
+    expect(f.points.at(-1)).toEqual({ day: d(12, 18), pv: 100, ev: 100, ac: 100 });
+  });
+  it("半分の速さなら、残りにも2倍の営業日がかかり、AC は EAC になる", () => {
+    const f = run(flat, at(d(12, 11), 25, 50));
+    // 残り7.5日分を半分の速さで15営業日。12/14 から数え、年末年始と祝日は休み
+    let [day, n] = [d(12, 11), 0];
+    while (n < 15) {
+      day = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1);
+      if (!isOff(day)) n++;
+    }
+    expect(f.end).toEqual(day);
+    expect(f.eac).toBe(200);
+    expect(f.points.at(-1)).toMatchObject({ pv: 100, ev: 100, ac: 200 });
+    expect(f.points.every((p, i, all) => !i || (p.ev >= all[i - 1].ev && p.ac >= all[i - 1].ac))).toBe(true);
+  });
+  it("計画より速ければ早く終わり、線は計画の終わりまで続く", () => {
+    const f = run(flat, at(d(12, 9), 60, 30));
+    expect(f.end).toEqual(d(12, 11));
+    expect(f.late).toBe(-7);
+    expect(f.points.at(-1)).toMatchObject({ day: d(12, 18), ev: 100, ac: 50 });
+  });
+  it("計画に休止の期間があっても、計画どおりなら遅れとみなさない", () => {
+    const f = run(plan(["前半", "12/7", "12/8", "20"], ["後半", "12/17", "12/18", "20"]), at(d(12, 15), 20, 20));
+    expect(f.end).toEqual(d(12, 18));
+  });
+  it("計画の終わりを過ぎても、遅れとして先を引く", () => {
+    expect(run(flat, at(d(12, 25), 80, 100)).late).toBeGreaterThan(7);
+  });
+  it("引けない時は訳を返し、終わっていれば何も出さない", () => {
+    const why = (rows: EvmRow[], last: Point, money = false) => (forecast(rows, last, money) as { why: string } | null)?.why;
+    expect(why(flat, at(d(12, 7), 5, 5))).toContain("10%");
+    expect(why(flat, at(d(12, 11), 50, 0))).toContain("実績工数");
+    expect(why(plan(["実装", "12/7", "12/18", "100"], ["試験", "", "", "10"]), at(d(12, 11), 50, 50))).toContain("日付");
+    expect(why(flat, at(d(12, 1), 50, 50))).toContain("開始より前");
+    expect(forecast(flat, at(d(12, 18), 100, 90), false)).toBeNull();
+    expect(why(readEvm([["", "実装", "鈴木", "12/7", "12/18", "10", "", ""]], col, now, buildRates([]), now), at(d(12, 11), 5, 5), true)).toContain("単価");
+  });
+  it("推移の記録は、すぐ上の工数管理表の物とみなす", () => {
+    const one = ["| 開始 | 終了 | 計画工数 | 実績工数 | 進捗 |", "|---|---|---|---|---|", "| 12/7 | 12/8 | 1 | | |"];
+    const body = [...one, "", "| 基準日 | PV | EV | AC |", "|---|---|---|---|", "", ...one.map((l) => l.replace("| 1 |", "| 2 |")), "", "| 基準日 | PV | EV | AC |"];
+    expect(recordedTable(body.join("\n"), 4)).toBe(one.join("\n"));
+    expect(recordedTable(body.join("\n"), 11)).toContain("| 2 |");
+    expect(recordedTable(body.join("\n"), 0)).toBeNull();
   });
 });

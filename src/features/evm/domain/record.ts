@@ -4,6 +4,7 @@ import { dayKey } from "../../../note/calendar";
 import { clean } from "../../schedule/domain/schedule";
 import { isTableRule, splitRow } from "../../tables/domain/table";
 import { parseNum, plain } from "../../tables/domain/tableView";
+import { evmTables } from "./timesheet";
 import { evmColumns, round2, type Sums } from "./evm";
 import type { Unit } from "./rates";
 
@@ -57,6 +58,16 @@ export function recordChange(lines: string[], end: number, e: Entry): LineChange
   }
   const rule = ["---", ...Array<string>(heads.length - 1).fill("---:")];
   return { at: end + 1, remove: 0, insert: ["", "**推移の記録**", "", row(heads), row(rule), row(values), ...(lines[end + 1]?.trim() ? [""] : [])] };
+}
+
+/** 推移の記録の表（見出しが line 行目）が、どの工数管理表の物か。すぐ上の工数管理表の、元の文字を返す */
+export function recordedTable(body: string, line: number): string | null {
+  const start = evmTables(body).filter((t) => t.line < line).at(-1)?.line;
+  if (start === undefined) return null;
+  const lines = body.split("\n");
+  let end = start;
+  while (/^[\s>]*\|/.test(lines[end] ?? "")) end++;
+  return lines.slice(start, end).join("\n");
 }
 
 export type Point = { day: Date; pv: number; ev: number; ac: number };

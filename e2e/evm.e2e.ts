@@ -92,7 +92,9 @@ test("工数管理表に EVM の指標が出て、金額に切り替え、推移
   await band.getByRole("button", { name: "この時点を記録" }).click();
   await waitSaved(page);
   expect((await saved(page)).match(/^\| 2026-12-25/gm)).toHaveLength(1);
-  await expect(page.locator(".cm-trend")).toContainText("記録が2回分になると");
+  // 1回の記録でも、予測の線が出る
+  const ahead = page.locator(".cm-trend-line.is-ahead");
+  await expect(ahead).toHaveCount(2);
 
   // 基準日の行を変えると計算し直し、次の記録でグラフになる
   await page.locator(".cm-line", { hasText: "基準日：" }).click();
@@ -103,7 +105,7 @@ test("工数管理表に EVM の指標が出て、金額に切り替え、推移
   const day = band.getByLabel("基準日");
   await expect(day).toHaveValue("2026-12-18");
   await band.getByRole("button", { name: "この時点を記録" }).click();
-  await expect(page.locator(".cm-trend-line")).toHaveCount(3);
+  await expect(page.locator(".cm-trend-line:not(.is-ahead)")).toHaveCount(4); // 記録の3本と、計画の先
 
   // 人日の表は、推移の記録ごと人時に直せて、戻せる
   await band.getByRole("button", { name: "工数", exact: true }).click();
@@ -111,7 +113,7 @@ test("工数管理表に EVM の指標が出て、金額に切り替え、推移
   await expect(cell(2, 5)).toHaveText("70");
   await expect(page.locator(".is-evm th").nth(5)).toContainText("計画工数(人時)");
   await expect(band).toContainText("単位：人時");
-  await expect(page.locator(".cm-trend-line")).toHaveCount(3);
+  await expect(page.locator(".cm-trend-line:not(.is-ahead)")).toHaveCount(4); // 記録の3本と、計画の先
   await waitSaved(page);
   expect(await saved(page)).toMatch(/BAC\(人時\)[^]*\| 2026-12-25 \| 490 \|/);
   await page.locator(".toast").getByRole("button", { name: "元に戻す" }).click();
@@ -391,4 +393,40 @@ test("Copilot の評価を貼り戻すと、表の下に残り、指標に青・
   await expect(page.locator(".cm-evm-tile .judge-level")).toHaveText(["青"]);
   await waitSaved(page);
   expect((await saved(page)).match(/評価（/g)).toHaveLength(1);
+});
+
+test("推移のグラフに、完了の見込みまでの予測が点線で出て、隠せる", async ({ page }) => {
+  await login(page);
+  await write(page, uniqueTitle("予測"), `| No | 作業 | 担当 | 開始 | 終了 | 計画工数(人時) | 実績工数(人時) | 進捗 |
+| --- | --- | --- | --- | --- | ---: | ---: | ---: |
+| 1 | 設計 | 佐藤 | 2026-11-02 | 2026-11-27 | 200 | 230 | 100% |
+| 2 | 実装 | 鈴木 | 2026-11-24 | 2027-01-29 | 400 | 130 | 30% |
+| 3 | 試験 | 田中 | 2027-01-18 | 2027-02-26 | 200 |  | 0% |
+
+**推移の記録**
+
+| 基準日 | BAC(人時) | PV(人時) | EV(人時) | AC(人時) |
+| --- | ---: | ---: | ---: | ---: |
+| 2026-11-13 | 800 | 100 | 80 | 90 |
+| 2026-11-27 | 800 | 227 | 160 | 180 |
+| 2026-12-11 | 800 | 318 | 250 | 280 |
+| 2026-12-25 | 800 | 409 | 320 | 360 |`);
+  const trend = page.locator(".cm-trend");
+  const ahead = trend.locator(".cm-trend-line.is-ahead");
+  await expect(ahead).toHaveCount(2);
+  await expect(trend.locator(".cm-trend-note")).toContainText(/完了は 2027\/\d+\/\d+（計画の 2027\/2\/26 より\d+日遅れ）、AC は 900人時（計画は 800人時）/);
+  const before = await saved(page);
+
+  // 上の表の計画を短くすると、予測も変わる
+  await page.locator('.is-evm .cm-table [data-r="3"][data-c="4"]').click();
+  await page.locator(".cm-cell-input").fill("2027-02-12");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
+  await expect(trend.locator(".cm-trend-note")).toContainText("計画の 2027/2/12");
+  await waitSaved(page);
+  expect(await saved(page)).toBe(before.replace("2027-02-26", "2027-02-12")); // 予測は本文に書かない
+
+  await page.getByRole("button", { name: "予測", exact: true }).click();
+  await expect(ahead).toHaveCount(0);
+  await expect(trend.locator(".cm-trend-line")).toHaveCount(3);
 });
