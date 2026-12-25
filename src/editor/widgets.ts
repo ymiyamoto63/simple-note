@@ -116,16 +116,18 @@ function resizeImage(view: EditorView, wrap: HTMLElement, width: number | null) 
 }
 
 export class ImageWidget extends WidgetType {
-  constructor(readonly url: string, readonly alt: string, readonly pos: number) {
+  constructor(readonly url: string, readonly alt: string, readonly pos: number, /** 画像に付いているリンク */ readonly href = "") {
     super();
   }
   eq(o: ImageWidget) {
-    return o.url === this.url && o.alt === this.alt;
+    return o.url === this.url && o.alt === this.alt && o.href === this.href;
   }
   toDOM(view: EditorView) {
     const wrap = document.createElement("span");
     wrap.className = "cm-image";
     const img = document.createElement("img");
+    // ほかのサイトの画像には、このアプリの名前を伝えない（元のサイトの外からだと断るサイトでも出やすい）。src より先に決める
+    img.referrerPolicy = "no-referrer";
     img.src = this.url;
     img.alt = imageName(this.alt);
     const width = imageWidth(this.alt);
@@ -153,6 +155,14 @@ export class ImageWidget extends WidgetType {
       b.setAttribute("aria-pressed", String(width === size));
       b.onclick = () => resizeImage(view, wrap, size);
       tools.append(b);
+    }
+    if (/^https?:/i.test(this.href)) {
+      const open = document.createElement("button");
+      open.type = "button";
+      open.textContent = "リンク";
+      open.title = `リンク先を開く: ${this.href}`;
+      open.onclick = () => window.open(this.href, "_blank", "noopener");
+      tools.append(open);
     }
     tools.append(edit);
     const grip = document.createElement("span");

@@ -4,6 +4,7 @@ import { editorEnv } from "../../../editor/env";
 import { dayKey } from "../../../note/calendar";
 import { readMarks } from "../../../editor/marks";
 import { downloadBlob } from "../../../kit/download";
+import { imageName, imageWidth } from "../../../note/imageSize";
 import { escapeHtml } from "../../../note/html";
 import { isImeKey } from "../../../kit/ime";
 import { toast } from "../../../kit/toast";
@@ -52,13 +53,19 @@ function parseTable(doc: Text, from: number, to: number): { rows: Cell[][]; alig
 function inlineHtml(s: string) {
   // コードの中の * などは飾りとして読まないよう、先によけておく
   const codes: string[] = [];
+  const images: string[] = [];
   return escapeHtml(s.replace(/\\\|/g, "|"))
     .replace(/&lt;br\s*\/?&gt;/gi, "<br>")
     .replace(/`([^`]+)`/g, (_m, c: string) => `\u0000${codes.push(c) - 1}\u0000`)
+    .replace(/!\[([^\]]*)\]\(((?:https?:|blob:|\/)[^)\s]+)\)/g, (_m, alt: string, u: string) => {
+      const width = imageWidth(alt);
+      return `\u0001${images.push(`<img referrerpolicy="no-referrer" loading="lazy" src="${u}" alt="${imageName(alt)}"${width ? ` width="${width}"` : ""}>`) - 1}\u0001`;
+    })
     .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
     .replace(/(^|[^*])\*([^*]+)\*/g, "$1<em>$2</em>")
     .replace(/~~([^~]+)~~/g, "<s>$1</s>")
     .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_m, t, u) => (/^(https?:|\/|attachments\/)/.test(u) ? `<a class="cm-link" data-href="${u}">${t}</a>` : t))
+    .replace(/\u0001(\d+)\u0001/g, (_m, i) => images[Number(i)] ?? "")
     .replace(/\u0000(\d+)\u0000/g, (_m, i) => `<code>${codes[Number(i)] ?? ""}</code>`);
 }
 

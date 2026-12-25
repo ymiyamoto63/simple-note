@@ -436,6 +436,7 @@ input:focus-visible, .cm-content:focus-visible { outline: none; }
 .cm-code-fence { font-size: 0; line-height: 0; }
 .cm-image { display: block; margin: 6px 0; cursor: pointer; }
 .cm-image img { max-width: 100%; max-height: 70vh; border-radius: 8px; display: block; }
+.cm-table td img, .cm-table th img { max-width: 240px; max-height: 240px; border-radius: 6px; vertical-align: middle; }
 .cm-image.is-uploading img { opacity: .6; }
 .cm-image.is-uploading::after { content: "アップロード中…"; font-size: 12px; color: var(--muted); }
 

@@ -3,7 +3,7 @@ import type { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { isolateHistory } from "@codemirror/commands";
 import { envOf } from "./env";
-import { insertFiles } from "./complete";
+import { insertFiles, pendingUpload } from "./complete";
 import { okfRange } from "./okf";
 import { OWN_HTML } from "./ownHtml";
 import { codeLang, fenced } from "./codePaste";
@@ -42,6 +42,17 @@ function pasteThen(view: EditorView, raw: string, insert: string) {
   view.dispatch({ changes: { from, to: from + raw.length, insert }, selection: { anchor: from + insert.length }, annotations: isolateHistory.of("full"), scrollIntoView: true, userEvent: "input" });
 }
 
+/** HTML に埋め込まれた画像（data:）をファイルにする。読み込み前の仮の絵や目印の点のような、ごく小さい物は捨てる */
+export function embeddedImage(src: string): File | null {
+  const [, type, data] = /^data:(image\/(?:png|jpeg|gif|webp|bmp));base64,([\w+/=\s]+)$/i.exec(src) ?? [];
+  if (!type || !data || data.length < 200) return null;
+  try {
+    return new File([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], `image.${type.slice(6).toLowerCase()}`, { type: type.toLowerCase() });
+  } catch {
+    return null; // 途中で切れている
+  }
+}
+
 export const pasteHandlers = EditorView.domEventHandlers({
   paste(e, view) {
     const dt = e.clipboardData;
@@ -54,7 +65,8 @@ export const pasteHandlers = EditorView.domEventHandlers({
       insertFiles(view, files, view.state.selection.main.from);
       return true;
     }
-    if (!text) return false;
+    // 画像だけを選んで写すと、文字は空で HTML にだけ入っている
+    if (!text && !/<img\b/i.test(dt.getData("text/html"))) return false;
     const sel = view.state.selection.main;
     if (inCodeBlock(view.state, sel.from)) return false; // コードは書いてあるまま貼る
     // 選択中の文字列に URL を貼るとリンクにする
@@ -105,7 +117,14 @@ export const pasteHandlers = EditorView.domEventHandlers({
     // Copilot の回答・Web ページ・Word などの書式付きの文章は Markdown にする。Shift 付きで貼ると文字だけ
     const html = shiftHeld ? "" : dt.getData("text/html");
     if (html && !html.includes(OWN_HTML) && looksLikeRichHtml(html)) {
-      const md = htmlToMarkdown(html);
+      const uploads: ReturnType<typeof pendingUpload>[] = [];
+      const md = htmlToMarkdown(html, (src, alt) => {
+        const file = embeddedImage(src);
+        if (!file) return null;
+        const upload = pendingUpload(file, alt);
+        uploads.push(upload);
+        return upload.local;
+      });
       if (md) {
         e.preventDefault();
         const line = view.state.doc.lineAt(sel.from);
@@ -114,6 +133,7 @@ export const pasteHandlers = EditorView.domEventHandlers({
         const before = md.includes("\n") && textBefore.trim() ? "\n\n" : "";
         const insert = before + md;
         view.dispatch({ changes: { from: sel.from, to: sel.to, insert }, selection: { anchor: sel.from + insert.length }, userEvent: "input.paste" });
+        for (const u of uploads) u.send(view);
         return true;
       }
     }

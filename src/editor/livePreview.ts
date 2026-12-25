@@ -120,14 +120,20 @@ function build(view: EditorView): DecorationSet {
             const textFrom = open.to;
             const textTo = close.from;
             const href = url ? doc.sliceString(url.from, url.to) : "";
-            if (textTo > textFrom) out.push(mark("cm-link", { "data-href": href }).range(textFrom, textTo));
+            // リンクの付いた画像は、画像として見せる（文字の所だけをリンクにする）
+            const images = n.getChildren("Image");
+            let at = textFrom;
+            for (const end of [...images, { from: textTo, to: textTo }]) {
+              if (end.from > at) out.push(mark("cm-link", { "data-href": href }).range(at, end.from));
+              at = end.to;
+            }
             if (!isActive(node.from)) {
               out.push(hide.range(open.from, open.to));
               hideAcross(close.from, node.to);
             } else {
               out.push(mark("cm-mark").range(close.from, node.to));
             }
-            return false;
+            return images.length > 0;
           }
           case "Autolink":
           case "URL": {
@@ -143,7 +149,8 @@ function build(view: EditorView): DecorationSet {
             const src = doc.sliceString(url.from, url.to);
             const [open, close] = n.getChildren("LinkMark");
             const alt = open && close ? doc.sliceString(open.to, close.from) : "";
-            const widget = new ImageWidget(src, alt, node.from);
+            const link = n.parent?.name === "Link" ? n.parent.getChild("URL") : null;
+            const widget = new ImageWidget(src, alt, node.from, link ? doc.sliceString(link.from, link.to) : "");
             if (!isActive(node.from)) out.push(Decoration.replace({ widget }).range(node.from, node.to));
             else out.push(Decoration.widget({ widget, side: 1 }).range(node.to));
             return false;
