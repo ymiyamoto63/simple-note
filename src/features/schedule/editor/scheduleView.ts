@@ -12,7 +12,8 @@ const md = (d: Date) => `${d.getMonth() + 1}/${d.getDate()}`;
 function describe(r: ScheduleRow) {
   if (r.bad) return "日付を確認してください（読めない日付か、終了が開始より前）";
   const span = r.from && r.to ? (+r.from === +r.to ? md(r.from) : `${md(r.from)}〜${md(r.to)}`) : "日付なし";
-  return [r.name, span, r.who, r.progress === null ? "" : `${r.progress}%`, r.late ? "遅れ" : ""].filter(Boolean).join("　");
+  const done = r.badActual ? "実績の日付を確認してください" : r.actual ? `実績 ${md(r.actual.from)}〜${r.actual.open ? "" : md(r.actual.to)}` : "";
+  return [r.name, span, done, r.who, r.progress === null ? "" : `${r.progress}%`, r.late ? "遅れ" : ""].filter(Boolean).join("　");
 }
 
 /** 予定表を描く。各行の data-row は readSchedule に渡した行の番号 */
@@ -86,9 +87,17 @@ export function drawSchedule(s: Schedule, now = new Date()): HTMLElement {
       const text = r.kind === "milestone" ? md(r.to) : r.kind === "task" ? [r.progress === null ? "" : `${r.progress}%`, r.late ? "遅れ" : ""].filter(Boolean).join(" ") : "";
       if (text) {
         const note = el("cm-sch-note", text);
-        note.style.left = `${r.kind === "milestone" ? left + px / 2 + 12 : left + width + 6}px`;
+        // 実績の線が計画より長い時は、その右に出す
+        const right = r.actual ? x(r.actual.to) + px : 0;
+        note.style.left = `${Math.max(r.kind === "milestone" ? left + px / 2 + 12 : left + width + 6, right + 6)}px`;
         line.append(note);
       }
+    }
+    if (r.actual) {
+      const done = el("cm-sch-actual" + (r.actual.open ? " is-open" : ""));
+      done.style.left = `${x(r.actual.from)}px`;
+      done.style.width = `${Math.max(x(r.actual.to) + px - x(r.actual.from), 3)}px`;
+      line.append(done);
     }
     row.append(name, line);
     body.append(row);

@@ -87,6 +87,18 @@ describe("工数管理表", () => {
     expect(totalOf(both, false)).toMatchObject({ bac: 5, ac: 1 });
   });
 
+  it("開始と終了を計画と実績に分けた表は、計画の日付で計算する", () => {
+    const c = evmColumns(splitRow(evmTable().split("\n")[0]))!;
+    expect(c).toMatchObject({ start: 3, end: 4, doneStart: 5, doneEnd: 6, plan: 7, actual: 8, progress: 9 });
+    const split = (a: string, b: string, done = "") => ROWS.map((r) => [...r.slice(0, 5), r[5] && a, r[5] && b, ...r.slice(5, 7), r[5] && (done || r[7])]);
+    expect(totalOf(read(split("12/1", ""), c), false)).toEqual(totalOf(read(ROWS), false));
+    expect(read(split("12/1", ""), c).flatMap((r) => r.issues)).toEqual([]);
+    expect(read(split("12/1", "12/9"), c).map((r) => r.issues)).toEqual([[], [], ["notDone"], [], ["notDone"]]);
+    expect(read(split("12/9", "12/1", "100%"), c)[1].issues).toEqual(["badActualDate"]);
+    // 実績の日付だけの行は、見出しとみなさない
+    expect(read([["", "計画外", "", "", "", "12/1", "", "", "", ""], ["", "A", "", "12/1", "12/2", "", "", "3", "", ""]], c).map((r) => r.kind)).toEqual(["task", "task"]);
+  });
+
   it("番号が無ければ、次の見出しまでをまとめる。空の行は数えない", () => {
     const rows = read([["", "設計", "", "", "", "", "", ""], ["", "A", "", "12/1", "12/2", "3", "", ""], ["", "", "", "", "", "", "", ""], ["", "開発", "", "", "", "", "", ""], ["", "B", "", "12/1", "12/2", "4", "", ""]]);
     expect(rows.map((r) => r.kind)).toEqual(["group", "task", null, "group", "task"]);

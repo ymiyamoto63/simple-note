@@ -95,4 +95,17 @@ test("/工数 でひな形が入り、最初の作業の名前から直せる", 
   await page.locator(".cm-tooltip-autocomplete li", { hasText: "工数管理表" }).click();
   await expect(page.locator(".cm-cell-input")).toHaveValue("要件定義");
   await expect(page.locator(".cm-evm")).toBeVisible();
+
+  // 実績の日付を入れると、予定表に計画と並んで出る
+  await page.locator('.cm-table [data-r="2"][data-c="5"]').click();
+  await page.keyboard.type("2026-12-07");
+  await page.keyboard.press("Tab");
+  await page.keyboard.type("2026-12-11");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".cm-evm-notes")).toContainText("進捗が 100% ではありません（進捗のとおりに計算）：要件定義");
+  await page.locator(".cm-table-wrap").hover();
+  await page.getByRole("button", { name: "予定表", exact: true }).click();
+  await expect(page.locator(".cm-sch-row", { hasText: "要件定義" }).locator(".cm-sch-actual")).toHaveCount(1);
+  await expect(page.locator(".cm-sch-actual")).toHaveCount(1);
 });

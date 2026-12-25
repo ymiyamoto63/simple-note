@@ -7,8 +7,9 @@ import { parseNum, plain } from "../../tables/domain/tableView";
  *   日付が両方ある行   作業（横棒）
  *   片方だけの行      マイルストーン（◆）
  *   日付の無い行      見出し。番号（1 → 1.1）か並び順で下の作業をまとめ、その期間を細い線で出す
+ * 「実績開始」「実績終了」の列もあれば、計画の棒の下に実績の線を出す
  */
-export type ScheduleColumns = { name: number; start: number; end: number; who: number; progress: number; no: number };
+export type ScheduleColumns = { name: number; start: number; end: number; /** 実績の開始と終了 */ doneStart: number; doneEnd: number; who: number; progress: number; no: number };
 
 /** 見出しの文字を、書式と全角半角の違いを除いてそろえる */
 export const clean = (h: string) => plain(h).normalize("NFKC").replace(/\s/g, "").toLowerCase();
@@ -19,16 +20,24 @@ export const isNumberColumn = (h: string) => /^(no\.?|#|id|番号|項番|wbs(番
 export function scheduleColumns(header: string[]): ScheduleColumns | null {
   const heads = header.map(clean);
   const find = (re: RegExp) => heads.findIndex((h) => re.test(h));
-  const start = find(/^(?:(?:計画|予定)?(?:開始|着手)|start)/);
-  const end = find(/^(?:(?:計画|予定)?終了|完了(?:予定)?日|完了予定|期限|期日|締切|〆|end|due)/);
+  // 「開始(実績)」が先に並んでいても、計画の列を選ぶ。計画の列が無ければ、それを期間とみなす
+  const planned = (re: RegExp) => {
+    const at = heads.findIndex((h) => re.test(h) && !/実績|実際/.test(h));
+    return at < 0 ? find(re) : at;
+  };
+  const start = planned(/^(?:(?:計画|予定)?(?:開始|着手)|start)/);
+  const end = planned(/^(?:(?:計画|予定)?終了|完了(?:予定)?日|完了予定|期限|期日|締切|〆|end|due)/);
   if (start < 0 || end < 0) return null;
+  const done = (re: RegExp, plan: number) => heads.findIndex((h, i) => i !== plan && re.test(h));
+  const doneStart = done(/^実[績際]の?(?:開始|着手)|^(?:開始|着手)日?\(?実[績際]/, start);
+  const doneEnd = done(/^実[績際]の?(?:終了|完了)|^(?:終了|完了)日?\(?実[績際]/, end);
   const no = header.findIndex(isNumberColumn);
   const who = find(/^(担当|assignee|owner)/);
   const progress = find(/^(進捗|達成率|progress)/);
-  const used = new Set([start, end, no, who, progress]);
+  const used = new Set([start, end, doneStart, doneEnd, no, who, progress]);
   const named = find(/^(作業|タスク|工程|項目|内容|件名|名前|task|name)/);
   const name = named >= 0 && !used.has(named) ? named : heads.findIndex((_h, i) => !used.has(i));
-  return name < 0 ? null : { name, start, end, who, progress, no };
+  return name < 0 ? null : { name, start, end, doneStart, doneEnd, who, progress, no };
 }
 
 export type ScheduleRow = {
@@ -41,12 +50,16 @@ export type ScheduleRow = {
   from: Date | null;
   /** 最後の日（この日を含む） */
   to: Date | null;
+  /** 実績の期間。終わっていなければ今日まで。着手前か、読めなければ null */
+  actual: { from: Date; to: Date; open: boolean } | null;
   /** 0〜100。書いていなければ null */
   progress: number | null;
   /** 終了日を過ぎたのに終わっていない */
   late: boolean;
   /** 日付が読めない、または終了が開始より前 */
   bad: boolean;
+  /** 実績の日付が読めない、または終了が開始より前 */
+  badActual: boolean;
 };
 export type Schedule = { rows: ScheduleRow[]; from: Date; to: Date; days: number };
 
@@ -67,13 +80,21 @@ export const numberDepth = (no: string) => (/^\d+([.-]\d+)*\.?$/.test(no) ? no.r
 /** 番号 n が、番号 no の下（1 → 1.1）か */
 export const isUnder = (no: string, n = "") => n.startsWith(no) && /^[.-]/.test(n.slice(no.length));
 
-/** 開始と終了のセルを読む。片方だけでもよい。bad は、読めない日付か、終了が開始より前 */
-export function readSpan(a: string, b: string, now: Date): { from: Date | null; to: Date | null; bad: boolean } {
+/** 開始と終了のセルを読む。片方だけでもよい。bad は、読めない日付か、終了が開始より前。実績は過ぎた日付なので、翌年とはみなさない（wrap = false） */
+export function readSpan(a: string, b: string, now: Date, wrap = true): { from: Date | null; to: Date | null; bad: boolean } {
   const from = a ? dayOf(a, now) : null;
   let to = b ? dayOf(b, now) : null;
   // 年を省いた「12/20〜1/10」は年をまたぐ
-  if (from && to && to < from && !/\d{4}/.test(b.normalize("NFKC"))) to = new Date(to.getFullYear() + 1, to.getMonth(), to.getDate());
+  if (wrap && from && to && to < from && !/\d{4}/.test(b.normalize("NFKC"))) to = new Date(to.getFullYear() + 1, to.getMonth(), to.getDate());
   return { from, to, bad: (!!a && !from) || (!!b && !to) || (!!from && !!to && to < from) };
+}
+
+function actualSpan(a: string, b: string, now: Date): Pick<ScheduleRow, "actual" | "badActual"> {
+  const { from, to, bad } = readSpan(a, b, now, false);
+  const first = from ?? to;
+  if (bad || !first) return { actual: null, badActual: bad };
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  return { actual: { from: first, to: to ?? (today > first ? today : first), open: !to }, badActual: false };
 }
 
 /** 日付のある行が無ければ null */
@@ -83,7 +104,8 @@ export function readSchedule(cells: string[][], col: ScheduleColumns, now = new 
   const rows: ScheduleRow[] = [];
   cells.forEach((row, index) => {
     const [name, a, b] = [at(row, col.name), at(row, col.start), at(row, col.end)];
-    if (!name && !a && !b) return;
+    const [doneA, doneB] = [at(row, col.doneStart), at(row, col.doneEnd)];
+    if (!name && !a && !b && !doneA && !doneB) return;
     const { from, to, bad } = readSpan(a, b, now);
     const progress = readProgress(at(row, col.progress));
     const last = to ?? from;
@@ -91,18 +113,20 @@ export function readSchedule(cells: string[][], col: ScheduleColumns, now = new 
     numbers.push(no);
     rows.push({
       index,
-      kind: a || b ? (a && b ? "task" : "milestone") : "group",
+      // 計画に無かった作業は、実績の日付だけのことがある
+      kind: a && b ? "task" : a || b ? "milestone" : doneA || doneB ? "task" : "group",
       name: name || "（名前なし）",
       who: at(row, col.who),
       depth: numberDepth(no) ?? 0,
       from: bad ? null : (from ?? to),
       to: bad ? null : last,
+      ...actualSpan(doneA, doneB, now),
       progress,
-      late: !bad && col.progress >= 0 && !!last && daysLeft(last, now) < 0 && (progress ?? 0) < 100,
+      late: !bad && !doneB && col.progress >= 0 && !!last && daysLeft(last, now) < 0 && (progress ?? 0) < 100,
       bad,
     });
   });
-  const dated = rows.flatMap((r) => (r.from && r.to ? [{ from: r.from, to: r.to }] : []));
+  const dated = rows.flatMap((r) => [...(r.from && r.to ? [{ from: r.from, to: r.to }] : []), ...(r.actual ? [r.actual] : [])]);
   const [first] = dated;
   if (!first) return null;
 
