@@ -543,7 +543,7 @@ export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId
   const node = (n: WsNode) => {
     const isOpen = open.has(n.path) || peek.has(n.path);
     return (
-      <div class={"ws-node" + (drop && !drop.at && drop.folder === n.path ? " is-drop" : "") + (!drag && pasteDestination === n.path ? " is-paste-target" : "") + lineAt(n.path)} key={n.path} data-node={n.path}>
+      <div class={"ws-node" + (drop && !drop.at && drop.folder === n.path ? " is-drop" : "") + (!drag && clipboard.size > 0 && pasteDestination === n.path ? " is-paste-target" : "") + lineAt(n.path)} key={n.path} data-node={n.path}>
         {renaming === n.path ? (
           <NameInput initial={n.name} onDone={(v) => (v === null ? setRenaming(null) : rename(n.path, v))} />
         ) : (
