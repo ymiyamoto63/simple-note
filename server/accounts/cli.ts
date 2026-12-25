@@ -35,7 +35,7 @@ if (command === "list") {
   } else {
     const password = randomBytes(9).toString("base64url");
     db.setPassword(user.id, await hashPassword(password));
-    console.info(`${address} の仮のパスワード: ${password}\n本人に伝え、ログインした後に「設定」で変えてもらってください`);
+    console.info(`${address} の仮のパスワード: ${password}\n本人に伝え、ログインした後に右上のアイコンの「プロファイル」で変えてもらってください`);
   }
 } else fail(USAGE);
 db.sql.close();

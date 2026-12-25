@@ -40,7 +40,7 @@ export async function createAccount(db: Db, b: Fields): Promise<Member | Refused
   // 計算を待つ間に、同じアドレスや名前で登録されたかもしれないので、入れる直前にもう一度確かめる
   const profile = taken() ?? readProfile(db, b);
   if ("error" in profile) return profile;
-  const member = { id: randomUUID(), email, ...profile };
+  const member = { id: randomUUID(), email, avatar: "", ...profile };
   db.addUser({ ...member, password });
   return member;
 }

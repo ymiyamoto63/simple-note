@@ -172,7 +172,7 @@ export function Home({ onOpenPalette }: { onOpenPalette: () => void }) {
         <button class="ghost small" title="Notion などから書き出した .md や .zip を選びます" onClick={() => pickNotes(null)}>
           Markdownを取り込む（.md・zip）
         </button>
-        <a class="muted" href="/settings" title="プロファイルを変える・ログアウト・サーバーの状態を見る" onClick={(e) => go(e, "/settings")}>
+        <a class="muted" href="/profile" title="プロファイルを見る・変える" onClick={(e) => go(e, "/profile")}>
           {state.me}
         </a>
       </footer>

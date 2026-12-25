@@ -64,7 +64,7 @@ export function SaveStatus() {
         ) : (
           <span class={`save-dot is-${s}`} />
         )}
-        {troubled && <span class="save-label">未保存 {list.length}件</span>}
+        {troubled && <span class="save-label"><span class="save-word">未保存 </span>{list.length}件</span>}
       </button>
       {open && (
         <div class="notice-pop save-pop">

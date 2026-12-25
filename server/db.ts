@@ -9,8 +9,12 @@ import type { Member, Page, PageFile, Profile, ReadAsk, TrashItem, VersionMeta }
 const SNAPSHOT_GAP_MS = 10 * 60_000;
 const TRASH_DAYS = 30;
 
-/** 画面へ渡す列。パスワードは含めない */
-const MEMBER = "id, email, name, department, title, rank, extension, about";
+/** 画面へ渡す列。パスワードは含めない。画像の URL は、中身が変わると変わる（ブラウザが前の画像を出し続けない） */
+const MEMBER = `id, email, name, department, title, rank, extension, about,
+  COALESCE((SELECT '/api/avatars/' || user_id || '?v=' || hash FROM avatars WHERE user_id = users.id), '') AS avatar`;
+
+/** type は配る時の content-type、hash は中身から作った印 */
+export type Avatar = { hash: string; type: string; data: Uint8Array<ArrayBuffer> };
 
 type Row = {
   id: string;
@@ -86,6 +90,8 @@ export class Db {
         id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, password TEXT NOT NULL, name TEXT NOT NULL, department TEXT NOT NULL DEFAULT '', title TEXT NOT NULL DEFAULT '',
         rank TEXT NOT NULL DEFAULT '', extension TEXT NOT NULL DEFAULT '', about TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL
       );
+      -- プロファイル画像。ページの添付（files）と違い、書き出しやコピーには含めない
+      CREATE TABLE IF NOT EXISTS avatars (user_id TEXT PRIMARY KEY, hash TEXT NOT NULL, type TEXT NOT NULL, data BLOB NOT NULL);
       -- ログイン中のブラウザ。token は控えのハッシュだけで、このファイルを読まれてもなりすませない
       CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user_id TEXT NOT NULL, seen_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS meetings (insight_id TEXT PRIMARY KEY, page_id TEXT, at INTEGER NOT NULL);
@@ -364,6 +370,14 @@ export class Db {
   setProfile(id: string, p: Profile) {
     this.sql.prepare("UPDATE users SET name = ?, department = ?, title = ?, rank = ?, extension = ?, about = ? WHERE id = ?").run(p.name, p.department, p.title, p.rank, p.extension, p.about, id);
   }
+  avatar(userId: string) {
+    return (this.sql.prepare("SELECT hash, type, data FROM avatars WHERE user_id = ?").get(userId) as Avatar | undefined) ?? null;
+  }
+  /** null なら画像を外す */
+  setAvatar(userId: string, a: Avatar | null) {
+    if (a) this.sql.prepare("INSERT OR REPLACE INTO avatars (user_id, hash, type, data) VALUES (?, ?, ?, ?)").run(userId, a.hash, a.type, a.data);
+    else this.sql.prepare("DELETE FROM avatars WHERE user_id = ?").run(userId);
+  }
   /** パスワードを変える。keep のほかのブラウザは、ログインし直しになる */
   setPassword(id: string, password: string, keep = "") {
     this.sql.prepare("UPDATE users SET password = ? WHERE id = ?").run(password, id);
@@ -372,6 +386,7 @@ export class Db {
   /** アカウントを消す。書いたページと名前の記録は残る */
   removeUser(id: string) {
     this.sql.prepare("DELETE FROM sessions WHERE user_id = ?").run(id);
+    this.setAvatar(id, null);
     this.sql.prepare("DELETE FROM users WHERE id = ?").run(id);
   }
 

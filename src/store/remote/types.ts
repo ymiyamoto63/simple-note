@@ -40,6 +40,8 @@ export interface Remote {
   changePassword?(current: string, next: string): Promise<void>;
   /** 自分のプロファイルを書き換える */
   saveProfile(p: Profile): Promise<Member>;
+  /** 自分のプロファイル画像を付け替える。null なら外す */
+  saveAvatar(image: Blob | null): Promise<Member>;
   /** アカウントを作った全員 */
   members(): Promise<Member[]>;
   /** 前回からの変更。初回は全件 */

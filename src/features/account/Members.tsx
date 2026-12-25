@@ -4,6 +4,7 @@ import type { Member } from "../../../shared/types";
 import { errorText } from "../../kit/errorText";
 import { navigate } from "../../kit/router";
 import { members, state } from "../../store";
+import { Avatar } from "./Avatar";
 
 /** アカウントを作った人の一覧。部署ごとに並べる（部署が空の人は最後） */
 export function Members() {
@@ -21,13 +22,14 @@ export function Members() {
       {list.map((m) => (
         <section key={m.id} class="member">
           <h2>
+            <Avatar of={m} size={40} />
             {m.name}
             {m.id === state.account?.id && (
               <a
-                href="/settings"
+                href="/profile"
                 onClick={(e) => {
                   e.preventDefault();
-                  navigate("/settings");
+                  navigate("/profile");
                 }}
               >
                 編集する

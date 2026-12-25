@@ -7,6 +7,7 @@ import { fromOldScreen } from "../http/oldScreens.ts";
 import type { App, Env } from "../http/user.ts";
 import { badPassword, createAccount, emailOf, readProfile } from "./account.ts";
 import { checkPassword, hashPassword } from "./password.ts";
+import { avatarRoutes } from "./avatar.ts";
 import { cookieName, SESSION_DAYS, sessionOf, startSession } from "./session.ts";
 
 /** 続けて間違えたら、しばらく待ってもらう（総当たりを防ぐ）。もうログインしている人には影響しない */
@@ -101,4 +102,5 @@ export function accountRoutes(app: App, db: Db) {
     return c.body(null, 204);
   });
   app.get("/api/members", (c) => c.json(db.members()));
+  avatarRoutes(app, db);
 }

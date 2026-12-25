@@ -2,7 +2,7 @@ import { startSession } from "../server/accounts/session.ts";
 import type { createApp } from "../server/app.ts";
 import type { Db } from "../server/db.ts";
 
-const empty = { department: "", title: "", rank: "", extension: "", about: "" };
+const empty = { department: "", title: "", rank: "", extension: "", about: "", avatar: "" };
 
 /** その名前の人としてログインしたクッキー。いなければアカウントも作る（パスワードの計算は省く） */
 export function cookieOf(db: Db, name = "佐藤"): string {
