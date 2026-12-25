@@ -1,4 +1,4 @@
-import { fenceScanner } from "../../../note/fence";
+import { fenceScanner } from "../../../../shared/fence";
 
 /**
  * Microsoft 365 Copilot との連携（API は使えないので、クリップボード＋横に並べた Copilot の窓）。

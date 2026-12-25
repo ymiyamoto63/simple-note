@@ -3,7 +3,7 @@
 // 起動時の索引構築も索引分のメモリも要らない。1打鍵あたり数ms。
 import { blankMarkup } from "../note/find";
 import { finder } from "../note/loose";
-import { searchFold } from "../note/normalize";
+import { searchFold } from "../../shared/normalize";
 import { type Filter, matcher } from "../features/search/domain/query";
 
 type Doc = Omit<SearchDoc, "body"> & { display: string; folded: string };

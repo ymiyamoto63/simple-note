@@ -1,6 +1,6 @@
 import { headingsOf } from "../../../note/headings";
 import { finder } from "../../../note/loose";
-import { searchFold } from "../../../note/normalize";
+import { searchFold } from "../../../../shared/normalize";
 import { sectionOf } from "../../../note/section";
 
 /**

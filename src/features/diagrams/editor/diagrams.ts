@@ -1,6 +1,6 @@
 import type { Completion, CompletionContext, CompletionResult } from "@codemirror/autocomplete";
 import type { EditorView } from "@codemirror/view";
-import { fold } from "../../../note/normalize";
+import { fold } from "../../../../shared/normalize";
 import { diagramCode, DIAGRAMS, findDiagrams } from "../domain/diagrams";
 
 /** 空の ```mermaid の中で、図の種類を選ぶ補完。何も打っていない時は、開かれた時（/図 の直後）だけ出す */

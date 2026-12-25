@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { dueChoices, dueLabel, dueOf, withoutDue } from "../src/features/tasks/domain/due";
+import { dueChoices, dueLabel, dueOf, withoutDue } from "../shared/due";
 import { loosePattern } from "../src/note/find";
-import { isMyTask } from "../src/features/tasks/domain/tasks";
+import { isMyTask } from "../shared/tasks";
 
 const now = new Date(2026, 11, 23, 15); // 水曜
 const ymd = (s: string, at = now) => {

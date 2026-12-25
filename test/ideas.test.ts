@@ -5,11 +5,11 @@ import { dayKey, monthWeeks } from "../src/note/calendar";
 import { kindOf, parseDecisions } from "../src/features/decisions/domain/decisions";
 import { buildGlossary, glossaryOf, termsOf } from "../src/features/glossary/domain/glossary";
 import { renameLinks } from "../src/note/links";
-import { hasSteps, isRun, newRun, runSource, setRunTask, stampLine } from "../src/features/runs/domain/runs";
+import { hasSteps, newRun, setRunTask, stampLine } from "../src/features/runs/domain/runs";
 import { embedText, readEmbed, sectionOf } from "../src/note/section";
 import { slidesOf } from "../src/features/slides/domain/slides";
 import { monthsLater, pageStale, withStale } from "../src/features/review/domain/stale";
-import { parseTasks } from "../src/features/tasks/domain/tasks";
+import { isRun, parseTasks, runSource } from "../shared/tasks";
 import { DEV_TEMPLATES } from "../src/features/templates/domain/devTemplates";
 import { markdownToHtml } from "../src/editor/copyHtml";
 

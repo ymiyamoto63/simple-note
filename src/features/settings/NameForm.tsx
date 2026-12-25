@@ -1,5 +1,5 @@
 import { useState } from "preact/hooks";
-import { sameName } from "../../note/people";
+import { sameName } from "../../../shared/people";
 import { saveMyName, state, usedNames } from "../../store";
 
 /**

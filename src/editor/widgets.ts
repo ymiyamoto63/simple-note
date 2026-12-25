@@ -2,8 +2,8 @@ import { syntaxTree } from "@codemirror/language";
 import { imageName, imageWidth, withWidth } from "../note/imageSize";
 import { WidgetType, type EditorView } from "@codemirror/view";
 import { breakCombo, cheer, strike } from "../kit/feel";
-import { listDone } from "../features/tasks/domain/tasks";
-import { isRun, stampLine } from "../features/runs/domain/runs";
+import { isRun, listDone } from "../../shared/tasks";
+import { stampLine } from "../features/runs/domain/runs";
 import { envOf } from "./env";
 
 export class CheckboxWidget extends WidgetType {

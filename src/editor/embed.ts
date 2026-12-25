@@ -1,7 +1,7 @@
 import type { Completion, CompletionContext, CompletionResult } from "@codemirror/autocomplete";
 import { type EditorView, WidgetType } from "@codemirror/view";
 import { headingsOf } from "../note/headings";
-import { fuzzyScore, searchFold } from "../note/normalize";
+import { fuzzyScore, searchFold } from "../../shared/normalize";
 import { type Embed, embedText } from "../note/section";
 import { onThemeChange } from "../kit/theme";
 import { envOf } from "./env";

@@ -13,8 +13,8 @@ import { summaryPath } from "../../note/workspace";
 import { checkTask, createPage, deletePage, isWatched, restorePage, setWatched, state } from "../../store";
 import { type PanelKind, PANELS } from "../copilot/domain/panels";
 import { readAsk } from "../reads/reads";
-import { hasSteps, isRun, newRun } from "../runs/domain/runs";
-import { parseTasks } from "../tasks/domain/tasks";
+import { hasSteps, newRun } from "../runs/domain/runs";
+import { isRun, parseTasks } from "../../../shared/tasks";
 import { exportPage } from "../transfer/export";
 
 type Props = {

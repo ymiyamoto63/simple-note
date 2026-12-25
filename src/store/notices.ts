@@ -1,5 +1,5 @@
 import type { Page } from "../../shared/types";
-import { mentionLines } from "../note/people";
+import { mentionLines } from "../../shared/people";
 import { isWatched, noticeList } from "./mine";
 import { type Notice, notify, state } from "./state";
 

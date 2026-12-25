@@ -2,13 +2,12 @@ import type * as preact from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { Page } from "../../../shared/types";
 import { openAt } from "../../store/jump";
-import { checkTask, getReferenceTick, people, reviseBody, state, TEMPLATE_FOLDER } from "../../store";
+import { checkTask, getReferenceTick, people, reviseBody, state } from "../../store";
 import { byText } from "../../../shared/collate";
-import { ownerFinder, sameName } from "../../note/people";
-import { daysLeft, type Due, dueLabel, dueOf, withDue, withoutDue } from "./domain/due";
+import { ownerFinder, sameName } from "../../../shared/people";
+import { daysLeft, type Due, dueLabel, dueOf, withDue, withoutDue } from "../../../shared/due";
 import { breakCombo, canMove, cheer, strike } from "../../kit/feel";
-import { isMyTask, listDone, pageOwners, replaceLine, type Task, tasksOf } from "./domain/tasks";
-import { runSource } from "../runs/domain/runs";
+import { isMyTask, listDone, pageOwners, replaceLine, type Task, taskPages, tasksOf } from "../../../shared/tasks";
 import { DueMenu } from "./DueMenu";
 import { TaskAdd } from "./TaskAdd";
 import { DayArt } from "./DayArt";
@@ -17,22 +16,13 @@ import { navigate } from "../../kit/router";
 import { toast } from "../../kit/toast";
 import { nameOf } from "../../kit/util";
 
-const sourceCache = new WeakMap<Page, string | null>();
-function sourceOf(page: Page) {
-  let s = sourceCache.get(page);
-  if (s === undefined) sourceCache.set(page, (s = runSource(page.body)));
-  return s;
-}
-
 type Group = { page: Page; tasks: Task[] };
 
-/** 全ページの未完了のチェック。テンプレートと、作業記録の元になった手順書（記録の方に同じ手順がある）は除く */
+/** 全ページの未完了のチェック */
 export function openTasks(mine: boolean): Group[] {
   const names = mine ? people() : [];
   const out: Group[] = [];
-  const sources = new Set([...state.pages.values()].map(sourceOf));
-  for (const page of state.pages.values()) {
-    if (page.folder === TEMPLATE_FOLDER || sources.has(page.id)) continue;
+  for (const page of taskPages(state.pages.values())) {
     let tasks = tasksOf(page);
     if (mine) tasks = tasks.filter((t) => isMyTask(t.raw, state.me, names));
     if (tasks.length) out.push({ page, tasks });

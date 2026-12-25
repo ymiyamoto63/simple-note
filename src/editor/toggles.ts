@@ -2,7 +2,7 @@ import { type EditorState, StateEffect, StateField, type Text, Transaction } fro
 import { type EditorView, WidgetType } from "@codemirror/view";
 import { editorEnv, type SavedToggles, type ToggleOpenMap } from "./env";
 import { markClass } from "./marks";
-import { fenceScanner } from "../note/fence";
+import { fenceScanner } from "../../shared/fence";
 
 /** トグル（<details><summary>）。開閉は本文に書かず、人ごと・端末ごとに覚える */
 export type Toggle = {

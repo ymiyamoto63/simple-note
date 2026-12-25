@@ -1,4 +1,4 @@
-import { fenceScanner } from "../../../note/fence";
+import { fenceScanner } from "../../../../shared/fence";
 import { lineDiff } from "../../../note/merge";
 import { labelOf, linkTo } from "../../../note/pasteUrl";
 import { isTableRule } from "../../tables/domain/table";

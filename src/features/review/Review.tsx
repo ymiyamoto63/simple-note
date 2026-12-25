@@ -1,6 +1,6 @@
 import { useMemo } from "preact/hooks";
 import type { Page } from "../../../shared/types";
-import { daysLeft, dueLabel } from "../tasks/domain/due";
+import { daysLeft, dueLabel } from "../../../shared/due";
 import { navigate } from "../../kit/router";
 import { monthsLater, pageStale, withStale } from "./domain/stale";
 import { editPage, getReferenceTick, state, TEMPLATE_FOLDER } from "../../store";

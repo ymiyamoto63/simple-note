@@ -11,7 +11,7 @@ import { getReferenceTick, state } from "../../store";
 import { openAt } from "../../store/jump";
 import { type Decision, decisionsOf } from "../decisions/domain/decisions";
 import { newPage } from "../page/newPage";
-import { daysLeft, dueLabel, dueOf, withoutDue } from "../tasks/domain/due";
+import { daysLeft, dueLabel, dueOf, withoutDue } from "../../../shared/due";
 import { openTasks } from "../tasks/Tasks";
 import { TeamsTalks } from "../teams/TeamsTalks";
 

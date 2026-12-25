@@ -1,5 +1,5 @@
 import type { ReadAsk } from "../../../shared/types";
-import { peopleOf, sameName } from "../../note/people";
+import { peopleOf, sameName } from "../../../shared/people";
 import { fetchReads, notify, onReadsChanged, people, sendAskRead, sendMarkRead, state, usedNames } from "../../store";
 
 /** 読んだ確認。サーバーが持つ一覧の写しで、変わった合図が来るたびに取り直す */

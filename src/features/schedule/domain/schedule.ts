@@ -1,5 +1,5 @@
 import { dayKey } from "../../../note/calendar";
-import { dayOf, daysLeft } from "../../tasks/domain/due";
+import { dayOf, daysLeft } from "../../../../shared/due";
 import { parseNum, plain } from "../../tables/domain/tableView";
 
 /**

@@ -1,5 +1,5 @@
 import { addDays, dayWidth, type Schedule, type ScheduleRow, ticks } from "../domain/schedule";
-import { daysLeft } from "../../tasks/domain/due";
+import { daysLeft } from "../../../../shared/due";
 
 const el = (cls: string, text = "") => {
   const e = document.createElement("div");

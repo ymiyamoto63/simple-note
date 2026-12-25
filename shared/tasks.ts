@@ -1,7 +1,8 @@
-import type { Page } from "../../../../shared/types";
-import { withoutDue } from "./due";
-import { fenceScanner } from "../../../note/fence";
-import { mentions, type ownerFinder, sameName } from "../../../note/people";
+import type { Page } from "./types.ts";
+import { withoutDue } from "./due.ts";
+import { okfText, readOkf } from "./okf.ts";
+import { fenceScanner } from "./fence.ts";
+import { mentions, type ownerFinder, sameName } from "./people.ts";
 
 /** 本文の未完了チェック（- [ ]）。line は 0 始まりの行番号、raw はその行そのもの */
 export type Task = { line: number; raw: string; text: string };
@@ -26,6 +27,28 @@ export function parseTasks(body: string): Task[] {
     if (text !== undefined) out.push({ line, raw, text: plainText(text) || text });
   });
   return out;
+}
+
+/** このワークスペースのページはテンプレート。中のチェックは「やること」に数えない */
+export const TEMPLATE_FOLDER = "テンプレート";
+
+/** 手順書を実行した写し（作業記録）の、ページ情報の種類 */
+export const RUN_TYPE = "作業記録";
+export const isRun = (body: string) => body.startsWith("---") && okfText(readOkf(body), "type") === RUN_TYPE;
+/** 実行の元になった手順書の ID。作業記録でなければ null */
+export const runSource = (body: string) => (isRun(body) ? (/^\/p\/(\w+)/.exec(okfText(readOkf(body), "resource"))?.[1] ?? null) : null);
+
+const sourceCache = new WeakMap<Page, string | null>();
+function sourceOf(page: Page) {
+  let s = sourceCache.get(page);
+  if (s === undefined) sourceCache.set(page, (s = runSource(page.body)));
+  return s;
+}
+/** やることを集めるページ。テンプレートと、作業記録の元になった手順書（記録の方に同じ手順がある）は除く */
+export function taskPages(pages: Iterable<Page>): Page[] {
+  const all = [...pages];
+  const sources = new Set(all.map(sourceOf));
+  return all.filter((p) => p.folder !== TEMPLATE_FOLDER && !sources.has(p.id));
 }
 
 // ページは変わるたびに新しいオブジェクトになるので、変わったページだけ読み直せば済む

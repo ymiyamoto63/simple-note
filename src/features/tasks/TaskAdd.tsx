@@ -4,8 +4,8 @@ import { toast } from "../../kit/toast";
 import { nameOf } from "../../kit/util";
 import { createPage, deletePage, reviseBody, state, TEMPLATE_FOLDER } from "../../store";
 import { DueMenu } from "./DueMenu";
-import { dueOf, withDue } from "./domain/due";
-import { appendTask } from "./domain/tasks";
+import { dueOf, withDue } from "../../../shared/due";
+import { appendTask } from "../../../shared/tasks";
 
 /** 足す先のページ（この端末だけ）。選んでいなければ「○○のやること」 */
 const INTO_KEY = "tasks-into";

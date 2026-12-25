@@ -1,5 +1,5 @@
-import { searchFold } from "../../../note/normalize";
-import { nameOnly } from "../../../note/people";
+import { searchFold } from "../../../../shared/normalize";
+import { nameOnly } from "../../../../shared/people";
 
 export type ParsedQuery = {
   terms: string[];

@@ -1,4 +1,4 @@
-import { dayOff, workday } from "./holiday";
+import { dayOff, workday } from "./holiday.ts";
 
 /** やることの期限。本文に「〆12/25」「期限:2026-12-25」「締切 1月10日」のように書く */
 const LABEL = "(?:〆切?|締め?切り?|期限)[ 　]*[:：]?[ 　]*";

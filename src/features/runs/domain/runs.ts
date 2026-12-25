@@ -1,21 +1,16 @@
-import { okfText, readOkf } from "../../../../shared/okf";
-import { fenceScanner } from "../../../note/fence";
+import { readOkf } from "../../../../shared/okf";
+import { fenceScanner } from "../../../../shared/fence";
 import { isBlankNote, stampOf } from "../../../note/newNote";
-import { nameOnly } from "../../../note/people";
-import { setTask, type Task } from "../../tasks/domain/tasks";
+import { nameOnly } from "../../../../shared/people";
+import { isRun, RUN_TYPE, setTask, type Task } from "../../../../shared/tasks";
 
 /**
  * 手順書の「実行」。チェックを全部外した写しを作り、写しの中でチェックを付けた行に、付けた人と時刻を書き足す。
  * 写しかどうかは本文の先頭のページ情報（type: 作業記録）で見分け、元の手順書は resource に書く。
  */
-const RUN_TYPE = "作業記録";
 const CHECK = /^(\s*(?:>\s?)*(?:[-*+]|\d+[.)])\s+\[)[xX ](\]\s)/;
 const DONE = /^\s*(?:>\s?)*(?:[-*+]|\d+[.)])\s+\[[xX]\]\s/;
 const STAMP = / ✓ \S[^✓]* \d{4}-\d{2}-\d{2} \d{2}:\d{2}$/;
-
-export const isRun = (body: string) => body.startsWith("---") && okfText(readOkf(body), "type") === RUN_TYPE;
-/** 実行の元になった手順書の ID。作業記録でなければ null */
-export const runSource = (body: string) => (isRun(body) ? (/^\/p\/(\w+)/.exec(okfText(readOkf(body), "resource"))?.[1] ?? null) : null);
 
 const unstamp = (line: string) => line.replace(STAMP, "");
 /** 付けた・外した後の行に、印を足す・消す */

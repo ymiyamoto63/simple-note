@@ -9,7 +9,7 @@
 - 本文はただの Markdown。表示を変える機能（表の並べ替え・絞り込み、トグルの開閉状態など）は本文を書き換えない。
 - 社内サーバー1台・`docker compose up` だけで動くこと。認証なし（社内 LAN 前提）、編集者名はブラウザで入力した名前。
 - HTTPS が標準（:8443、http :8080 は画面を転送）。証明書は自動のローカル CA か会社の証明書（`TLS_CERT`/`TLS_KEY`）。マイク・クリップボード API など安全な接続が要る機能はこれを前提にしてよいが、http（`HTTPS=0`）でも壊れないようにする。
-- 外部サービスは任意。M365 連携（SharePoint への片方向コピー、Teams 会議要約の取り込み）は `.env` が無くても本体が動くこと。
+- 外部サービスは任意。M365 連携（SharePoint への片方向コピー、Teams 会議要約の取り込み、期限の知らせ）は `.env` が無くても本体が動くこと。
 
 ## 構成
 
@@ -18,7 +18,7 @@
 - `server/` Node.js 24 が TypeScript をそのまま実行（ビルドなし）。Hono + `node:sqlite` + ws。DB は生 SQL（ORM なし）。
   - `main.ts` 起動（http/https）と定期処理、`app.ts` API の組み立て、`live.ts` WebSocket、`db.ts` SQLite
   - `http/` 証明書（ローカル CA を node:crypto で発行）・開ける名前の確認・圧縮・画面の配信、`pages/` `files/` `reads/` 機能ごとの API、`ops/` バックアップと状態、`export/` フォルダへの書き出し、`m365/` M365 連携
-- `shared/` サーバーと画面で共有する型と、書き出すファイルの形式（`okf.ts`）
+- `shared/` サーバーと画面で共有する型・書き出すファイルの形式（`okf.ts`）・やることと期限の読み方（`tasks.ts`・`due.ts`・`holiday.ts`・`people.ts`）
 - `src/` 画面。Preact + CodeMirror 6、Vite でビルド
   - `note/` 本文（Markdown）の読み方・書き換え方。DOM もストアも使わない
   - `features/<機能>/` 機能ごと。`domain/` は決まり（DOM もストアも使わない）、`editor/` はエディタの部品、直下は画面

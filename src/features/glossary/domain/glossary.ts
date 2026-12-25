@@ -1,10 +1,10 @@
 import { okfText, readOkf } from "../../../../shared/okf";
 import type { Page } from "../../../../shared/types";
-import { fenceScanner } from "../../../note/fence";
+import { fenceScanner } from "../../../../shared/fence";
 import { escapeRe } from "../../../note/loose";
 import { isBlankNote } from "../../../note/newNote";
 import { isTableRule, splitRow } from "../../tables/domain/table";
-import { plainText } from "../../tasks/domain/tasks";
+import { plainText } from "../../../../shared/tasks";
 
 /**
  * 用語集。題名が「用語集」で終わるページの表（1列目が用語、残りが意味）と「- 用語：意味」の行、

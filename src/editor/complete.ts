@@ -7,11 +7,11 @@ import { type EditorEnv, envOf } from "./env";
 import { diagramCode, findDiagrams, type Diagram } from "../features/diagrams/domain/diagrams";
 import { editOkf } from "./okf";
 import { openCell } from "../features/tables/editor/tableEdit";
-import { endsInFence } from "../note/fence";
-import { fold, fuzzyScore, searchFold } from "../note/normalize";
+import { endsInFence } from "../../shared/fence";
+import { fold, fuzzyScore, searchFold } from "../../shared/normalize";
 import { scheduleTable } from "../features/schedule/domain/schedule";
-import { dueChoices } from "../features/tasks/domain/due";
-import { mentionText } from "../note/people";
+import { dueChoices } from "../../shared/due";
+import { mentionText } from "../../shared/people";
 import { EMBED_LABEL } from "../note/section";
 import { failedUpload, startUpload } from "../features/files/domain/uploads";
 
