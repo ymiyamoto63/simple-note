@@ -26,7 +26,7 @@ export function evmColumns(header: string[]): EvmColumns | null {
 
 export type Sums = { bac: number; pv: number; ev: number; ac: number };
 const ZERO: Sums = { bac: 0, pv: 0, ev: 0, ac: 0 };
-export const addSums = (list: Sums[]): Sums => list.reduce((a, b) => ({ bac: a.bac + b.bac, pv: a.pv + b.pv, ev: a.ev + b.ev, ac: a.ac + b.ac }), ZERO);
+const addSums = (list: Sums[]): Sums => list.reduce((a, b) => ({ bac: a.bac + b.bac, pv: a.pv + b.pv, ev: a.ev + b.ev, ac: a.ac + b.ac }), ZERO);
 const scale = (s: Sums, by: number): Sums => ({ bac: s.bac * by, pv: s.pv * by, ev: s.ev * by, ac: s.ac * by });
 
 /** 割る数が 0 で出せない指標は null */
@@ -56,7 +56,7 @@ export const levelOf = (index: number | null): "" | "warn" | "bad" => (index ===
 /** 実績表に、その人が入れた時間 */
 export type Logged = { who: string; hours: number };
 
-export type Issue = "badEffort" | "badProgress" | "noDate" | "badDate" | "badActualDate" | "notDone" | "noPlan" | "both" | "noProgress" | "handActual" | "noRate" | "standard";
+export type Issue = "badEffort" | "badProgress" | "noDate" | "badDate" | "badActualDate" | "notDone" | "noPlan" | "both" | "noProgress" | "handActual" | "handUsed" | "noRate" | "standard";
 export const ISSUE_TEXT: Record<Issue, string> = {
   badEffort: "工数を数として読めません（0 として計算）",
   badProgress: "進捗を読めません（0% として計算）",
@@ -65,12 +65,15 @@ export const ISSUE_TEXT: Record<Issue, string> = {
   badActualDate: "実績の日付を読めないか、終了が開始より前です（指標には影響しません）",
   notDone: "実績終了があるのに、進捗が 100% ではありません（進捗のとおりに計算）",
   noPlan: "計画工数が無いのに、実績工数があります",
-  both: "下の作業をまとめる行なので、書いてある日付・工数・進捗は使っていません（下の作業から出しています。消してかまいません）",
+  both: "下の作業をまとめる行なので、書いてある日付・計画工数・進捗は使っていません（下の作業から出しています。消してかまいません）",
   noProgress: "実績工数があるのに、進捗が空です（0% として計算）",
-  handActual: "各人の実績表の合計を使っています（この表に書いてある実績工数は使っていません）",
+  handActual: "表に手で書いてある実績工数は使っていません（各人の実績表の合計を使っています）",
+  handUsed: "実績表の入力がまだ無いので、表に手で書いてある実績工数で計算しています",
   noRate: "単価が分からないので、金額に入れていません（担当は1行に1人）",
   standard: "ランクが決まっていないので、標準単価で計算しています",
 };
+/** 表に手で書いた実績工数が残っている。使っていても、いなくても、まとめて消せる */
+export const isHandIssue = (i: Issue) => i === "handActual" || i === "handUsed";
 /** 金額で見ている時だけ知らせる物 */
 export const isMoneyIssue = (i: Issue) => i === "noRate" || i === "standard";
 
@@ -94,7 +97,7 @@ export type EvmRow = {
   parents: number[];
   issues: Issue[];
 };
-export type Group = {
+type Group = {
   count: number;
   start: Date | null;
   end: Date | null;
@@ -221,7 +224,7 @@ export function readEvm(rows: string[][], col: EvmColumns, basis: Date, rates: R
     const { who, from: whoFrom } = owners[i] ?? { who: "", from: "" };
     const base = { name: r.name || "（名前なし）", issues, logged: log, who, whoFrom, group: null, parents: parents[i] ?? [] };
     if (under[i]?.length) {
-      issues.splice(0, issues.length, ...(autoColumns(col).some((c) => at(r.row, c)) ? (["both"] as const) : []));
+      issues.splice(0, issues.length, ...(autoColumns(col).some((c) => c !== col.actual && at(r.row, c)) ? (["both"] as const) : []), ...(at(r.row, col.actual) ? (["handActual"] as const) : []));
       return { ...base, group: groupOf(i, rows, col, lines, now), kind: "group", effort: ZERO, money: null };
     }
     if (!r.dated && !r.hasEffort && !log) return { ...base, kind: null, effort: ZERO, money: null };
@@ -230,7 +233,7 @@ export function readEvm(rows: string[][], col: EvmColumns, basis: Date, rates: R
     const hours = (log ?? []).reduce((n, x) => n + x.hours, 0);
     const perHour = daysIn("人時", rates) / daysIn(col.unit, rates);
     const ac = log ? hours * perHour : (r.actual ?? 0);
-    if (log && r.actual) issues.push("handActual");
+    if (at(r.row, col.actual)) issues.push(log ? "handActual" : "handUsed");
     const cell = at(r.row, col.progress);
     const progress = readProgress(cell);
     if (cell && progress === null) issues.push("badProgress");

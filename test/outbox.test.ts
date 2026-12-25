@@ -485,6 +485,14 @@ describe("ワークスペースの並べ替え", () => {
     expect(shown()).toBe("A B x y");
     await store.undo();
     expect(shown()).toBe("Z(y x) A B");
+    // 取り消した後に入れたページも、やり直しで一緒に一段上へ移る
+    const p = store.createPage({ title: "後から", folder: "Z" });
+    await store.redo();
+    expect(shown()).toBe("A B x y");
+    expect(store.state.pages.get(p.id)?.folder).toBeNull();
+    await store.undo();
+    expect(shown()).toBe("Z(y x) A B");
+    expect(store.state.pages.get(p.id)?.folder).toBe("Z");
     await delivered();
     await start();
     expect(shown()).toBe("Z(y x) A B");

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Page } from "../shared/types";
-import { basisOf, basisText, evmColumns, evmTable, isMoneyIssue, levelOf, metrics, plannedShare, readEvm, round2, totalOf } from "../src/features/evm/domain/evm";
+import { basisOf, basisText, evmColumns, evmTable, isHandIssue, isMoneyIssue, levelOf, metrics, plannedShare, readEvm, round2, totalOf } from "../src/features/evm/domain/evm";
 import { buildRates, rateFor, ratesOf, readSheet, sameRank } from "../src/features/evm/domain/rates";
 import { pointsOf, recordChange, recordColumns } from "../src/features/evm/domain/record";
 import { TERM_EXAMPLE, TERM_GROUPS } from "../src/features/evm/domain/terms";
@@ -54,7 +54,7 @@ describe("工数管理表", () => {
     expect(m.vac).toBeCloseTo(-7.5);
     expect(m.tcpi).toBeCloseTo(28 / 24);
     expect(rows[0]).toMatchObject({ kind: "group", effort: { bac: 30, pv: 30, ev: 26, ac: 29 } });
-    expect(rows.every((r) => r.issues.length === 0)).toBe(true);
+    expect(rows.map((r) => r.issues)).toEqual([[], ["handUsed"], ["handUsed"], [], ["handUsed"]]);
   });
 
   it("金額は、作業ごとに担当の単価を掛けてから足す", () => {
@@ -78,13 +78,13 @@ describe("工数管理表", () => {
     const of = (...cells: string[]) => read([["", "A", "佐藤", ...cells]])[0].issues;
     expect(of("", "", "5", "", "")).toEqual(["noDate"]);
     expect(of("12/9", "2026-12-1", "5", "", "")).toEqual(["badDate"]);
-    expect(of("12/1", "12/9", "", "3", "10%")).toEqual(["noPlan"]);
-    expect(of("12/1", "12/9", "5", "3", "")).toEqual(["noProgress"]);
-    expect(of("12/1", "12/9", "5", "3", "半分")).toEqual(["badProgress"]);
+    expect(of("12/1", "12/9", "", "3", "10%")).toEqual(["handUsed", "noPlan"]);
+    expect(of("12/1", "12/9", "5", "3", "")).toEqual(["handUsed", "noProgress"]);
+    expect(of("12/1", "12/9", "5", "3", "半分")).toEqual(["handUsed", "badProgress"]);
     expect(of("12/1", "12/9", "未定", "", "")).toEqual(["badEffort"]);
     expect(of("12/1", "12/9", "8h", "", "")).toEqual(["badEffort"]); // 表の単位は人日
     const both = read([["1", "親", "", "", "", "99", "99", ""], ["1.1", "子", "佐藤", "12/1", "12/9", "5", "1", "50%"]]);
-    expect(both[0].issues).toEqual(["both"]);
+    expect(both[0].issues).toEqual(["both", "handActual"]);
     expect(totalOf(both, false)).toMatchObject({ bac: 5, ac: 1 });
   });
 
@@ -93,9 +93,10 @@ describe("工数管理表", () => {
     expect(c).toMatchObject({ start: 3, end: 4, doneStart: 5, doneEnd: 6, plan: 7, actual: 8, progress: 9 });
     const split = (a: string, b: string, done = "") => ROWS.map((r) => [...r.slice(0, 5), r[5] && a, r[5] && b, ...r.slice(5, 7), r[5] && (done || r[7])]);
     expect(totalOf(read(split("12/1", ""), c), false)).toEqual(totalOf(read(ROWS), false));
-    expect(read(split("12/1", ""), c).flatMap((r) => r.issues)).toEqual([]);
-    expect(read(split("12/1", "12/9"), c).map((r) => r.issues)).toEqual([[], [], ["notDone"], [], ["notDone"]]);
-    expect(read(split("12/9", "12/1", "100%"), c)[1].issues).toEqual(["badActualDate"]);
+    const issues = (rows: string[][]) => read(rows, c).map((r) => r.issues.filter((i) => !isHandIssue(i)));
+    expect(issues(split("12/1", "")).flat()).toEqual([]);
+    expect(issues(split("12/1", "12/9"))).toEqual([[], [], ["notDone"], [], ["notDone"]]);
+    expect(issues(split("12/9", "12/1", "100%"))[1]).toEqual(["badActualDate"]);
     // 実績の日付だけの行は、見出しとみなさない
     expect(read([["", "計画外", "", "", "", "12/1", "", "", "", ""], ["", "A", "", "12/1", "12/2", "", "", "3", "", ""]], c).map((r) => r.kind)).toEqual(["task", "task"]);
   });
@@ -176,7 +177,7 @@ describe("単価表", () => {
     const page = (id: string, title: string, folder: string | null = null) => ({ id, title, folder, body: SHEET }) as Page;
     expect(ratesOf([page("1", "ランク単価表"), page("2", "単価表の話"), page("3", "単価表", "テンプレート")], "テンプレート").pageIds).toEqual(["1"]);
     const none = readEvm(ROWS, col, now, buildRates([]), now);
-    expect(none.flatMap((r) => r.issues)).toEqual(["noRate", "noRate", "noRate"]);
+    expect(none.flatMap((r) => r.issues.filter((i) => !isHandIssue(i)))).toEqual(["noRate", "noRate", "noRate"]);
     expect(isMoneyIssue("noRate")).toBe(true);
   });
 });

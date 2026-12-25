@@ -24,7 +24,6 @@ const PATHS = {
   open: "M14 4h6v6M20 4l-9 9M18 14v6H4V6h6",
   pencil: "M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4",
   chevron: "M9 6l6 6-6 6",
-  folderPlus: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM12 10v6M9 13h6",
   trash: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5",
   list: "M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01",
   clock: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3.5 2",

@@ -170,7 +170,7 @@ const buildGrid = (g: Grid) =>
     .join("\n");
 
 /** row は 0 が見出し、1 からが中身の行 */
-export type TableOp = { kind: "insertRow"; row: number; /** 列の番号 → 入れておく文字 */ cells?: Map<number, string> } | { kind: "deleteRow"; row: number } | { kind: "insertCol"; col: number } | { kind: "deleteCol"; col: number } | { kind: "paste"; row: number; col: number; cells: string[][] };
+export type TableOp = { kind: "insertRow"; row: number; /** 列の番号 → 入れておく文字 */ cells?: Map<number, string> } | { kind: "deleteRow"; row: number } | { kind: "insertCol"; col: number } | { kind: "deleteCol"; col: number } | { kind: "paste"; row: number; col: number; cells: string[][]; /** 書き込まない列（見出しは除く） */ skip?: number };
 
 /** 行・列の追加と削除、Excel の範囲の貼り付け。できない操作（見出しや最後の列の削除）なら元のまま返す */
 export function editTable(source: string, op: TableOp): string {
@@ -199,6 +199,11 @@ export function editTable(source: string, op: TableOp): string {
   while (rows.length < op.row + op.cells.length) rows.push([]);
   for (const r of rows) while (r.length < width) r.push("");
   while (g.aligns.length < width) g.aligns.push("---");
-  op.cells.forEach((r, i) => rows[op.row + i]?.splice(op.col, r.length, ...r.map(textToCell)));
+  op.cells.forEach((r, i) => {
+    const row = rows[op.row + i];
+    r.forEach((c, j) => {
+      if (row && (op.row + i === 0 || op.col + j !== op.skip)) row[op.col + j] = textToCell(c);
+    });
+  });
   return buildGrid({ ...g, body: rows.slice(1) });
 }

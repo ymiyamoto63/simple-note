@@ -3,7 +3,7 @@ import { useMemo, useState } from "preact/hooks";
 import { navigate } from "../../kit/router";
 import { getTick, state } from "../../store";
 import { dateTime, talksIn } from "./domain/teamsLink";
-import { ancestors } from "../../note/workspace";
+import { ancestors } from "../../../shared/frontmatter";
 
 /** 【実験】話した場所。同じワークスペースのページに貼られた Teams の会話を、新しい順に1か所で見せる */
 export function TeamsTalks({ folder }: { folder: string | null }) {

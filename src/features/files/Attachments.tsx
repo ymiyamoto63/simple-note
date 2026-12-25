@@ -1,6 +1,9 @@
 import { useEffect, useState } from "preact/hooks";
 import type { Page, PageFile } from "../../../shared/types";
+import { confirmRemove } from "../../kit/confirmRemove";
 import { errorText } from "../../kit/errorText";
+import { Icon } from "../../kit/icons";
+import { useCloseKey } from "../../kit/useCloseKey";
 import { pageFiles, removeFile } from "../../store";
 import { toast } from "../../kit/toast";
 import { fileSize } from "../../kit/util";
@@ -10,20 +13,22 @@ export function Attachments({ page, onClose }: { page: Page; onClose: () => void
   const [list, setList] = useState<PageFile[] | null>(null);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState("");
+  const close = useCloseKey(onClose);
 
   useEffect(() => {
     pageFiles(page).then(setList, (e) => (setList([]), setErr(errorText(e))));
   }, [page.id]);
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    addEventListener("keydown", k);
-    return () => removeEventListener("keydown", k);
-  }, []);
 
   const remove = async (f: PageFile) => {
     const label = f.label || f.name;
-    const others = f.others ? `\nほかの${f.others}ページでも使っていて、そちらでも開けなくなります。` : "";
-    if (!confirm(`「${label}」を完全に消しますか？ 元に戻せません。${others}\nバックアップなどのコピーからも、次の回に消えます。すでに開いた人の端末には残ることがあります。`)) return;
+    const others = f.others ? `ほかの${f.others}ページでも使っていて、そちらでも開けなくなります。` : "";
+    const yes = await confirmRemove({
+      title: `「${label}」を完全に消しますか？`,
+      final: `元に戻せません。${others}`,
+      text: "バックアップなどのコピーからも、次の回に消えます。すでに開いた人の端末には残ることがあります。",
+      ok: "完全に消す",
+    });
+    if (!yes) return;
     setBusy(f.name);
     try {
       await removeFile(page.id, f.name);
@@ -41,8 +46,8 @@ export function Attachments({ page, onClose }: { page: Page; onClose: () => void
       <div class="drawer attachments" role="dialog" aria-label="添付ファイル">
         <div class="drawer-head">
           <h3>添付ファイル</h3>
-          <button class="icon" aria-label="閉じる" onClick={onClose}>
-            ×
+          <button ref={close} class="icon" title="閉じる（Esc）" aria-label="閉じる" onClick={onClose}>
+            <Icon name="close" />
           </button>
         </div>
         <div class="attachment-list">

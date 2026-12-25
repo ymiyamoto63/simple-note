@@ -5,7 +5,7 @@ import type { Db } from "../server/db.ts";
 const empty = { department: "", title: "", rank: "", extension: "", about: "", avatar: "" };
 
 /** その名前の人としてログインしたクッキー。いなければアカウントも作る（パスワードの計算は省く） */
-export function cookieOf(db: Db, name = "佐藤"): string {
+function cookieOf(db: Db, name = "佐藤"): string {
   if (!db.members().some((m) => m.id === name)) db.addUser({ ...empty, id: name, email: `${encodeURIComponent(name)}@example.com`, name, password: "" });
   return `notes_session=${startSession(db, name)}`;
 }

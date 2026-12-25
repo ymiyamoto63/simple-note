@@ -1,5 +1,5 @@
 import * as idb from "../kit/idb";
-import { ancestors } from "../note/workspace";
+import { ancestors } from "../../shared/frontmatter";
 import { connected } from "./connection";
 import { ServerError } from "./remote/types";
 import { state, unsentWorkspaces, workspacesChanged } from "./state";

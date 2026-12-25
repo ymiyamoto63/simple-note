@@ -92,29 +92,25 @@ export function resetWorkspaceOrder(parent: string | null) {
 
 /** ワークスペースを削除し、配下のページを一段上へ移す。削除したページ数ではなく移したページ数を返す */
 export function deleteWorkspace(ws: string) {
-  const before = new Map<string, Pick<Page, "folder" | "position">>();
-  const remove = () => replace(ws, (path) => folderAfterWorkspaceDeletion(path, ws), (path) => parentOf(path) !== ws);
-  const { old, oldOrder, added } = remove();
-  for (const p of [...state.pages.values()]) {
-    const next = folderAfterWorkspaceDeletion(p.folder, ws);
-    if (next === undefined || next === p.folder) continue;
-    before.set(p.id, { folder: p.folder, position: p.position ?? null });
-    editPage(p.id, { folder: next }, { auto: true });
-  }
+  const remove = () => {
+    const names = replace(ws, (path) => folderAfterWorkspaceDeletion(path, ws), (path) => parentOf(path) !== ws);
+    const moved: [string, Pick<Page, "folder" | "position">][] = [];
+    for (const p of [...state.pages.values()]) {
+      const next = folderAfterWorkspaceDeletion(p.folder, ws);
+      if (next === undefined || next === p.folder) continue;
+      moved.push([p.id, { folder: p.folder, position: p.position ?? null }]);
+      editPage(p.id, { folder: next }, { auto: true });
+    }
+    return { ...names, moved };
+  };
+  let done = remove();
+  const n = done.moved.length;
   recordUndo({
     undo: () => {
-      change(old, added, oldOrder);
-      for (const [id, place] of before) editPage(id, place, { auto: true });
+      change(done.old, done.added, done.oldOrder);
+      for (const [id, place] of done.moved) editPage(id, place, { auto: true });
     },
-    redo: () => {
-      remove();
-      for (const [id] of before) {
-        const p = state.pages.get(id);
-        if (!p) continue;
-        const next = folderAfterWorkspaceDeletion(p.folder, ws);
-        if (next !== undefined && next !== p.folder) editPage(id, { folder: next }, { auto: true });
-      }
-    },
+    redo: () => void (done = remove()),
   });
-  return before.size;
+  return n;
 }

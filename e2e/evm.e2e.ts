@@ -72,13 +72,23 @@ test("工数管理表に EVM の指標が出て、金額に切り替え、推移
   expect(csv[0]).toContain("進捗,SPI,CPI,BAC(円)");
   expect(csv[2]).toBe("1.1,要件定義,佐藤,2026-12-07,2026-12-11,10,11,100%,1,0.91,600000,660000,600000,600000,0,-60000");
 
+  // 実績工数は直接入れられない。Tab でも飛ばす
+  const cell = (r: number, c: number) => page.locator(`.is-evm .cm-table [data-r="${r}"][data-c="${c}"]`);
+  await cell(5, 6).click();
+  await expect(page.locator(".toast")).toContainText("自分の実績を入れる");
+  await expect(page.locator(".cm-cell-input")).toHaveCount(0);
+  await cell(5, 5).click();
+  await page.keyboard.press("Tab");
+  await expect(cell(5, 7).locator("textarea")).toBeFocused();
+  await page.keyboard.press("Escape");
+
   // 書きかけのセルも反映してから記録し、同じ基準日なら1行のまま
-  await page.locator('.cm-table [data-r="5"][data-c="6"]').click();
-  await page.keyboard.type("8");
+  await cell(5, 5).click();
+  await page.keyboard.type("40");
   await band.getByRole("button", { name: "この時点を記録" }).click();
   await expect(page.locator(".toast")).toContainText("の値を記録しました");
   await waitSaved(page);
-  await expect.poll(() => saved(page)).toMatch(/\*\*推移の記録\*\*\n\n\| 基準日 .*\n.*\n\| 2026-12-25 \| 60 \| 40 \| 32 \| 37 \| 3,100,000 /);
+  await expect.poll(() => saved(page)).toMatch(/\*\*推移の記録\*\*\n\n\| 基準日 .*\n.*\n\| 2026-12-25 \| 70 \| 43.33 \| 34 \| 36 \| 3,600,000 /);
   await band.getByRole("button", { name: "この時点を記録" }).click();
   await waitSaved(page);
   expect((await saved(page)).match(/^\| 2026-12-25/gm)).toHaveLength(1);
@@ -90,9 +100,53 @@ test("工数管理表に EVM の指標が出て、金額に切り替え、推移
   await page.keyboard.press("Backspace");
   await page.keyboard.press("Backspace");
   await page.keyboard.type("18");
-  await expect(band).toContainText("12/18");
+  const day = band.getByLabel("基準日");
+  await expect(day).toHaveValue("2026-12-18");
   await band.getByRole("button", { name: "この時点を記録" }).click();
   await expect(page.locator(".cm-trend-line")).toHaveCount(3);
+
+  // 手で書いてある実績工数は、まとめて消せて、戻せる
+  await expect(band.locator(".cm-evm-notes")).toContainText("手で書いてある実績工数で計算しています：要件定義、基本設計、実装");
+  await band.getByRole("button", { name: "手で書いた値を消す" }).click();
+  await expect(cell(2, 6)).toHaveText("—");
+  await waitSaved(page);
+  expect(await saved(page)).not.toMatch(/\| 10 \| 11 /);
+  await page.locator(".toast").getByRole("button", { name: "元に戻す" }).click();
+  await expect(cell(2, 6)).toHaveText("11");
+});
+
+test("基準日はいつもは今日で、入力欄で好きな日付にできる。本文は変わらない", async ({ page }) => {
+  await login(page);
+  await write(page, uniqueTitle("工数の基準日"), TABLE.slice(TABLE.indexOf("|")));
+  await waitSaved(page);
+  const before = await saved(page);
+  const band = page.locator(".cm-evm");
+  const day = band.getByLabel("基準日");
+  const spi = band.locator(".cm-evm-tile b").first();
+  const today = await page.evaluate(`(() => { const d = new Date(); return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-"); })()`);
+  await expect(day).toHaveValue(String(today));
+  await expect(band.locator(".cm-evm-head")).toContainText("今日");
+  await expect(band.getByRole("button", { name: "今日に戻す" })).toHaveCount(0);
+
+  await day.fill("2026-12-18");
+  await expect(spi).toHaveText("1.60"); // PV は、要件定義 10 と、基本設計 20 の10営業日のうち5日分
+  await expect(band.locator(".cm-evm-notes")).toContainText("2026/12/18 までの分");
+  // 打っている途中で入力欄が外れない
+  await day.click();
+  await day.press("ArrowUp");
+  await expect(day).toBeFocused();
+  await expect(day).not.toHaveValue("2026-12-18");
+
+  // セルを直している途中でも押せて、書きかけは残る
+  await page.locator('.cm-table [data-r="2"][data-c="5"]').click();
+  await page.keyboard.type("12");
+  await day.click();
+  await expect(day).toBeFocused();
+  await expect(page.locator('.cm-table [data-r="2"][data-c="5"]')).toHaveText("12");
+  await page.getByRole("button", { name: "今日に戻す" }).click();
+  await expect(day).toHaveValue(String(today));
+  await waitSaved(page);
+  expect(await saved(page)).toBe(before.replace("| 10 | 11 |", "| 12 | 11 |"));
 });
 
 test("/工数 でひな形が入り、最初の作業の名前から直せる", async ({ page }) => {
@@ -246,7 +300,6 @@ test("実績表に、時間 × 単価の金額と合計が出る", async ({ page
   await expect(page.locator(".cm-table tbody td.is-calc")).toHaveText(["28,000", "96,000", "—"]);
   await expect(page.locator(".cm-table tfoot td.is-calc")).toHaveText("合計 124,000");
   await expect(page.locator(".cm-pay-note")).toContainText("1時間 8,000円");
-  if (process.env.SHOT) await page.locator(".cm-table-wrap").screenshot({ path: process.env.SHOT });
 
   await page.locator(".cm-table-wrap").hover();
   const download = page.waitForEvent("download");

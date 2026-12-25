@@ -2,6 +2,7 @@ import { useEffect, useState } from "preact/hooks";
 import type { TrashItem } from "../../../shared/types";
 import { navigate } from "../../kit/router";
 import { listTrash, purgePage, restorePage } from "../../store";
+import { confirmRemove } from "../../kit/confirmRemove";
 import { errorText } from "../../kit/errorText";
 import { toast } from "../../kit/toast";
 import { nameOf, timeAgo } from "../../kit/util";
@@ -45,7 +46,13 @@ export function Trash() {
             <button
               class="ghost small danger"
               onClick={async () => {
-                if (!confirm(`「${it.title || "無題"}」を完全に消しますか？ 元に戻せません。\n履歴と、このページだけで使っている添付も消えます。`)) return;
+                const yes = await confirmRemove({
+                  title: `「${it.title || "無題"}」を完全に消しますか？`,
+                  final: "元に戻せません。",
+                  text: "履歴と、このページだけで使っている添付も消えます。",
+                  ok: "完全に消す",
+                });
+                if (!yes) return;
                 try {
                   await purgePage(it.id);
                   setItems((now) => now && now.filter((x) => x.id !== it.id));
