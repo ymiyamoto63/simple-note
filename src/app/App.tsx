@@ -54,7 +54,7 @@ function commands(): Command[] {
     to("ゴミ箱", "trash ごみばこ 削除したページ", "/trash"),
     { label: "新しいページ", keys: "new しんき 新規作成", run: () => newPage("", currentFolder()) },
     { label: "Markdownを取り込む", keys: "import とりこみ 取り込み notion zip インポート", run: () => pickNotes(currentFolder()) },
-    to("Teamsの要約から議事録を作る", "teams recap minutes ぎじろく 議事録 会議 まとめ 貼り付け", "/minutes"),
+    to("Teamsの要約から議事録を作る", "teams recap minutes ぎじろく 議事録 会議 まとめ 貼り付け 毎朝 定期 自動", "/minutes"),
     { label: "すべてMarkdownでダウンロード", keys: "export 書き出し エクスポート", run: () => void exportZip(state.pages.values()) },
     { label: next === "dark" ? "ダークモードにする" : "ライトモードにする", keys: "theme dark light ダーク ライト 配色 明るさ", run: () => setTheme(next) },
     { label: "ノートに質問する", keys: "ask copilot しつもん 質問 聞く AI", hint: "Copilot", run: () => askNotes() },
