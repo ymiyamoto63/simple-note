@@ -2,7 +2,7 @@ import type { Member, Profile } from "../../shared/types";
 import * as idb from "../kit/idb";
 import { connect } from "./connection";
 import { hiddenTotals, PERSONAL_KEYS } from "./mine";
-import { notify, state } from "./state";
+import { hasUnsent, notify, state } from "./state";
 
 /** この端末で最後にログインした人の id と時刻（時刻は、同じ人でもほかのタブに気付かせるため） */
 const LAST_KEY = "light-notes-account";
@@ -52,7 +52,7 @@ export async function register(a: { email: string; password: string; name: strin
 export async function signOut() {
   await idb.flush();
   // ほかのタブの送り残しも、控えには入っている
-  if (state.outbox.size || (await idb.getAll("outbox")).length) throw new Error("まだサーバーに届いていない変更があります。右上の印が消えてから、もう一度お試しください");
+  if (hasUnsent() || (await idb.getAll("outbox")).length) throw new Error("まだサーバーに届いていない変更があります。右上の印が消えてから、もう一度お試しください");
   await (await connect()).signOut?.();
   for (const id of hiddenTotals.ids()) hiddenTotals.set(id, false); // 表の見出しの文字が入っている
   await idb.clear().catch(() => {}); // 消せなくても、ログアウトは済んでいる

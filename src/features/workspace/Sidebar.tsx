@@ -3,9 +3,9 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { Page } from "../../../shared/types";
 import { normalizeWorkspace } from "../../../shared/frontmatter";
 import { navigate } from "../../kit/router";
-import { copyPages, deletePage, deleteWorkspace, getWorkspaceTick, movePages, recordUndo, renameWorkspace, resetOrder, restorePage, state, undo } from "../../store";
+import { addWorkspace, copyPages, deletePage, deleteWorkspace, getWorkspaceTick, movePages, recordUndo, renameWorkspace, resetOrder, restorePage, state, undo, workspaces } from "../../store";
 import { importNotes, pickNotes } from "../transfer/importNotes";
-import { type Spot, type WsNode, allWorkspaces, ancestors, buildTree, droppedInto, movedFolder, summaryPath } from "../../note/workspace";
+import { type Spot, type WsNode, ancestors, buildTree, droppedInto, movedFolder, summaryPath } from "../../note/workspace";
 import { flashWorkspace, shrinkPageRow } from "../../kit/feel";
 import { carry } from "./carry";
 import { useStore } from "../../store/useStore";
@@ -48,12 +48,12 @@ const saveOpen = (s: Set<string>) => localStorage.setItem("ws-open", JSON.string
 
 /**
  * 左メニューのワークスペース。ディレクトリのように入れ子で並べ、ページをドラッグで移せる。
- * 実体は各ページの folder だけ（note/workspace.ts）。
+ * ページが無いワークスペースも、削除するまで残る（note/workspace.ts）。
  */
 export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId: string | null; onNavigate: () => void; onShow: () => void; onResize: (width: number) => void }) {
   useStore(getWorkspaceTick);
   const tick = getWorkspaceTick();
-  const tree = useMemo(() => buildTree(state.pages.values()), [tick]);
+  const tree = useMemo(() => buildTree(state.pages.values(), state.workspaces), [tick]);
   const [open, setOpen] = useState(loadOpen);
   const [more, setMore] = useState(new Set<string>());
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -148,7 +148,7 @@ export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId
     for (const a of ancestors(to)) next.add(a);
     setOpen(next);
     saveOpen(next);
-    if (n) toast(`「${from}」を「${to}」にしました（${n}ページ）`);
+    toast(`「${from}」を「${to}」にしました${n ? `（${n}ページ）` : ""}`);
   };
 
   /** 名前だけを変える（置き場所はそのまま）。名前に / を入れると、その場で入れ子になる */
@@ -159,7 +159,8 @@ export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId
   };
 
   const removeWorkspace = (ws: string) => {
-    if (!window.confirm(`「${ws}」を削除しますか？\n中のページと子ワークスペースは残り、一段上へ移ります。`)) return;
+    const empty = !workspaces().some((x) => x.startsWith(ws + "/")) && ![...state.pages.values()].some((p) => p.folder === ws);
+    if (!window.confirm(`「${ws}」を削除しますか？${empty ? "" : "\n中のページと子ワークスペースは残り、一段上へ移ります。"}`)) return;
     const n = deleteWorkspace(ws);
     const next = new Set<string>();
     for (const p of open) {
@@ -308,19 +309,16 @@ export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId
     }
   };
 
-  /** 子ワークスペースを作る。ページが無いと残らないので最初のページも作る */
-  const addChild = (parent: string, raw: string) => {
+  /** 空のワークスペースを作る。parent があればその中に */
+  const add = (parent: string | null, raw: string) => {
+    setAdding(null);
     setAddingIn(null);
     const name = normalizeWorkspace(raw);
-    if (name) create(join(parent, name));
-  };
-
-  const addWorkspace = (raw: string) => {
-    setAdding(null);
-    const ws = normalizeWorkspace(raw);
+    const ws = name && normalizeWorkspace(join(parent, name));
     if (!ws) return;
-    // ワークスペースはページの置き場所なので、作る時に最初のページも作る
-    create(ws);
+    if (!addWorkspace(ws)) toast(`「${ws}」はもうあります`);
+    expand(ws);
+    flashWorkspace(ws);
   };
 
   /** 今の場所で放すと入る所。受け取れない所や、放しても何も変わらない所なら null */
@@ -532,16 +530,17 @@ export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId
         )}
         {(isOpen || addingIn === n.path) && (
           <div class="ws-children">
-            {addingIn === n.path && <NameInput initial="" placeholder="中に作るワークスペースの名前" onDone={(v) => (v === null ? setAddingIn(null) : addChild(n.path, v))} />}
+            {addingIn === n.path && <NameInput initial="" placeholder="中に作るワークスペースの名前" onDone={(v) => (v === null ? setAddingIn(null) : add(n.path, v))} />}
             {n.children.map(node)}
             {pageLinks(n.path, n.pages)}
+            {!n.children.length && !n.pages.length && addingIn !== n.path && <p class="side-empty">ページはまだありません。</p>}
           </div>
         )}
       </div>
     );
   };
 
-  const nameNew = <NameInput initial="" placeholder="新しいワークスペースの名前" onDone={(v) => (v === null ? setAdding(null) : addWorkspace(v))} />;
+  const nameNew = <NameInput initial="" placeholder="新しいワークスペースの名前" onDone={(v) => (v === null ? setAdding(null) : add(null, v))} />;
 
   return (
     <nav ref={navRef} class="sidebar" aria-label="ワークスペース" onKeyDown={handleSidebarKeyDown} onDragOver={onDragOver} onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setDrop(null)} onDrop={onDrop} onDragEnd={endDrag}>
@@ -657,7 +656,7 @@ export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId
         <WsMenu
           at={moving}
           onClose={() => setMoving(null)}
-          items={[...allWorkspaces(state.pages.values()).map((ws) => ({ label: ws, run: () => (moveTo([...selected], ws), expand(ws)) })), { label: "未分類（ワークスペースから外す）", run: () => (moveTo([...selected], null), expand(null)) }]}
+          items={[...workspaces().map((ws) => ({ label: ws, run: () => (moveTo([...selected], ws), expand(ws)) })), { label: "未分類（ワークスペースから外す）", run: () => (moveTo([...selected], null), expand(null)) }]}
         />
       )}
       {menu?.kind === "make" && (

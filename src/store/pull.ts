@@ -4,6 +4,7 @@ import * as idb from "../kit/idb";
 import { peopleOf } from "../../shared/people";
 import { remote } from "./connection";
 import { toSearchDoc } from "./indexing";
+import { takeKept } from "./kept";
 import { noticeChange } from "./notices";
 import { indexDocs, removeDocs } from "./search";
 import { dropSeen, keepSeen, watchingLive } from "./seen";
@@ -27,7 +28,8 @@ export function pull(): Promise<void> {
   savedMeanwhile.clear();
   pulling = (async () => {
     try {
-      const { changed, removed, reset } = await from.pull();
+      const { changed, removed, workspaces, reset } = await from.pull();
+      if (workspaces) takeKept(workspaces);
       applyRemote(changed, reset ? [...removed, ...reconcile(changed, reset.at)] : removed, { reset: !!reset });
       state.firstSyncDone = true;
       state.error = "";

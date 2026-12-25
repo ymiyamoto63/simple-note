@@ -6,8 +6,8 @@ import { addCommands } from "../../kit/commands";
 import { Icon } from "../../kit/icons";
 import { navigate } from "../../kit/router";
 import { nameOf, timeAgo } from "../../kit/util";
-import { ancestors, allWorkspaces, isUnder, lastName, MINUTES_FOLDER, summaryPath } from "../../note/workspace";
-import { getReferenceTick, state } from "../../store";
+import { ancestors, isUnder, lastName, MINUTES_FOLDER, summaryPath } from "../../note/workspace";
+import { getReferenceTick, getWorkspaceTick, state, workspaces } from "../../store";
 import { openAt } from "../../store/jump";
 import { type Decision, decisionsOf } from "../decisions/domain/decisions";
 import { newPage } from "../page/newPage";
@@ -60,9 +60,9 @@ export function Overview({ path }: { path: string }) {
       tasks,
       open: marks.filter((m) => m.d.kind === "open"),
       decided: marks.filter((m) => m.d.kind === "decided"),
-      children: allWorkspaces(pages).filter((ws) => isUnder(ws, path) && ws.split("/").length === depth),
+      children: workspaces().filter((ws) => isUnder(ws, path) && ws.split("/").length === depth),
     };
-  }, [tick, path]);
+  }, [tick, getWorkspaceTick(), path]);
   const [digest, setDigest] = useState(false);
   useEffect(() => addCommands(() => [{ label: "近況をまとめる", keys: "copilot digest きんきょう 週報 しゅうほう 引き継ぎ AI", hint: "Copilot", run: () => setDigest(true) }]), []);
   const mark = ({ page, d }: { page: Page; d: Decision }) => (

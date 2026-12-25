@@ -5,8 +5,9 @@ export type SaveResult = { ok: true; etag: string; updatedAt: number } | { ok: f
 /**
  * reset はサーバーのデータが別物になった（バックアップから戻した・作り直した）印で、changed は全件。
  * at があれば、その時刻より後の変更はサーバーから失われている
+ * workspaces は残しておくワークスペースの全部で、前回から変わった時だけ入る
  */
-export type PullResult = { changed: Page[]; removed: string[]; reset?: { at: number | null } };
+export type PullResult = { changed: Page[]; removed: string[]; workspaces?: string[]; reset?: { at: number | null } };
 
 export type LiveHandlers = {
   onChanged: () => void;
@@ -49,6 +50,8 @@ export interface Remote {
   /** keep なら、置き換える前の版を必ず履歴に残す */
   save(p: Page, baseEtag: string | null, keep?: boolean): Promise<SaveResult>;
   trash(p: Page): Promise<void>;
+  /** 残しておくワークスペースに足す・外す */
+  changeWorkspaces(add: string[], remove: string[]): Promise<void>;
   restore(id: string): Promise<Page | null>;
   listTrash(): Promise<TrashItem[]>;
   /** ゴミ箱のページを今すぐ完全に消す */

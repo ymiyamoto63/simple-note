@@ -42,6 +42,10 @@ export const state = {
   firstSyncDone: false,
   pages: new Map<string, Page>(),
   outbox: new Map<string, OutboxItem>(),
+  /** 残しておくワークスペース（ページが無い物も含む）。変えるのは kept.ts だけ */
+  workspaces: new Set<string>(),
+  /** まだサーバーに届いていない、ワークスペースの追加（true）と削除（false） */
+  workspaceChanges: new Map<string, boolean>(),
   recent: [] as { id: string; at: number }[],
   /** 自分が書いたことのあるページ（更新のお知らせの対象）。この端末だけに覚える */
   mine: new Set<string>(),
@@ -72,6 +76,10 @@ let workspaceTick = 0;
 let referenceTick = 0;
 const ownReferenceChanges = new Map<string, number>();
 export const getWorkspaceTick = () => workspaceTick;
+export const workspacesChanged = () => void workspaceTick++;
+
+/** まだサーバーに届いていない変更があるか */
+export const hasUnsent = () => state.outbox.size > 0 || state.workspaceChanges.size > 0;
 
 // 自ページの編集は、自ページ以外からの被リンク・言及に影響しない。
 export const getReferenceTick = (id: string) => referenceTick - (ownReferenceChanges.get(id) ?? 0);

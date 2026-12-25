@@ -117,7 +117,6 @@ test("ワークスペースを、一覧の下のボタン・行の ＋・検索�
   await page.locator(".ws-add").click();
   await nameInput.fill(top);
   await nameInput.press("Enter");
-  await expect(folder(page)).toHaveValue(top);
 
   const row = page.locator(`[data-ws="${top}"]`);
   const make = row.getByRole("button", { name: `「${top}」の中に作る` });
@@ -127,7 +126,8 @@ test("ワークスペースを、一覧の下のボタン・行の ＋・検索�
   await page.getByRole("menuitem", { name: "この中にワークスペースを作る" }).click();
   await nameInput.fill("子");
   await nameInput.press("Enter");
-  await expect(folder(page)).toHaveValue(`${top}/子`);
+  await expect(page.locator(`[data-ws="${top}/子"]`)).toBeVisible();
+  await expect(page).not.toHaveURL(/\/p\//); // ページは作らない
 
   await row.hover();
   await make.click();
@@ -143,7 +143,21 @@ test("ワークスペースを、一覧の下のボタン・行の ＋・検索�
   await expect(nameInput).toBeFocused();
   await nameInput.fill("検索から");
   await nameInput.press("Enter");
-  await expect(folder(page)).toHaveValue(`${top}/検索から`);
+  await expect(page.locator(`[data-ws="${top}/検索から"]`)).toBeVisible();
+
+  // ページが無くなっても、開き直しても残る。削除すれば消える
+  await folder(page).fill("");
+  await folder(page).press("Enter");
+  await expect(row.locator(".ws-count")).toHaveText("0");
+  await waitSaved(page);
+  await page.reload();
+  await expect(row).toBeVisible();
+  page.on("dialog", (d) => void d.accept());
+  const child = page.locator(`[data-ws="${top}/子"]`);
+  await child.getByRole("button", { name: `ワークスペース「${top}/子」`, exact: true }).focus();
+  await page.keyboard.press("Delete");
+  await expect(child).toHaveCount(0);
+  await expect(row).toBeVisible();
 });
 
 test("右クリックで切り取り・コピー・貼り付けができ、Ctrl+B で太字になる", async ({ page, context }) => {

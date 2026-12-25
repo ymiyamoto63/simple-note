@@ -1,10 +1,10 @@
 import { useState } from "preact/hooks";
 import type { Page } from "../../../shared/types";
 import { dayKey } from "../../note/calendar";
-import { allWorkspaces, MINUTES_FOLDER, summaryPath } from "../../note/workspace";
+import { MINUTES_FOLDER, summaryPath } from "../../note/workspace";
 import { navigate } from "../../kit/router";
 import { toast } from "../../kit/toast";
-import { createPage, deletePage, recordUndo } from "../../store";
+import { createPage, deletePage, recordUndo, TEMPLATE_FOLDER, workspaces } from "../../store";
 import { type Digest, looksPrivate } from "./domain/daily";
 import { lastMeeting, recapBody, seriesFolder } from "./domain/recap";
 
@@ -12,7 +12,7 @@ import { lastMeeting, recapBody, seriesFolder } from "./domain/recap";
 export function MeetingList({ digest, pages }: { digest: Digest; pages: Page[] }) {
   /** 自分で変えた所だけを持つ */
   const [own, setOwn] = useState<Record<number, { on?: boolean; folder?: string }>>({});
-  const workspaces = allWorkspaces(pages);
+  const places = workspaces().filter((ws) => ws !== TEMPLATE_FOLDER);
   const rows = digest.meetings.map((recap, i) => {
     const day = recap.day || dayKey(new Date());
     const title = `${recap.name || "Teams 会議"} ${day}`;
@@ -28,7 +28,7 @@ export function MeetingList({ digest, pages }: { digest: Digest; pages: Page[] }
       same,
       hidden,
       folder,
-      folders: [...new Set([folder, auto, MINUTES_FOLDER, ...(recap.name ? [seriesFolder(recap.name)] : []), ...workspaces])].filter(Boolean),
+      folders: [...new Set([folder, auto, MINUTES_FOLDER, ...(recap.name ? [seriesFolder(recap.name)] : []), ...places])].filter(Boolean),
       on: own[i]?.on ?? (!same && !hidden),
       tasks: recap.tasks.filter((t) => t.startsWith("- ")).length,
     };
