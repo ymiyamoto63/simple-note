@@ -149,6 +149,28 @@ test("基準日はいつもは今日で、入力欄で好きな日付にでき�
   expect(await saved(page)).toBe(before.replace("| 10 | 11 |", "| 12 | 11 |"));
 });
 
+test("工数管理表のあるページだけ、横に広く使う。文章の幅と、狭い画面は変わらない", async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await login(page);
+  const width = (selector: string) => page.locator(selector).first().evaluate((e) => e.getBoundingClientRect().width);
+  const title = uniqueTitle("普通のページ");
+  await write(page, title, "# 一\n\n# 二\n\n文章");
+  expect(await width(".main")).toBe(780);
+  await write(page, uniqueTitle("広いページ"), `# 一\n\n# 二\n\n${"長い文章。".repeat(60)}\n\n${TABLE}`);
+  await expect(page.locator(".cm-evm")).toBeVisible();
+  expect(await width(".main")).toBeGreaterThan(1200);
+  expect(await page.locator(".cm-table-grid").evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true); // 横に送らずに全部見える
+  expect(await width(".cm-line")).toBeLessThanOrEqual(780);
+  await expect(page.locator(".toc")).toBeHidden();
+  await page.locator(".toc-toggle").click();
+  await expect(page.locator(".toc")).toBeVisible();
+  await page.keyboard.press("Escape");
+  for (const w of [1440, 1280, 390]) {
+    await page.setViewportSize({ width: w, height: 900 });
+    expect(await page.evaluate("document.documentElement.scrollWidth <= innerWidth")).toBe(true);
+  }
+});
+
 test("/工数 でひな形が入り、最初の作業の名前から直せる", async ({ page }) => {
   await login(page);
   await createFromPalette(page, uniqueTitle("工数のひな形"));
