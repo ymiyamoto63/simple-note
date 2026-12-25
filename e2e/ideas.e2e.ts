@@ -159,8 +159,8 @@ test("選んだページをまとめて移動・削除し、元に戻せる", as
   for (const n of names) await expect(node.getByText(n, { exact: true })).toHaveCount(0);
   await waitSaved(page);
   for (const n of names) await row(n).click({ modifiers: ["Control"] });
-  page.once("dialog", (d) => void d.accept());
   await page.getByRole("button", { name: "選択したページを削除" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "2ページを削除" }).click();
   for (const n of names) await expect(row(n)).toHaveCount(0);
   await page.getByRole("button", { name: "元に戻す" }).click();
   for (const n of names) await expect(row(n)).toBeVisible();
