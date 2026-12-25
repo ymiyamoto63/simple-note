@@ -36,7 +36,8 @@ import { Icon } from "../kit/icons";
 const DemoBar = import.meta.env.VITE_DEMO === "1" ? lazy(() => import("../demo/DemoBar").then((m) => ({ default: m.DemoBar }))) : null;
 const Help = lazy(() => import("./Help").then((m) => ({ default: m.Help })));
 const Ask = lazy(() => import("../features/copilot/Ask").then((m) => ({ default: m.Ask })));
-const SCREEN_TITLES: Record<string, string> = { "/ask": "ノートに質問する", "/tasks": "やること", "/decisions": "決定事項", "/review": "見直し", "/trash": "ゴミ箱", "/settings": "設定", "/help": "使い方" };
+const RecapPaste = lazy(() => import("../features/teams/RecapPaste").then((m) => ({ default: m.RecapPaste })));
+const SCREEN_TITLES: Record<string, string> = { "/ask": "ノートに質問する", "/minutes": "Teamsの要約から議事録を作る", "/tasks": "やること", "/decisions": "決定事項", "/review": "見直し", "/trash": "ゴミ箱", "/settings": "設定", "/help": "使い方" };
 
 /** どの画面からでも、検索欄に名前を打って呼べる操作 */
 function commands(): Command[] {
@@ -53,6 +54,7 @@ function commands(): Command[] {
     to("ゴミ箱", "trash ごみばこ 削除したページ", "/trash"),
     { label: "新しいページ", keys: "new しんき 新規作成", run: () => newPage("", currentFolder()) },
     { label: "Markdownを取り込む", keys: "import とりこみ 取り込み notion zip インポート", run: () => pickNotes(currentFolder()) },
+    to("Teamsの要約から議事録を作る", "teams recap minutes ぎじろく 議事録 会議 まとめ 貼り付け", "/minutes"),
     { label: "すべてMarkdownでダウンロード", keys: "export 書き出し エクスポート", run: () => void exportZip(state.pages.values()) },
     { label: next === "dark" ? "ダークモードにする" : "ライトモードにする", keys: "theme dark light ダーク ライト 配色 明るさ", run: () => setTheme(next) },
     { label: "ノートに質問する", keys: "ask copilot しつもん 質問 聞く AI", hint: "Copilot", run: () => askNotes() },
@@ -266,6 +268,10 @@ export function App() {
             ) : path === "/ask" ? (
               <Suspense fallback={null}>
                 <Ask />
+              </Suspense>
+            ) : path === "/minutes" ? (
+              <Suspense fallback={null}>
+                <RecapPaste />
               </Suspense>
             ) : path === "/help" ? (
               <Suspense fallback={null}>

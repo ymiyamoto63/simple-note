@@ -26,10 +26,11 @@ export const REVIEW: KindName[] = [{ kind: "finding", name: "レビュー指摘"
 /** チェックの付く種類 */
 const isTask = (kind: Kind) => kind === "task" || kind === "finding";
 
-const TASK_HEAD = /^(?:やること|やる事|宿題|to-?do(?:リスト)?|タスク|アクション(?:アイテム|プラン)?|対応事項|次のアクション|ネクストアクション|action items?)$/i;
+const TASK_HEAD = /^(?:やること|やる事|宿題|to-?do(?:リスト)?|タスク|アクション(?:アイテム|プラン)?|対応事項|次のアクション|ネクストアクション|次のステップ|フォローアップ\s*(?:タスク|項目|事項)?|action items?|next steps|follow-?up(?:s| tasks?| items?)?)$/i;
+export const isTaskHead = (heading: string) => TASK_HEAD.test(bareHeading(heading));
 const FINDING_HEAD = /^(?:設計書?)?(?:レビュー)?(?:結果|指摘|指摘事項|の指摘)$/;
 const kindOfHead = (heading: string): Kind | null =>
-  kindOf(heading) ?? (TASK_HEAD.test(bareHeading(heading)) ? "task" : FINDING_HEAD.test(bareHeading(heading)) ? "finding" : null);
+  kindOf(heading) ?? (isTaskHead(heading) ? "task" : FINDING_HEAD.test(bareHeading(heading)) ? "finding" : null);
 
 // ---- 渡す文 ----
 

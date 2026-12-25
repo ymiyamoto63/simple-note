@@ -9,6 +9,9 @@ import type { Page } from "../../shared/types";
  */
 export type WsNode = { name: string; path: string; children: WsNode[]; pages: Page[]; total: number };
 
+/** Teams の会議の議事録を入れる所（サーバーの MEETING_FOLDER の既定と同じ） */
+export const MINUTES_FOLDER = "議事録";
+
 /** 「開発/設計」→「設計」 */
 export const lastName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 

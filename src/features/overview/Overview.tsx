@@ -6,7 +6,7 @@ import { addCommands } from "../../kit/commands";
 import { Icon } from "../../kit/icons";
 import { navigate } from "../../kit/router";
 import { nameOf, timeAgo } from "../../kit/util";
-import { ancestors, allWorkspaces, isUnder, lastName, summaryPath } from "../../note/workspace";
+import { ancestors, allWorkspaces, isUnder, lastName, MINUTES_FOLDER, summaryPath } from "../../note/workspace";
 import { getReferenceTick, state } from "../../store";
 import { openAt } from "../../store/jump";
 import { type Decision, decisionsOf } from "../decisions/domain/decisions";
@@ -90,6 +90,11 @@ export function Overview({ path }: { path: string }) {
           <button class="ghost small" title="最近の更新・やること・未決を Copilot に渡して、週報や引き継ぎの文章にします" aria-expanded={digest} onClick={() => setDigest(!digest)}>
             <Icon name="sparkle" size={14} />
             近況をまとめる
+          </button>
+        )}
+        {isUnder(path, MINUTES_FOLDER) && (
+          <button class="ghost small" title="Teams の会議の要約を貼ると、日付と宿題のそろった議事録ページになります" onClick={() => navigate("/minutes")}>
+            Teamsの要約から作る
           </button>
         )}
         <button class="ghost small" onClick={() => newPage("", path)}>

@@ -258,6 +258,9 @@ input:focus-visible, .cm-content:focus-visible { outline: none; }
 .copilot-field { display: inline-flex !important; align-items: center !important; gap: 8px !important; padding: 0 !important; font-size: 13px; white-space: nowrap; }
 .copilot-field select, .copilot-note { height: 34px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--fg); font: inherit; font-size: 14px; }
 .copilot-note { flex: 1; min-width: 180px; }
+.copilot-panel .copilot-field input { width: auto; height: 34px; margin: 0; }
+.copilot-field select { max-width: 260px; }
+.recap-input { min-height: 160px; max-height: 45vh; font-size: 14px; }
 .copilot-panel summary { width: fit-content; margin-top: 8px; color: var(--muted); font-size: 13px; cursor: pointer; }
 .copilot-panel .copilot-points { min-height: 170px; border-style: solid; line-height: 1.6; }
 .copilot-preview { max-height: 50vh; margin-top: 8px; padding: 4px 14px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
