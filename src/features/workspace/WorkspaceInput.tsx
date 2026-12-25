@@ -91,7 +91,7 @@ export function WorkspaceInput({ value, all, onChange }: { value: string; all: s
             if (n) setSel(e.key === "ArrowDown" ? (sel + 1) % n : (sel <= 0 ? n : sel) - 1);
           } else if (e.key === "Enter") {
             e.preventDefault();
-            done(options[sel]?.value ?? text);
+            done(options[sel]?.value ?? draft.current); // text は、打った直後だとまだ前の文字のことがある
             e.currentTarget.blur();
           } else if (e.key === "Escape" && (open || text !== null)) {
             e.preventDefault();
