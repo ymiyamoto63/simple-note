@@ -14,6 +14,7 @@ import { copyHtml } from "./copyHtml";
 import { moveLines } from "./moveLines";
 import { linkPreview } from "./linkPreview";
 import { livePreview } from "./livePreview";
+import { listHome } from "./listHome";
 import { blocks } from "./blocks";
 import { hideRaw, loadToggleState, revealEffects } from "./toggles";
 import { dueSource, mentionSource, replaceText, slashKeys, slashSource, wikiSource } from "./complete";
@@ -176,6 +177,7 @@ const preview: Extension = [
     },
   }),
   livePreview,
+  listHome,
   terms,
   marks,
   blocks,
