@@ -53,6 +53,7 @@ function commands(): Command[] {
     to("決定事項", "decision けってい 未決 みけつ 決まったこと", "/decisions"),
     to("見直し", "review みなおし 古いページ", "/review"),
     to("使い方", "help つかいかた ヘルプ ショートカット", "/help"),
+    to("EVM の用語の説明", "evm 用語集 ようご 指標 SPI CPI EAC PV EV AC BAC SV CV ETC VAC TCPI 工数管理表", "/help#evm"),
     to("メンバー", "members めんばー 部署 役職 ランク 内線 連絡先 名簿 プロファイル", "/members"),
     to("設定", "settings せってい 名前を変える プロファイル プロフィール パスワード ログアウト logout バックアップ サーバーの状態", "/settings"),
     to("ゴミ箱", "trash ごみばこ 削除したページ", "/trash"),

@@ -1,6 +1,7 @@
 import { dueLabel } from "../../../../shared/due";
 import { dayOff } from "../../../../shared/holiday";
 import { type EvmRow, isMoneyIssue, ISSUE_TEXT, type Issue, levelOf, type Logged, metrics, type Metrics, round2, type Sums } from "../domain/evm";
+import { TERM_EXAMPLE_TEXT, TERM_GROUPS, TERM_INTRO, type TermKey, termName, termTitle } from "../domain/terms";
 
 /** 工数管理表の上に出す指標の帯と、表の右に足す計算の列。数字を作る計算は domain/evm.ts */
 
@@ -15,24 +16,9 @@ const num = (n: number, digits: number) => (Math.abs(n) < 0.5 / 10 ** digits ? 0
 export const amount = (n: number | null, money: boolean) => (n === null ? "—" : num(money ? n / 10_000 : n, 1));
 const ratio = (n: number | null) => (n === null ? "—" : n.toFixed(2));
 
-type Key = "spi" | "cpi" | "sv" | "cv" | "eac" | "vac" | "bac" | "pv" | "ev" | "ac" | "etc" | "tcpi";
-const LABEL: Record<Key, [name: string, title: string]> = {
-  spi: ["進み具合", "EV ÷ PV。1 より小さいと、計画より遅れている"],
-  cpi: ["工数の効率", "EV ÷ AC。1 より小さいと、進んだ分より多くかかっている"],
-  sv: ["進み・遅れ", "EV − PV。マイナスは遅れ"],
-  cv: ["余り・超過", "EV − AC。マイナスは超過"],
-  eac: ["完成時の見込み", "BAC ÷ CPI。今のペースで続けた時の総量"],
-  vac: ["完成時の差", "BAC − EAC。マイナスは計画を超える見込み"],
-  bac: ["計画の合計", "計画工数の合計"],
-  pv: ["計画では", "基準日までに終わっているはずの分。営業日で等分"],
-  ev: ["終わった分", "計画工数 × 進捗"],
-  ac: ["かかった分", "実績工数の合計"],
-  etc: ["残りの見込み", "EAC − AC"],
-  tcpi: ["必要な効率", "(BAC − EV) ÷ (BAC − AC)。計画内に収めるために、この先必要な効率"],
-};
-const MAIN: Key[] = ["spi", "cpi", "sv", "cv", "eac", "vac"];
-const MORE: Key[] = ["bac", "pv", "ev", "ac", "etc", "tcpi"];
-const isRatio = (k: Key) => k === "spi" || k === "cpi" || k === "tcpi";
+const MAIN: TermKey[] = ["spi", "cpi", "sv", "cv", "eac", "vac"];
+const MORE: TermKey[] = ["bac", "pv", "ev", "ac", "etc", "tcpi"];
+const isRatio = (k: TermKey) => k === "spi" || k === "cpi" || k === "tcpi";
 
 /** SPI・CPI の印。色だけに頼らない */
 function indexCell(e: HTMLElement, n: number | null) {
@@ -43,17 +29,46 @@ function indexCell(e: HTMLElement, n: number | null) {
   e.prepend(level === "bad" ? "▼ " : "△ ");
 }
 
-function tile(k: Key, m: Metrics, money: boolean) {
-  const box = tag("div", "cm-evm-tile");
-  const [name, title] = LABEL[k];
-  box.title = `${k.toUpperCase()}：${title}`;
+function valueOf(k: TermKey, m: Metrics, money: boolean) {
   const value = tag("b", "");
   if (k === "spi" || k === "cpi") indexCell(value, m[k]);
   else {
     value.textContent = isRatio(k) ? ratio(m[k]) : amount(m[k], money);
     if (["sv", "cv", "vac"].includes(k) && round2(m[k] ?? 0) < 0) value.classList.add("is-minus");
   }
-  box.append(tag("span", "cm-evm-key", k.toUpperCase()), value, tag("small", "", name));
+  return value;
+}
+
+/** 用語の説明集。m があれば、この表の今の値も並べる */
+function drawTerms(m: Metrics | null, money: boolean) {
+  const box = tag("section", "cm-evm-terms");
+  box.setAttribute("aria-label", "用語の説明");
+  box.append(tag("p", "", TERM_INTRO), tag("p", "", TERM_EXAMPLE_TEXT));
+  for (const g of TERM_GROUPS) {
+    const list = tag("dl", "");
+    for (const t of g.terms) {
+      const head = tag("dt", "");
+      head.append(tag("b", "", t.key.toUpperCase()), tag("span", "", t.name));
+      if (m) {
+        const now = tag("span", "cm-evm-now", "この表 ");
+        now.append(valueOf(t.key, m, money));
+        head.append(now);
+      }
+      const body = tag("dd", "");
+      body.append(tag("small", "", t.full), tag("div", "", `${t.mean}。${t.hint && `${t.hint}。`}`), tag("div", "cm-evm-calc", `${t.calc}（例：${t.example}）`));
+      const item = tag("div", "");
+      item.append(head, body);
+      list.append(item);
+    }
+    box.append(tag("h4", "", g.name), list);
+  }
+  return box;
+}
+
+function tile(k: TermKey, m: Metrics, money: boolean) {
+  const box = tag("div", "cm-evm-tile");
+  box.title = `${k.toUpperCase()}：${termTitle(k)}`;
+  box.append(tag("span", "cm-evm-key", k.toUpperCase()), valueOf(k, m, money), tag("small", "", termName(k)));
   return box;
 }
 
@@ -66,6 +81,8 @@ export type Band = {
   /** 単価表があるか */
   priced: boolean;
   detail: boolean;
+  /** 用語の説明を開いているか */
+  terms: boolean;
   filtered: boolean;
   /** 本文に記録を書けるか */
   canRecord: boolean;
@@ -78,7 +95,7 @@ export type Band = {
 };
 /** セルに出す、だれが何時間かけたか */
 export const loggedText = (list: Logged[]) => (list.length ? `${list.map((x) => `${x.who} ${num(x.hours, 2)}時間`).join("、")}（各人の実績表の合計）` : "基準日までの入力はありません");
-export type BandAction = "effort" | "money" | "detail" | "record" | "log";
+export type BandAction = "effort" | "money" | "detail" | "terms" | "record" | "log";
 
 export function drawBand(b: Band, act: (a: BandAction) => void): HTMLElement {
   const root = tag("div", "cm-evm");
@@ -103,6 +120,10 @@ export function drawBand(b: Band, act: (a: BandAction) => void): HTMLElement {
   head.append(day, tag("span", "cm-evm-unit", `単位：${b.money ? "万円" : b.unit}`));
   if (b.filtered) head.append(tag("span", "cm-evm-filtered", "絞り込み中の行だけ"));
   head.append(tag("span", "cm-evm-space"), seg, button(b.detail ? "閉じる" : "詳しく", "detail"));
+  const terms = button("用語", "terms", "用語の説明。SPI や EAC などの意味と計算のしかた");
+  terms.setAttribute("aria-label", "用語の説明");
+  terms.setAttribute("aria-expanded", String(b.terms));
+  head.append(terms);
   head.append(button("自分の実績を入れる", "log", "週ごと・作業ごとに、かけた時間を入れる。実績工数は全員の合計になる"));
   if (b.canRecord) {
     const record = button("この時点を記録", "record", "今の PV・EV・AC を、下の「推移の記録」の表に1行足す（絞り込みに関係なく全体を記録）");
@@ -113,12 +134,14 @@ export function drawBand(b: Band, act: (a: BandAction) => void): HTMLElement {
 
   if (b.money && !b.priced) {
     root.append(tag("p", "cm-evm-empty", "単価表がありません。題名が「単価表」で終わるページに、ランクと単価、名前とランクの表を書くと金額が出ます。ひな形は、空のページの「開発文書…」にあります。"));
+    if (b.terms) root.append(drawTerms(null, b.money));
     return root;
   }
   const m = metrics(b.total);
   const tiles = tag("div", "cm-evm-tiles");
   tiles.append(...[...MAIN, ...(b.detail ? MORE : [])].map((k) => tile(k, m, b.money)));
   root.append(tiles);
+  if (b.terms) root.append(drawTerms(m, b.money));
 
   const notes: [text: string, rows: string[]][] = [];
   if (b.basisBad) notes.push(["基準日を日付として読めないので、今日で計算しています", []]);
@@ -154,7 +177,7 @@ export function calcCells(s: Sums | null, money: boolean): HTMLElement[] {
 export const calcHeads = (money: boolean) =>
   calcKeys(money).map((k) => {
     const th = tag("th", "is-calc", k.toUpperCase());
-    th.title = `${LABEL[k][0]}（${LABEL[k][1]}）。計算で出した列`;
+    th.title = `${termName(k)}（${termTitle(k)}）。計算で出した列`;
     return th;
   });
 

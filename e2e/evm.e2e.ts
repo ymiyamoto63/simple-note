@@ -45,6 +45,14 @@ test("工数管理表に EVM の指標が出て、金額に切り替え、推移
   await expect(tile("EAC")).toHaveText("67.5");
   await expect(page.locator(".cm-table tr.is-group").first()).toContainText("87%");
 
+  // 用語の説明を開くと、この表の値と並ぶ
+  await band.getByRole("button", { name: "用語の説明" }).click();
+  const terms = page.getByRole("region", { name: "用語の説明" });
+  await expect(terms.locator("dt")).toHaveCount(12);
+  await expect(terms.locator("dl > div", { hasText: "Schedule Performance Index" })).toContainText("この表 ▼ 0.80");
+  await band.getByRole("button", { name: "用語の説明" }).click();
+  await expect(terms).toHaveCount(0);
+
   // 絞り込むと、その行だけの指標になる
   await page.locator(".cm-table").hover();
   await page.getByRole("button", { name: "絞り込み" }).click();
@@ -213,4 +221,13 @@ test("まとめの行は帯になり、担当を引き継ぎ、折りたたみ�
   const book = page.locator("section", { has: page.getByRole("link", { name: title }) });
   await expect(book.getByLabel("要件定義 の時間")).toBeVisible();
   await expect(book.getByLabel("実装 の時間")).toHaveCount(0);
+});
+
+test("検索欄から、使い方の EVM の用語を開ける", async ({ page }) => {
+  await login(page);
+  await page.getByRole("button", { name: /ページを開く・作る/ }).click();
+  await page.locator(".palette-input").fill("EVM の用語");
+  await page.getByRole("dialog").getByText("EVM の用語の説明").click();
+  await expect(page.getByRole("button", { name: "EVM の用語" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".help li", { hasText: "EAC（完成時の見込み）" })).toBeVisible();
 });
