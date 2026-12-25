@@ -2,7 +2,8 @@ import type * as preact from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { Page } from "../../../shared/types";
 import { openAt } from "../../store/jump";
-import { checkTask, getReferenceTick, people, reviseBody, state } from "../../store";
+import { checkTask, currentNotebook, getReferenceTick, people, reviseBody, state } from "../../store";
+import { isUnder } from "../../note/workspace";
 import { byText } from "../../../shared/collate";
 import { ownerFinder, sameName } from "../../../shared/people";
 import { daysLeft, type Due, dueLabel, dueOf, withDue, withoutDue } from "../../../shared/due";
@@ -85,8 +86,15 @@ export function openCalendar() {
 /** やること一覧。本文の「- [ ]」を集めて見せるだけで、別のデータは持たない */
 export function Tasks() {
   const tick = getReferenceTick("");
-  const all = useMemo(() => openTasks(false), [tick]);
-  const mine = useMemo(() => openTasks(true), [tick]);
+  const everyone = useMemo(() => openTasks(false), [tick]);
+  const everyMine = useMemo(() => openTasks(true), [tick]);
+  // ノートブックを見ている間は、その中の分だけから始める
+  const book = currentNotebook();
+  /** ノートブックの外も出すと選んだノートブック。切り替えると、また中だけに戻る */
+  const [wideIn, setWideIn] = useState<string | null>(null);
+  const only = book !== null && wideIn !== book ? book : null;
+  const all = useMemo(() => everyone.filter((g) => !only || isUnder(g.page.folder, only)), [everyone, only]);
+  const mine = useMemo(() => everyMine.filter((g) => !only || isUnder(g.page.folder, only)), [everyMine, only]);
   const [who, setWho] = useState<Who>(() => (countTasks(mine) > 0 ? ME : ALL));
   const onlyMine = who === ME;
   const { people: others, of } = useMemo(() => byOwner(all), [all]);
@@ -110,7 +118,7 @@ export function Tasks() {
     const byPage = new Map((onlyMine ? mine : who === ALL ? all : of(who)).map((g) => [g.page.id, { page: g.page, tasks: [...g.tasks] }]));
     for (const d of done.values()) {
       const page = state.pages.get(d.pageId);
-      if (!page || !(onlyMine ? d.mine : who === ALL || isOwned(d.owners, who))) continue;
+      if (!page || (only && !isUnder(page.folder, only)) || !(onlyMine ? d.mine : who === ALL || isOwned(d.owners, who))) continue;
       const g = byPage.get(d.pageId) ?? { page, tasks: [] };
       if (!g.tasks.some((t) => keyOf(page.id, t) === keyOf(page.id, d.task))) g.tasks.push(d.task);
       byPage.set(d.pageId, g);
@@ -118,7 +126,7 @@ export function Tasks() {
     for (const g of byPage.values()) g.tasks.sort((a, b) => a.line - b.line);
     const at = (p: Page) => order.get(p.id) ?? p.updatedAt;
     return [...byPage.values()].sort((a, b) => at(b.page) - at(a.page));
-  }, [all, mine, of, who, done]);
+  }, [all, mine, of, who, done, only]);
 
   const gone = (page: Page) => toast("この行はほかの人が書き換えました。ページを開いて確かめてください", { label: "開く", run: () => openAt(page.id, {}) });
   const changeDue = (page: Page, task: Task, at: Date | null) => {
@@ -175,7 +183,7 @@ export function Tasks() {
 
   // 自分の分を全部終えたら、余韻と、押し間違いをその場で戻せる間を少し置いて一覧を片付け、今日の一枚を出す。終えた分はボタンで見直せる
   const doneMine = [...done.values()].filter((d) => d.mine).length;
-  const mineZero = onlyMine && !countTasks(mine);
+  const mineZero = onlyMine && !countTasks(everyMine);
   const finished = mineZero && doneMine > 0;
   const [tidied, setTidied] = useState(false);
   const list = useRef<HTMLDivElement>(null);
@@ -224,6 +232,16 @@ export function Tasks() {
       <div class="tasks-head">
         <h1>やること</h1>
         <div class="tasks-filter">
+          {book && (
+            <div class="seg seg-book" role="group" aria-label="ノートブックで絞る">
+              <button class={only ? "is-on" : ""} aria-pressed={!!only} title={`ノートブック「${book}」の中だけ`} onClick={() => setWideIn(null)}>
+                {book}
+              </button>
+              <button class={only ? "" : "is-on"} aria-pressed={!only} onClick={() => setWideIn(book)}>
+                全部の場所
+              </button>
+            </div>
+          )}
           <div class="seg" role="group" aria-label="見え方">
             <button class={calendar ? "" : "is-on"} aria-pressed={!calendar} onClick={() => show(false)}>
               一覧
@@ -249,7 +267,7 @@ export function Tasks() {
           )}
         </div>
       </div>
-      <TaskAdd owner={who === NOBODY ? "" : who === ME || who === ALL ? state.me : who} />
+      <TaskAdd owner={who === NOBODY ? "" : who === ME || who === ALL ? state.me : who} onAdded={(page) => only && !isUnder(page.folder, only) && setWideIn(only)} />
       {art && (
         <div class="tasks-zero" role="status">
           <DayArt date={now} />
@@ -285,7 +303,9 @@ export function Tasks() {
       )}
       {!art && !calendar && !total && (
         <p class="muted tasks-empty">
-          {onlyMine
+          {only && countTasks(onlyMine ? everyMine : everyone) > 0
+            ? `ノートブック「${only}」の中には、残っていません。「全部の場所」で、ほかの分も見られます。`
+            : onlyMine
             ? `自分の分はありません。本文のチェックリストに「@${state.me ? nameOf(state.me).replace(/\s+/g, "") : "名前"}」と書くと、ここに出ます。`
             : who !== ALL
               ? `${who === NOBODY ? "担当の決まっていない" : `${nameOf(who)}さんの`}やることは残っていません。`

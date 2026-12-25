@@ -2,6 +2,7 @@ import { useRef, useState } from "preact/hooks";
 import { isImeKey } from "../../kit/ime";
 import { toast } from "../../kit/toast";
 import { nameOf } from "../../kit/util";
+import type { Page } from "../../../shared/types";
 import { createPage, deletePage, reviseBody, state, TEMPLATE_FOLDER } from "../../store";
 import { DueMenu } from "./DueMenu";
 import { dueOf, withDue } from "../../../shared/due";
@@ -13,7 +14,7 @@ const ownTitle = () => `${nameOf(state.me)}のやること`;
 const ownPage = () => [...state.pages.values()].find((p) => p.title === ownTitle() && p.folder !== TEMPLATE_FOLDER);
 
 /** やることを1つ足す欄。ページを開かずに、決まったページの最後へ「- [ ] …」を書く。owner はだれの分か（空なら付けない） */
-export function TaskAdd({ owner }: { owner: string }) {
+export function TaskAdd({ owner, onAdded }: { owner: string; onAdded: (page: Page) => void }) {
   const [text, setText] = useState("");
   const [due, setDue] = useState<Date | null>(null);
   const [into, setInto] = useState(() => localStorage.getItem(INTO_KEY) ?? "");
@@ -30,6 +31,7 @@ export function TaskAdd({ owner }: { owner: string }) {
     const made = !picked && !own;
     const page = picked ?? own ?? createPage({ title: ownTitle() });
     const undo = reviseBody(page.id, appendTask(page.body, line));
+    onAdded(page);
     toast(`「${page.title || "無題"}」に足しました`, {
       label: "取り消す",
       run: () => {

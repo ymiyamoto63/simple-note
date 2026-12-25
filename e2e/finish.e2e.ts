@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { createFromPalette, editor, login, uniqueTitle, waitSaved } from "./helpers.ts";
+import { chooseAction, createFromPalette, editor, login, uniqueTitle, waitSaved } from "./helpers.ts";
 
 test("新しい版が配られると案内が出て、切り替えると消える", async ({ page }) => {
   await login(page);
@@ -42,8 +42,7 @@ test("ゴミ箱から戻せない時は、理由を知らせる", async ({ page 
   const title = uniqueTitle("戻せない");
   await createFromPalette(page, title);
   await waitSaved(page);
-  await page.getByTitle("メニュー").click();
-  await page.getByRole("button", { name: "ゴミ箱へ移動" }).click();
+  await chooseAction(page, "ゴミ箱へ移動");
   await page.getByRole("link", { name: "ゴミ箱" }).first().click();
   await page.route("**/restore", (r) => r.abort());
   await page.locator(".row").filter({ hasText: title }).getByRole("button", { name: "元に戻す" }).click();

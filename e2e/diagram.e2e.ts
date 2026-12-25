@@ -49,7 +49,7 @@ test("開発文書のテンプレートから始められる", async ({ page }) 
   await login(page);
   const title = uniqueTitle("判断");
   await createFromPalette(page, title);
-  await page.getByRole("button", { name: "開発文書…" }).click();
+  await page.getByRole("button", { name: "ほかのテンプレート…" }).click();
   await page.getByRole("button", { name: "設計判断の記録" }).click();
   await expect(page.locator(".title-input")).toHaveValue(title);
   await expect(editor(page)).toContainText("比べた案");

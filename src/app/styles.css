@@ -151,7 +151,9 @@ kbd { font-family: var(--font); font-size: 11px; padding: 2px 6px; border: 1px s
 .keys div { display: flex; justify-content: space-between; gap: 16px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
 .keys dd { margin: 0; white-space: nowrap; }
 .empty-help { margin-top: 18px !important; }
-.side-foot { display: flex; gap: 14px; margin-top: 18px; padding: 10px 8px; border-top: 1px solid var(--line); font-size: 13px; }
+.sidebar > * { flex: none; }
+/* 一覧が長くても、いつも下に見せる */
+.side-foot { position: sticky; bottom: 0; z-index: 3; display: flex; gap: 14px; margin-top: auto; padding: 10px 8px calc(10px + env(safe-area-inset-bottom)); background: inherit; border-top: 1px solid var(--line); font-size: 13px; }
 .side-foot a { color: var(--muted); }
 .side-foot a:hover { color: var(--fg); }
 .crash { padding: 12vh 0 0; }
@@ -549,7 +551,7 @@ input:focus-visible, .cm-content:focus-visible { outline: none; }
 
 /* 幅の狭いスマホで「未保存」が出ても、右端のアイコンが画面の外へ出ないようにする（赤い点と件数は残す） */
 @media (max-width: 420px) { .save-word { display: none; } .save-btn.is-troubled { padding: 0 4px; } }
-@media (max-width: 360px) { .topbar { gap: 2px; padding: 0 4px; } .search-label { display: none; } .search-trigger { justify-content: center; padding: 0; min-width: 34px; } }
+@media (max-width: 360px) { .topbar { gap: 2px; padding: 0 4px; } .search-short { display: none; } .search-trigger { justify-content: center; padding: 0; min-width: 34px; } }
 
 /* ---- デモ版 ---- */
 .demo-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 9px 20px; background: color-mix(in srgb, var(--accent-soft) 46%, var(--bg)); font-size: 13px; border-bottom: 1px solid var(--line); }
@@ -699,7 +701,7 @@ input:focus-visible, .cm-content:focus-visible { outline: none; }
 /* ---- 左メニュー（ワークスペース） ---- */
 .body { display: flex; align-items: flex-start; }
 .main-wrap { flex: 1; min-width: 0; container-type: inline-size; }
-.sidebar { position: sticky; top: 56px; flex: none; width: var(--side-width, 260px); height: calc(100vh - 56px); overflow-y: auto; padding: 12px 8px 40px 14px; box-sizing: border-box; font-size: 14px; background: color-mix(in srgb, var(--soft) 42%, var(--bg)); border-right: 1px solid var(--line); scrollbar-width: thin; }
+.sidebar { position: sticky; top: 56px; flex: none; width: var(--side-width, 260px); height: calc(100vh - 56px); display: flex; flex-direction: column; overflow-y: auto; padding: 12px 8px 0 14px; box-sizing: border-box; font-size: 14px; background: color-mix(in srgb, var(--soft) 42%, var(--bg)); border-right: 1px solid var(--line); scrollbar-width: thin; }
 .app:not(.has-side) .sidebar { display: none; }
 .side-resizer { position: absolute; top: 0; bottom: 0; right: 0; z-index: 30; width: 8px; height: 100%; padding: 0; border: 0; background: transparent; cursor: col-resize; touch-action: none; }
 .side-resizer::after { content: ""; position: absolute; top: 0; bottom: 0; left: 3px; width: 2px; background: transparent; transition: background .12s; }
@@ -793,7 +795,7 @@ body.side-resizing, body.side-resizing * { cursor: col-resize !important; user-s
 }
 /* 狭い画面では ☰ で左から引き出す */
 @media (max-width: 899px) {
-  .sidebar, .app:not(.has-side) .sidebar { display: block; position: fixed; top: 0; left: 0; bottom: 0; z-index: 50; width: min(300px, 85vw); height: auto; padding-top: 12px; background: var(--bg); border-right: 1px solid var(--line); box-shadow: var(--shadow); transform: translateX(-105%); visibility: hidden; transition: transform .18s var(--ease), visibility 0s .18s; }
+  .sidebar, .app:not(.has-side) .sidebar { display: flex; position: fixed; top: 0; left: 0; bottom: 0; z-index: 50; width: min(300px, 85vw); height: auto; padding-top: 12px; background: var(--bg); border-right: 1px solid var(--line); box-shadow: var(--shadow); transform: translateX(-105%); visibility: hidden; transition: transform .18s var(--ease), visibility 0s .18s; }
   .side-resizer { display: none; }
   .app.is-drawer .sidebar { transform: none; visibility: visible; transition: transform .18s var(--ease); }
   .app.is-drawer .side-backdrop { display: block; position: fixed; inset: 0; z-index: 45; background: rgba(0, 0, 0, .25); }
@@ -1273,3 +1275,32 @@ button.task-due:hover, button.task-due[aria-expanded="true"] { border-color: var
 .help-scenes button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
 .help h3 { margin: 16px 0 6px; font-size: 14px; }
 @media (pointer: coarse) { .help-scenes button { min-height: 40px; } .help-search { font-size: 16px; } }
+
+/* ---- 狭い画面・指で押す端末の仕上げ（前の決まりを上書きするので最後に置く） ---- */
+.menu .menu-back { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+.folder-summary { flex: none; white-space: nowrap; }
+.stale-bar { flex-wrap: wrap; border-color: var(--line); background: var(--panel); }
+.stale-bar input { height: 30px; padding: 0 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); color: var(--fg); font: 13px var(--font); }
+.seg-book button { max-width: 12em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.search-short { display: none; flex: 1; text-align: left; }
+@media (max-width: 640px) {
+  .search-label { display: none; }
+  .overview-head { flex-wrap: wrap; }
+  .overview-head h1 { flex: 1 0 100%; }
+  .stale-bar > span { flex: 1 0 100%; }
+}
+@media (min-width: 361px) and (max-width: 640px) { .search-short { display: block; } }
+@media (pointer: coarse) {
+  .topbar :is(.new-page, .copilot-trigger, .notice-btn) { height: 40px; }
+  .side-tasks, .side-foot a { display: flex; align-items: center; min-height: 40px; box-sizing: border-box; }
+  .side-tasks { margin-bottom: 0; }
+  .side-tasks + .side-tasks { margin-top: 0; }
+  .side-foot { gap: 4px; padding-top: 4px; }
+  .side-foot a { padding: 0 10px; font-size: 14px; }
+  .ws-page-select { width: 24px; height: 40px; }
+  .ws-page { padding-top: 10px; padding-bottom: 10px; }
+  .seg button, .folder-summary { min-height: 36px; }
+  .stale-bar :is(button, input) { min-height: 40px; font-size: 16px; }
+}
+/* 「まとめ」を名前のすぐ右に置き、狭い画面でも重ねない */
+.ws-field:has(+ .folder-summary) .folder-input { min-width: 0; }

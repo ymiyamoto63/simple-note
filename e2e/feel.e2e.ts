@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { createFromPalette, editor, login, uniqueTitle, waitSaved } from "./helpers.ts";
+import { chooseAction, createFromPalette, editor, login, uniqueTitle, waitSaved } from "./helpers.ts";
 
 // 操作の手応え。短い動きは一瞬で消えるので、始まったことを画面側で記録して確かめる
 const record = (page: Page) =>
@@ -18,8 +18,7 @@ test("リンクのコピーとピン留めは、押したボタンが応える",
   await record(page);
   await login(page);
   await createFromPalette(page, uniqueTitle("手応え"));
-  await page.getByTitle("メニュー").click();
-  await page.getByRole("button", { name: "リンクをコピー" }).click();
+  await chooseAction(page, "リンクをコピー");
   await expect(page.locator(".menu .did")).toHaveText("コピーしました");
   await expect(page.locator(".menu")).toBeHidden();
   expect(await page.evaluate("navigator.clipboard.readText()")).toBe(page.url());
@@ -64,8 +63,7 @@ test("移した先が光り、消したページの行は縮んで残らない",
   await waitSaved(page);
   const row = page.locator(".ws-page-row", { hasText: title });
   await expect(row).toHaveCount(1);
-  await page.getByTitle("メニュー").click();
-  await page.getByRole("button", { name: "ゴミ箱へ移動" }).click();
+  await chooseAction(page, "ゴミ箱へ移動");
   await expect(row).toHaveCount(0);
   await page.getByRole("button", { name: "元に戻す" }).click();
   await expect(row).toHaveCount(1);

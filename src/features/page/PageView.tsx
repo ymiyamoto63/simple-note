@@ -6,6 +6,10 @@ import { Backlinks } from "./Backlinks";
 import { ConflictPanel } from "./ConflictPanel";
 import { useEditor } from "./editorModule";
 import { PageMenu } from "./PageMenu";
+import { StaleBar } from "./StaleBar";
+import { withStale } from "../review/domain/stale";
+import { FIRST_TEMPLATES } from "../templates/domain/firstTemplates";
+import { summaryPath } from "../../note/workspace";
 import { useFileDrop } from "./useFileDrop";
 import { useSplit } from "./useSplit";
 import { lazy, Suspense } from "preact/compat";
@@ -98,6 +102,8 @@ export function PageView({ id }: { id: string }) {
   const [slides, setSlides] = useState(false);
   /** 読んだ確認の相手を選んでいる */
   const [asking, setAsking] = useState(false);
+  /** 見直す日を選んでいる */
+  const [staling, setStaling] = useState(false);
   /** 前に見た時からの変更。at は次に見せる場所の番号 */
   const [changes, setChanges] = useState<{ count: number; added: number; removed: number; at: number } | null>(null);
   /** Copilot との受け渡し。part は選んだ部分（選んでいなければ空）、from はその位置 */
@@ -381,6 +387,14 @@ export function PageView({ id }: { id: string }) {
   /** 開発文書のテンプレート。押した時に読み込む */
   const [devTpls, setDevTpls] = useState<DevTemplate[] | null>(null);
   const templateName = (title: string) => title.replace(/\{\{[^}]*\}\}/g, "").trim();
+  const loadDevTemplates = () => import("../templates/domain/devTemplates").then((m) => m.DEV_TEMPLATES);
+  const startDevTemplate = async (name: string) => {
+    const t = (await loadDevTemplates()).find((d) => d.name === name);
+    // 読み込む間に書き始めていたら、消さない
+    const now = state.pages.get(id);
+    if (t && now && isBlankNote(now.body)) applyTemplate(t);
+  };
+  const isOwn = (name: string) => tpls.some((t) => templateName(t.title) === name);
   const applyTemplate = (t: { title: string; body: string }) => {
     if (!page) return;
     const title = page.title.trim() || (makingTemplate ? t.title : fillTemplate(t.title, ""));
@@ -444,6 +458,11 @@ export function PageView({ id }: { id: string }) {
             if (folder !== page.folder) flashWorkspace(folder);
           }}
         />
+        {page.folder && (
+          <button class="ghost small folder-summary" title={`「${page.folder}」の最近の更新・やること・未決を1画面で見ます`} onClick={() => navigate(summaryPath(page.folder ?? ""))}>
+            まとめ
+          </button>
+        )}
         <span class="spacer" />
         {editors.length > 0 && (
           <span class="presence" title="同時に編集すると、保存時に自動で統合します">
@@ -476,6 +495,7 @@ export function PageView({ id }: { id: string }) {
           onFiles={() => setShowFiles(true)}
           onSlides={() => setSlides(true)}
           onAskRead={() => setAsking(true)}
+          onStale={() => setStaling(true)}
           onEditInfo={() => viewRef.current && mod?.editOkf(viewRef.current)}
           onPrint={() => void print()}
           onCopilot={startCopilot}
@@ -514,6 +534,20 @@ export function PageView({ id }: { id: string }) {
       />
       <LastEdit page={page} onClick={() => setShowHistory(true)} />
       <ReadBar id={id} asking={asking} onAsked={() => setAsking(false)} />
+      {staling && (
+        <StaleBar
+          body={page.body}
+          onClose={() => setStaling(false)}
+          onPick={(at) => {
+            const v = viewRef.current;
+            if (!v || !mod) return;
+            mod.finishCell(v);
+            mod.rewriteDoc(v, withStale(v.state.doc.toString(), at));
+            setStaling(false);
+            toast(at ? `見直す日を ${at.getFullYear()}/${at.getMonth() + 1}/${at.getDate()} にしました` : "見直す日をなくしました");
+          }}
+        />
+      )}
       {conflict && <ConflictPanel id={id} mine={page.body} theirs={conflict.body} who={conflict.updatedBy} />}
       {copilot && mod && (
         <Suspense fallback={null}>
@@ -566,11 +600,16 @@ export function PageView({ id }: { id: string }) {
             <button key={t.id} onClick={() => applyTemplate(t)}>{templateName(t.title) || "無題"}</button>
           ))}
           {devTpls ? (
-            devTpls.filter((d) => !tpls.some((t) => templateName(t.title) === d.name)).map((d) => <button key={d.name} onClick={() => applyTemplate(d)}>{d.name}</button>)
+            devTpls.filter((d) => !isOwn(d.name)).map((d) => <button key={d.name} onClick={() => applyTemplate(d)}>{d.name}</button>)
           ) : (
-            <button class="is-more" onClick={() => void import("../templates/domain/devTemplates").then((m) => setDevTpls(m.DEV_TEMPLATES))}>
-              開発文書…
-            </button>
+            <>
+              {FIRST_TEMPLATES.filter((name) => !isOwn(name)).map((name) => (
+                <button key={name} onClick={() => void startDevTemplate(name)}>{name}</button>
+              ))}
+              <button class="is-more" onClick={() => void loadDevTemplates().then(setDevTpls)}>
+                ほかのテンプレート…
+              </button>
+            </>
           )}
         </div>
       )}

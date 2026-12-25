@@ -1,17 +1,17 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { Page } from "../../../shared/types";
 import { addCommands } from "../../kit/commands";
-import { errorText } from "../../kit/errorText";
-import { shrinkPageRow } from "../../kit/feel";
 import { Icon } from "../../kit/icons";
 import { navigate } from "../../kit/router";
 import { toast } from "../../kit/toast";
 import { useDismiss } from "../../kit/useDismiss";
 import { nextBody, nextTitle } from "../../note/nextPage";
 import { isBlankNote } from "../../note/newNote";
-import { summaryPath } from "../../note/workspace";
-import { checkTask, createPage, deletePage, isWatched, restorePage, setWatched, state } from "../../store";
+import { checkTask, createPage, isWatched, setWatched, state } from "../../store";
 import { type PanelKind, PANELS } from "../copilot/domain/panels";
+import { pageStale } from "../review/domain/stale";
+import { pageKind } from "./domain/pageKind";
+import { removePage } from "./removePage";
 import { readAsk } from "../reads/reads";
 import { hasSteps, newRun } from "../runs/domain/runs";
 import { isRun, parseTasks } from "../../../shared/tasks";
@@ -26,24 +26,36 @@ type Props = {
   onFiles: () => void;
   onSlides: () => void;
   onAskRead: () => void;
+  onStale: () => void;
   onEditInfo: () => void;
   onPrint: () => void;
   onCopilot: (kind: PanelKind) => void;
 };
 
 /** keys は検索欄（Ctrl+K）から呼ぶ時の別の呼び方。null は検索欄に出さない */
-type Action = { label: string; keys: string | null; title?: string; danger?: boolean; run: () => void };
+/** main は、開いてすぐ見える所に出す物。ほかは「ほかの操作…」の中 */
+type Action = { label: string; keys: string | null; title?: string; danger?: boolean; main?: boolean; run: () => void };
 type Group = { name?: string; actions: Action[] };
 
 const DEMO = import.meta.env.VITE_DEMO === "1";
 const COPILOT = "Copilot";
 const COPY = "リンクをコピー";
+const MANAGE = "管理";
 
 /** ページの「⋯」メニュー。同じ操作を検索欄からも名前で呼べる */
 export function PageMenu(props: Props) {
   const { copied } = props;
   const [menu, setMenu] = useState(false);
+  /** 「ほかの操作…」を開いているか */
+  const [rest, setRest] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
   useDismiss(menu, () => setMenu(false), ".page-meta .menu-wrap");
+  const swap = (on: boolean) => {
+    setRest(on);
+    // 押したボタンが消えるので、キーで続けられるように
+    setTimeout(() => (box.current?.scrollTo(0, 0), box.current?.querySelector("button")?.focus()));
+  };
+  const groups = menu ? groupsOf(props).map((g) => ({ ...g, actions: g.actions.filter((a) => !a.main === rest) })).filter((g) => g.actions.length) : [];
   const latest = useRef(props);
   latest.current = props;
   useEffect(
@@ -57,14 +69,25 @@ export function PageMenu(props: Props) {
   );
   return (
     <div class="menu-wrap">
-      <button class="icon" title="メニュー" aria-expanded={menu} onClick={() => setMenu(!menu)}>
+      <button class="icon" title="メニュー" aria-expanded={menu} onClick={() => (setRest(false), setMenu(!menu))}>
         <Icon name="more" />
       </button>
       {menu && (
-        <div class="menu page-menu">
-          {groupsOf(props).map((g) => (
+        <div class="menu page-menu" ref={box}>
+          {rest && (
+            <button class="menu-back" onClick={() => swap(false)}>
+              <Icon name="back" size={14} />
+              戻る
+            </button>
+          )}
+          {groups.map((g) => (
             <div key={g.name} class="menu-group" role="group" aria-label={g.name}>
-              {g.name && <div class="menu-head">{g.name}</div>}
+              {!rest && g.name === MANAGE && (
+                <button aria-haspopup="menu" onClick={() => swap(true)}>
+                  ほかの操作…
+                </button>
+              )}
+              {rest && g.name && <div class="menu-head">{g.name}</div>}
               {g.actions.map((a) =>
                 a.label === COPY ? (
                   // コピーできたことを、押した場所で見せてから閉じる
@@ -92,16 +115,18 @@ export function PageMenu(props: Props) {
   );
 }
 
-function groupsOf({ page, onCopyLink, onHistory, onFiles, onSlides, onAskRead, onEditInfo, onPrint, onCopilot }: Props): Group[] {
+function groupsOf({ page, onCopyLink, onHistory, onFiles, onSlides, onAskRead, onStale, onEditInfo, onPrint, onCopilot }: Props): Group[] {
   const { id } = page;
-  const { folder } = page;
+  const kind = pageKind(page);
+  const stale = pageStale(page.body);
   const watched = isWatched(id);
   return [
     {
       actions: [
-        { label: COPY, keys: "link url りんく URL 共有 きょうゆう コピー", run: () => void onCopyLink().then((ok) => ok && toast("リンクをコピーしました")) },
-        { label: "履歴", keys: "history りれき 前の版 バージョン 版", run: onHistory },
+        { main: true, label: COPY, keys: "link url りんく URL 共有 きょうゆう コピー", run: () => void onCopyLink().then((ok) => ok && toast("リンクをコピーしました")) },
+        { main: true, label: "履歴", keys: "history りれき 前の版 バージョン 版", run: onHistory },
         {
+          main: true,
           label: watched ? "更新のお知らせを止める" : "このページを見守る",
           keys: "watch みまもる 見守る 通知 お知らせ",
           run: () => {
@@ -109,23 +134,23 @@ function groupsOf({ page, onCopyLink, onHistory, onFiles, onSlides, onAskRead, o
             toast(watched ? "このページの更新のお知らせを止めました" : "このページが更新されたら 🔔 でお知らせします");
           },
         },
-        // 検索欄には、全部のワークスペースの分が別に出る
-        ...(folder ? [{ label: "ワークスペースのまとめ", keys: null, title: `「${folder}」の最近の更新・やること・未決を1画面で見ます`, run: () => navigate(summaryPath(folder)) }] : []),
       ],
     },
     {
       name: "作る",
       actions: [
         {
+          main: kind === "minutes",
           label: "次回のページを作る",
           keys: "next じかい 議事録 定例 会議",
           title: "題名と日時を今日に直し、見出し・参加者・リンクと、終わっていないやることだけを引き継ぎます",
           run: () => makeNext(page),
         },
         ...(hasSteps(page.body) && !isRun(page.body)
-          ? [{ label: "この手順を実行する", keys: "run てじゅん 手順 実行 作業記録", title: "チェックを外した写しを作り、だれがいつチェックしたかを残します。このページは変わりません", run: () => startRun(page) }]
+          ? [{ main: kind === "steps", label: "この手順を実行する", keys: "run てじゅん 手順 実行 作業記録", title: "チェックを外した写しを作り、だれがいつチェックしたかを残します。このページは変わりません", run: () => startRun(page) }]
           : []),
         {
+          main: true,
           label: "このページを複製",
           keys: "duplicate ふくせい 複製 コピーを作る",
           run: () => navigate(`/p/${createPage({ title: `${page.title} のコピー`, body: page.body, folder: page.folder }).id}`),
@@ -135,24 +160,25 @@ function groupsOf({ page, onCopyLink, onHistory, onFiles, onSlides, onAskRead, o
     {
       name: COPILOT,
       // 何も書いていないページから作れるのは、図だけ
-      actions: PANELS.filter((p) => p.kind === "draft" || !isBlankNote(page.body)).map(({ kind, ...p }) => ({ ...p, run: () => onCopilot(kind) })),
+      actions: PANELS.filter((p) => p.kind === "draft" || !isBlankNote(page.body)).map(({ kind: panel, ...p }) => ({ ...p, main: panel === (kind === "design" ? "review" : kind), run: () => onCopilot(panel) })),
     },
     {
       name: "見せる・渡す",
       actions: [
-        { label: "発表する", keys: "slide presentation はっぴょう スライド 全画面 プレゼン", run: onSlides },
+        { main: true, label: "発表する", keys: "slide presentation はっぴょう スライド 全画面 プレゼン", run: onSlides },
         { label: readAsk(id) ? "読んだ確認を頼み直す" : "読んだ確認を頼む", keys: "read 確認 かくにん 既読 回覧", run: onAskRead },
-        { label: "印刷 / PDF に保存", keys: "print pdf いんさつ", run: onPrint },
+        { main: true, label: "印刷 / PDF に保存", keys: "print pdf いんさつ", run: onPrint },
         { label: "Markdownでダウンロード", keys: "download export 書き出し だうんろーど ダウンロード", run: () => exportPage(page) },
       ],
     },
     {
-      name: "管理",
+      name: MANAGE,
       actions: [
         ...(DEMO ? [] : [{ label: "添付ファイル", keys: "file attachment てんぷ ファイル", run: onFiles }]),
+        { label: stale ? "見直す日を変える" : "見直す日を決める", keys: "review stale みなおす 見直し 古い 期限", title: "その日になると、ホームの「見直し」に出ます", run: onStale },
         { label: "ページ情報（OKF）", keys: "okf metadata メタデータ 状態 種類", run: onEditInfo },
         // 消す操作は、早打ちの Enter で動かないように検索欄へ出さない
-        { label: "ゴミ箱へ移動", keys: null, danger: true, run: () => moveToTrash(page) },
+        { main: true, label: "ゴミ箱へ移動", keys: null, danger: true, run: () => void removePage(id, () => {}) },
       ],
     },
   ];
@@ -171,26 +197,4 @@ function startRun(page: Page) {
   const run = createPage({ ...newRun(page, state.me), folder: page.folder });
   navigate(`/p/${run.id}`);
   toast("今回の作業記録を作りました。チェックを付けると、名前と時刻が残ります");
-}
-
-function moveToTrash({ id, title, etag }: Page) {
-  shrinkPageRow(id);
-  const done = deletePage(id);
-  navigate("/", true);
-  // だれのページでも消せるので、消した直後に一手で戻せるようにする（30日間はゴミ箱からも戻せる）
-  toast(
-    `「${title || "無題"}」をゴミ箱に移しました`,
-    etag !== null
-      ? {
-          label: "元に戻す",
-          run: () =>
-            void done
-              .then(async () => {
-                const back = await restorePage(id);
-                if (back) navigate(`/p/${back}`);
-              })
-              .catch((e) => toast(`元に戻せませんでした。${errorText(e)}`)),
-        }
-      : undefined,
-  );
 }
