@@ -1,4 +1,4 @@
-import { searchFold } from "./normalize";
+import { searchFold } from "../../shared/normalize";
 
 /**
  * 検索での表記の揺れ。「ユーザー」と「ユーザ」、「打ち合わせ」と「打合せ」のように、有っても無くてもよい文字を見分ける。

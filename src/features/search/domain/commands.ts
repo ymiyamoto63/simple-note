@@ -1,4 +1,4 @@
-import { searchFold } from "../../../note/normalize";
+import { searchFold } from "../../../../shared/normalize";
 
 const SHOW = 4;
 

@@ -1,9 +1,9 @@
 import type { Page } from "../../../../shared/types";
 import { readOkf } from "../../../../shared/okf";
-import { fenceScanner } from "../../../note/fence";
+import { fenceScanner } from "../../../../shared/fence";
 import { LABEL } from "../../../note/nextPage";
 import { isTableRule, splitRow } from "../../tables/domain/table";
-import { plainText } from "../../tasks/domain/tasks";
+import { plainText } from "../../../../shared/tasks";
 
 /** 「決定事項」「未決事項」の見出しの下に書いた1行。raw はその行そのもの（開いた時に光らせる） */
 export type Decision = { kind: "decided" | "open"; raw: string; text: string; sub: boolean };

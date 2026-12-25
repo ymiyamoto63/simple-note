@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { sourceOf } from "../src/features/copilot/domain/material";
 import { applyEntries, minutesPrompt, planMinutes, taskText } from "../src/features/copilot/domain/minutes";
 import { parseDecisions } from "../src/features/decisions/domain/decisions";
-import { parseTasks } from "../src/features/tasks/domain/tasks";
+import { parseTasks } from "../shared/tasks";
 
 const now = new Date(2026, 11, 24);
 const people = ["佐藤太郎", "田中 花子", "鈴木一郎", "鈴木次郎"];

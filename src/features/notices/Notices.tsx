@@ -6,7 +6,7 @@ import { nameOf, timeAgo } from "../../kit/util";
 import { markNoticesRead, state, unreadCount } from "../../store";
 import { openAt } from "../../store/jump";
 import { toRead } from "../reads/reads";
-import { plainText } from "../tasks/domain/tasks";
+import { plainText } from "../../../shared/tasks";
 import { noticeJump, noticeText } from "./notice";
 
 /** 更新のお知らせ: 自分が書いたページを誰かが変えた時。この端末だけで数える（サーバーには何も足さない） */

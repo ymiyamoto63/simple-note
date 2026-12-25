@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/ho
 import type { Page } from "../../../shared/types";
 import { isImeKey } from "../../kit/ime";
 import { finder } from "../../note/loose";
-import { fold, fuzzyScore, searchFold } from "../../note/normalize";
+import { fold, fuzzyScore, searchFold } from "../../../shared/normalize";
 import { navigate } from "../../kit/router";
 import { openAt } from "../../store/jump";
 import { allCommands, type Command } from "../../kit/commands";

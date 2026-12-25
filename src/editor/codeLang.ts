@@ -1,5 +1,5 @@
 import { LanguageDescription } from "@codemirror/language";
-import { endsInFence } from "../note/fence";
+import { endsInFence } from "../../shared/fence";
 import type { Completion, CompletionContext, CompletionResult } from "@codemirror/autocomplete";
 
 /** @codemirror/language-data が知らない書き方を、知っている名前に読み替える */

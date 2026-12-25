@@ -1,14 +1,14 @@
 import { readOkf } from "../../../../shared/okf";
-import { fenceScanner } from "../../../note/fence";
+import { fenceScanner } from "../../../../shared/fence";
 import { escapeRe } from "../../../note/loose";
 import { headingsOf } from "../../../note/headings";
 import { LABEL } from "../../../note/nextPage";
-import { fold } from "../../../note/normalize";
-import { fullName, mentions, mentionText, ownerFinder } from "../../../note/people";
+import { fold } from "../../../../shared/normalize";
+import { fullName, mentions, mentionText, ownerFinder } from "../../../../shared/people";
 import { bareHeading, HEADING, itemText, kindOf, NONE, parseDecisions } from "../../decisions/domain/decisions";
 import { isTableRule, splitRow } from "../../tables/domain/table";
-import { dueOf, dueText, withDue, withoutDue } from "../../tasks/domain/due";
-import { pageOwners, parseTasks, plainText, replaceLine } from "../../tasks/domain/tasks";
+import { dueOf, dueText, withDue, withoutDue } from "../../../../shared/due";
+import { pageOwners, parseTasks, plainText, replaceLine } from "../../../../shared/tasks";
 
 /**
  * 議事録の仕上げと、設計書のレビュー。文章を指示文と一緒に Copilot へ渡し、返ってきた項目（決定事項・未決事項・やること、

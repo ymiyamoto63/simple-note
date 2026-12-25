@@ -1,7 +1,7 @@
 import { useState } from "preact/hooks";
 import { useDismiss } from "../../kit/useDismiss";
 import { dayKey } from "../../note/calendar";
-import { daysLeft, dueChoices, dueLabel } from "./domain/due";
+import { daysLeft, dueChoices, dueLabel } from "../../../shared/due";
 
 const WEEK = "日月火水木金土";
 

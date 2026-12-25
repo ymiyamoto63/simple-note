@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { normalizeWorkspace } from "../../../shared/frontmatter";
 import { isImeKey } from "../../kit/ime";
-import { searchFold } from "../../note/normalize";
+import { searchFold } from "../../../shared/normalize";
 import { fitHeight } from "../../kit/util";
 
 /** textarea の型が combobox を許していないので、まとめて渡す */

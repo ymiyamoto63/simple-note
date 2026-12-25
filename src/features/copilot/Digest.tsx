@@ -3,7 +3,7 @@ import type { Page } from "../../../shared/types";
 import { dayKey } from "../../note/calendar";
 import { lastName } from "../../note/workspace";
 import type { Decision } from "../decisions/domain/decisions";
-import { daysLeft } from "../tasks/domain/due";
+import { daysLeft } from "../../../shared/due";
 import { DIGEST_FORMS, type DigestForm, digestPrompt, pack } from "./domain/material";
 import { toSources } from "./pages";
 import { AskAndSave, useBudget } from "./SavePage";

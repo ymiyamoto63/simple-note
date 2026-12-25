@@ -1,7 +1,7 @@
 import type { Page } from "../../shared/types";
 import { errorText } from "../kit/errorText";
 import * as idb from "../kit/idb";
-import { peopleOf } from "../note/people";
+import { peopleOf } from "../../shared/people";
 import { remote } from "./connection";
 import { toSearchDoc } from "./indexing";
 import { noticeChange } from "./notices";

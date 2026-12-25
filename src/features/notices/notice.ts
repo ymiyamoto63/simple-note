@@ -1,5 +1,5 @@
 import type { Jump } from "../../note/find";
-import { mentionText } from "../../note/people";
+import { mentionText } from "../../../shared/people";
 import { type Notice, state } from "../../store";
 import { nameOf } from "../../kit/util";
 

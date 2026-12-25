@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fold, fuzzyScore } from "../src/note/normalize";
+import { fold, fuzzyScore } from "../shared/normalize";
 
 describe("検索の正規化", () => {
   it("全角英数・半角カナ・カタカナを揃える", () => {

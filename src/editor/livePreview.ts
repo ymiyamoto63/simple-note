@@ -1,8 +1,8 @@
 import { syntaxTree } from "@codemirror/language";
 import type { EditorState, Range } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, logException } from "@codemirror/view";
-import { daysLeft, dueLabel, dueOf } from "../features/tasks/domain/due";
-import { listProgress } from "../features/tasks/domain/tasks";
+import { daysLeft, dueLabel, dueOf } from "../../shared/due";
+import { listProgress } from "../../shared/tasks";
 import { okfRange } from "./okf";
 import { CodeCopyWidget } from "./codeCopy";
 import { BulletWidget, CheckboxWidget, HrWidget, ImageWidget, ProgressWidget } from "./widgets";

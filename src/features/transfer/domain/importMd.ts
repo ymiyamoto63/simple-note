@@ -1,6 +1,6 @@
 import { normalizeWorkspace, parse } from "../../../../shared/frontmatter";
 import { INDEX_MARK, okfText, readOkf } from "../../../../shared/okf";
-import { fenceScanner } from "../../../note/fence";
+import { fenceScanner } from "../../../../shared/fence";
 
 /**
  * Markdown のファイル（1つずつ・zip）をページにする。Notion・Obsidian・このアプリの書き出しを想定。

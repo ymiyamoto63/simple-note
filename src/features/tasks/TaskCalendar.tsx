@@ -1,8 +1,8 @@
 import type { ComponentChildren } from "preact";
 import { useMemo, useState } from "preact/hooks";
 import { dayKey, monthWeeks } from "../../note/calendar";
-import { daysLeft } from "./domain/due";
-import { holidayName } from "./domain/holiday";
+import { daysLeft } from "../../../shared/due";
+import { holidayName } from "../../../shared/holiday";
 import { Icon } from "../../kit/icons";
 
 const WEEK = "日月火水木金土";

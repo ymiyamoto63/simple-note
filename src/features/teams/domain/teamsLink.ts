@@ -1,8 +1,8 @@
 import type { Page } from "../../../../shared/types";
-import { fenceScanner } from "../../../note/fence";
+import { fenceScanner } from "../../../../shared/fence";
 import { stampOf } from "../../../note/newNote";
 import { labelOf } from "../../../note/pasteUrl";
-import { plainText } from "../../tasks/domain/tasks";
+import { plainText } from "../../../../shared/tasks";
 import { isUnder } from "../../../note/workspace";
 
 /**

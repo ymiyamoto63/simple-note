@@ -1,6 +1,6 @@
 import { useMemo, useState } from "preact/hooks";
 import { modKey } from "../kit/util";
-import { searchFold } from "../note/normalize";
+import { searchFold } from "../../shared/normalize";
 import { SCENES, SHORTCUTS, type Topic } from "./helpTopics";
 
 /** `…` をキーの見た目にする */

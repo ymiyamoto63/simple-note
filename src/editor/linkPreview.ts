@@ -1,6 +1,6 @@
 import { ViewPlugin } from "@codemirror/view";
 import { readOkf } from "../../shared/okf";
-import { fenceScanner } from "../note/fence";
+import { fenceScanner } from "../../shared/fence";
 import { findHeading } from "../note/headings";
 import { isBlankNote } from "../note/newNote";
 import { markdownToHtml } from "./copyHtml";

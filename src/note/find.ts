@@ -1,5 +1,5 @@
 import { escapeRe, finder, looseTokens } from "./loose";
-import { fold, searchFold, variantsOf } from "./normalize";
+import { fold, searchFold, variantsOf } from "../../shared/normalize";
 
 export type Range = { from: number; to: number };
 

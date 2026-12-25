@@ -2,7 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { Page } from "../../../shared/types";
 import { canDecide, decide, type Decision, decisionsOf } from "./domain/decisions";
 import { openAt } from "../../store/jump";
-import { searchFold } from "../../note/normalize";
+import { searchFold } from "../../../shared/normalize";
 import { getReferenceTick, reviseBody, state, TEMPLATE_FOLDER } from "../../store";
 import { toast } from "../../kit/toast";
 import { isImeKey } from "../../kit/ime";

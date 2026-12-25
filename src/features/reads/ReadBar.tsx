@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { errorText } from "../../kit/errorText";
-import { sameName } from "../../note/people";
+import { sameName } from "../../../shared/people";
 import { askRead, hasRead, isAsked, markRead, notYet, readAsk, readCandidates } from "./reads";
 import { toast } from "../../kit/toast";
 import { nameOf, timeAgo } from "../../kit/util";

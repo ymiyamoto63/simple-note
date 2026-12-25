@@ -1,8 +1,8 @@
+import { TEMPLATE_FOLDER } from "../../shared/tasks";
 import { byText } from "../../shared/collate";
 import { stampOf } from "../note/newNote";
 import { state } from "./state";
 
-export const TEMPLATE_FOLDER = "テンプレート";
 export const templates = () => [...state.pages.values()].filter((p) => p.folder === TEMPLATE_FOLDER).sort((a, b) => byText(a.title, b.title));
 
 /** {{日付}} {{時刻}} {{名前}} {{タイトル}} を埋める */

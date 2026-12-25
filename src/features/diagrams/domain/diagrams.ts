@@ -1,5 +1,5 @@
 import { dayKey } from "../../../note/calendar";
-import { fold, fuzzyScore } from "../../../note/normalize";
+import { fold, fuzzyScore } from "../../../../shared/normalize";
 
 /** Mermaid の図のひな形。word は Mermaid での図の種類の名前。「|」の位置にカーソルを置く */
 export type Diagram = { label: string; keys: string; word: string; code: string };

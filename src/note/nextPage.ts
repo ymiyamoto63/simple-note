@@ -1,4 +1,4 @@
-import { fenceScanner } from "./fence";
+import { fenceScanner } from "../../shared/fence";
 import { stampOf } from "./newNote";
 
 /**

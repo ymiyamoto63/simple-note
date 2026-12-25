@@ -1,6 +1,7 @@
 import { statfsSync, statSync } from "node:fs";
 import type { ServerStatus } from "../../shared/types.ts";
 import type { BackupError, BackupResult } from "./backup.ts";
+import { DUE_STATE, type DueState } from "../m365/due.ts";
 import type { CopyFailure } from "../m365/sharepoint.ts";
 import type { Db } from "../db.ts";
 
@@ -9,7 +10,7 @@ const STALE_MS = 48 * 3600_000;
 const LOW_BYTES = 1024 ** 3;
 
 /** backupDir が null ならバックアップは止めてある（BACKUP_KEEP_DAYS=0） */
-export type StatusConfig = { dataDir: string; backupDir: string | null; keepDays: number; startedAt: number; sharepoint?: boolean };
+export type StatusConfig = { dataDir: string; backupDir: string | null; keepDays: number; startedAt: number; sharepoint?: boolean; teamsDue?: boolean };
 
 function disk(dir: string) {
   try {
@@ -44,5 +45,7 @@ export function serverStatus(db: Db, cfg: StatusConfig, now = Date.now()): Serve
   if (backupDisk && backupDisk.free < LOW_BYTES) warnings.push("バックアップ先のディスクの空きが 1GB を切りました");
   const skipped = cfg.sharepoint ? (db.get<CopyFailure[]>("sp:failed") ?? []).map(({ title, error }) => ({ title, error })) : [];
   if (skipped.length) warnings.push(`SharePoint にコピーできていないページや添付が${skipped.length}件あります`);
+  const dueError = cfg.teamsDue ? db.get<DueState>(DUE_STATE)?.error : null;
+  if (dueError) warnings.push(`Teams へ期限を知らせられませんでした（${dueError}）`);
   return { skipped, backup: cfg.backupDir ? { last, error, keepDays: cfg.keepDays } : null, dataDisk, backupDisk, sameDisk: !!cfg.backupDir && onSameDisk(cfg.dataDir, cfg.backupDir), warnings };
 }

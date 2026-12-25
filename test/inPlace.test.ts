@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { canDecide, decide, parseDecisions } from "../src/features/decisions/domain/decisions";
-import { dueOf, dueText, withDue } from "../src/features/tasks/domain/due";
-import { appendTask, replaceLine } from "../src/features/tasks/domain/tasks";
+import { dueOf, dueText, withDue } from "../shared/due";
+import { appendTask, replaceLine } from "../shared/tasks";
 
 const now = new Date(2026, 11, 24);
 

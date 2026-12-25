@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayOf } from "../src/features/tasks/domain/due";
+import { dayOf } from "../shared/due";
 import { dayWidth, isNumberColumn, readSchedule, scheduleColumns, ticks } from "../src/features/schedule/domain/schedule";
 
 const now = new Date(2026, 11, 24);

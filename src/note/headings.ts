@@ -1,5 +1,5 @@
 import { readOkf } from "../../shared/okf";
-import { fenceScanner } from "./fence";
+import { fenceScanner } from "../../shared/fence";
 import { stripMarks } from "./plain";
 
 /** 本文の見出し（目次・見出しへのリンク用）。コードブロックの中の # は見出しにしない */

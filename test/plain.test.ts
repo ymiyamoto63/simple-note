@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { endsInFence } from "../src/note/fence";
+import { endsInFence } from "../shared/fence";
 import { findHeading, headingsOf } from "../src/note/headings";
 import { stripMarks } from "../src/note/plain";
-import { parseTasks } from "../src/features/tasks/domain/tasks";
+import { parseTasks } from "../shared/tasks";
 import { formatTable, looksLikeTsv } from "../src/features/tables/domain/table";
 import { toCsv } from "../src/features/tables/domain/tableExport";
 import { filterRows, parseFilter, parseNum } from "../src/features/tables/domain/tableView";

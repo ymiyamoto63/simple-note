@@ -1,6 +1,6 @@
 import { useMemo, useState } from "preact/hooks";
 import { itemText, NONE } from "../decisions/domain/decisions";
-import { plainText } from "../tasks/domain/tasks";
+import { plainText } from "../../../shared/tasks";
 import { sourceOf } from "./domain/material";
 import { applyEntries, type Entry, hasSection, MINUTES, minutesPrompt, planMinutes, REVIEW, REVIEW_POINTS, reviewPrompt } from "./domain/minutes";
 import type { PanelProps } from "./panelProps";
