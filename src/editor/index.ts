@@ -147,7 +147,7 @@ export function createEditor(opts: { parent: HTMLElement; doc: string; env: Edit
       ...closeBracketsKeymap,
       ...completionKeymap,
       ...foldKeymap,
-      ...searchKeymap,
+      ...searchKeymap.filter((k) => k.key !== "Mod-Alt-g"), // 図の挿入（complete.ts）に使う
       ...historyKeymap,
       {
         key: "ArrowUp",
