@@ -95,3 +95,20 @@ test("使い方を言葉で探せて、/ の「ほかの項目…」から差し
   await page.getByText("ほかの項目…").click();
   await expect(page.locator(".cm-tooltip-autocomplete")).toContainText("差し込み");
 });
+
+test("空の行で見出しや図のキーを押すと、そのまま続けて書ける", async ({ page }) => {
+  await login(page);
+  const title = uniqueTitle("キー");
+  await createFromPalette(page, title);
+  await editor(page).click();
+  await page.keyboard.press("Control+End");
+  for (const [key, text] of [["Digit1", "見出し"], ["Digit4", "項目"], ["KeyQ", "引用文"]] as const) {
+    await page.keyboard.insertText("\n\n");
+    await page.keyboard.press(`Control+Alt+${key}`);
+    await page.keyboard.insertText(text);
+  }
+  await expect.poll(() => bodyOf(page, title)).toMatch(/\n\n# 見出し\n\n- \[ \] 項目\n\n> 引用文$/);
+  await page.keyboard.insertText("\n\n");
+  await page.keyboard.press("Control+Alt+KeyG");
+  await expect(page.locator(".cm-tooltip-autocomplete")).toContainText("フローチャート");
+});

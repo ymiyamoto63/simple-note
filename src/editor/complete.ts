@@ -147,7 +147,10 @@ export function setLinePrefix(view: EditorView, prefix: string) {
     const want = off ? "" : /^\d/.test(prefix) ? `${++num}. ` : prefix;
     return { from: line.from + indent.length, to: line.from + indent.length + marker.length, insert: want };
   });
-  view.dispatch({ changes, scrollIntoView: true, userEvent: "input" });
+  const set = state.changes(changes);
+  // 空の行で付けた時に、カーソルが記号の前に残らないようにする（続けて打つと「あ# 」になる）
+  const selection = sel.empty ? { anchor: set.mapPos(sel.head, 1) } : undefined;
+  view.dispatch({ changes: set, selection, scrollIntoView: true, userEvent: "input" });
 }
 
 /** ショートカットで実行。/ メニューと違い、置き換える文字はない */
