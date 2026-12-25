@@ -7,7 +7,7 @@ import type { Member, Page, ReadAsk, TrashItem, VersionMeta } from "../../shared
 import type { LiveHandlers, Remote, SaveResult } from "../store/remote/types";
 import { SAMPLE_PAGES } from "./samples";
 
-const YOU: Member = { id: "you", email: "you@example.com", name: "you", department: "開発部", title: "", rank: "", extension: "", about: "" };
+const YOU: Member = { id: "you", email: "you@example.com", name: "you", department: "開発部", title: "", rank: "", extension: "", about: "", avatar: "" };
 const COLLEAGUE = "sato";
 const KEY = "light-notes-demo-v4";
 
@@ -45,6 +45,14 @@ const persist = () => {
 };
 
 const me = () => db.me ?? YOU;
+
+const dataUrl = (b: Blob) =>
+  new Promise<string>((ok, ng) => {
+    const r = new FileReader();
+    r.onload = () => ok(String(r.result));
+    r.onerror = () => ng(r.error);
+    r.readAsDataURL(b);
+  });
 
 export function resetDemo() {
   try {
@@ -98,12 +106,18 @@ export const mockRemote: Remote = {
     return me();
   },
   async saveProfile(p) {
-    db.me = { ...me(), ...p };
+    db.me = { ...me(), ...p, avatar: me().avatar };
+    persist();
+    return db.me;
+  },
+  async saveAvatar(image) {
+    const avatar = image ? await dataUrl(image) : "";
+    db.me = { ...me(), avatar };
     persist();
     return db.me;
   },
   async members() {
-    return [me(), { id: "sato", email: "sato@example.com", name: COLLEAGUE, department: "営業部", title: "課長", rank: "", extension: "1234", about: "お客さまとの窓口です" }];
+    return [me(), { id: "sato", email: "sato@example.com", name: COLLEAGUE, department: "営業部", title: "課長", rank: "", extension: "1234", about: "お客さまとの窓口です", avatar: "" }];
   },
   async pull() {
     await wait(40);

@@ -40,7 +40,8 @@ async function changes(since: number) {
 
 /** ログイン・プロファイルの API。断られた時は、サーバーが返した文をそのまま画面に出す */
 async function account(method: string, path: string, body?: unknown): Promise<Response> {
-  const res = await fetch(path, { method, signal: AbortSignal.timeout(SEND_TIMEOUT), headers: headers({ "content-type": "application/json" }), body: body === undefined ? undefined : JSON.stringify(body) });
+  const raw = body instanceof Blob;
+  const res = await fetch(path, { method, signal: AbortSignal.timeout(SEND_TIMEOUT), headers: headers(raw ? {} : { "content-type": "application/json" }), body: raw ? body : body === undefined ? undefined : JSON.stringify(body) });
   if (res.ok) return res;
   if (res.status === 401) signedOut();
   const reason = ((await res.json().catch(() => null)) as { error?: unknown } | null)?.error;
@@ -67,6 +68,7 @@ export const serverRemote: Remote = {
     await account("PUT", "/api/me/password", { current, next });
   },
   saveProfile: (p) => member(account("PUT", "/api/me", p)),
+  saveAvatar: (image) => member(image ? account("PUT", "/api/me/avatar", image) : account("DELETE", "/api/me/avatar")),
   members: async () => (await (await api("/api/members")).json()) as Member[],
   async pull() {
     let j = await changes(seq);
