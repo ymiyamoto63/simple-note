@@ -110,6 +110,42 @@ test("ワークスペースの操作は ⋯ から選べる", async ({ page }) =
   await expect(folder(page)).toHaveValue(next);
 });
 
+test("ワークスペースを、一覧の下のボタン・行の ＋・検索欄から追加できる", async ({ page }) => {
+  await login(page);
+  const nameInput = page.locator(".ws-input");
+  const top = uniqueTitle("追加");
+  await page.locator(".ws-add").click();
+  await nameInput.fill(top);
+  await nameInput.press("Enter");
+  await expect(folder(page)).toHaveValue(top);
+
+  const row = page.locator(`[data-ws="${top}"]`);
+  const make = row.getByRole("button", { name: `「${top}」の中に作る` });
+  await row.hover();
+  await make.click();
+  await expect(page.getByRole("menu").getByRole("menuitem")).toHaveText(["この中にページを作る", "この中にワークスペースを作る"]);
+  await page.getByRole("menuitem", { name: "この中にワークスペースを作る" }).click();
+  await nameInput.fill("子");
+  await nameInput.press("Enter");
+  await expect(folder(page)).toHaveValue(`${top}/子`);
+
+  await row.hover();
+  await make.click();
+  await page.getByRole("menuitem", { name: "この中にページを作る" }).click();
+  await expect(folder(page)).toHaveValue(top);
+
+  // 左メニューを隠していても、検索欄から呼べば出てくる
+  await page.getByRole("button", { name: "ワークスペースを開く・閉じる" }).click();
+  await expect(page.locator(".sidebar")).toBeHidden();
+  await page.keyboard.press("Control+k");
+  await page.locator(".palette-input").fill("ワークスペース");
+  await page.getByRole("dialog").getByText(`「${top}」の中にワークスペースを追加`).click();
+  await expect(nameInput).toBeFocused();
+  await nameInput.fill("検索から");
+  await nameInput.press("Enter");
+  await expect(folder(page)).toHaveValue(`${top}/検索から`);
+});
+
 test("右クリックで切り取り・コピー・貼り付けができ、Ctrl+B で太字になる", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await login(page);

@@ -59,7 +59,7 @@ describe("左メニューからの削除", () => {
     vi.stubGlobal("confirm", confirm);
     host = document.createElement("div");
     document.body.appendChild(host);
-    act(() => render(<Sidebar currentId="表示中" onNavigate={mocks.onNavigate} onResize={() => {}} />, host));
+    act(() => render(<Sidebar currentId="表示中" onShow={() => {}} onNavigate={mocks.onNavigate} onResize={() => {}} />, host));
   });
 
   afterEach(() => {
