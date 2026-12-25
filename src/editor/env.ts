@@ -1,6 +1,6 @@
 import { type EditorState, Facet } from "@codemirror/state";
 import type { Page } from "../../shared/types";
-import type { PanelKind } from "../features/copilot/domain/panels";
+import type { EvmTarget, PanelKind } from "../features/copilot/domain/panels";
 import type { CopilotPrompt } from "../features/copilot/domain/prompts";
 import type { Rates } from "../features/evm/domain/rates";
 import type { Timesheets } from "../features/evm/domain/timesheet";
@@ -41,7 +41,7 @@ export type EditorEnv = {
     open: () => void;
     editPrompts: () => void;
     /** ページの中の受け渡し（議事録の仕上げなど）を始める */
-    start: (kind: PanelKind) => void;
+    start: (kind: PanelKind, evm?: EvmTarget) => void;
   };
   /** 消した集計（人ごと・端末ごと）。table は見出しと「同じ見出しの何個目か」 */
   totals: { isHidden: (table: string, part: TotalPart) => boolean; setHidden: (table: string, part: TotalPart, on: boolean) => void };
