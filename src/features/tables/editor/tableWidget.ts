@@ -1,6 +1,6 @@
 import type { Text } from "@codemirror/state";
 import { type EditorView, WidgetType } from "@codemirror/view";
-import { editorEnv } from "../../../editor/env";
+import { editorEnv, type TotalPart } from "../../../editor/env";
 import { dayKey } from "../../../note/calendar";
 import { readMarks } from "../../../editor/marks";
 import { downloadBlob } from "../../../kit/download";
@@ -92,6 +92,8 @@ const EDIT_ACTIONS = [
   ["delCol", "列を削除", "この列を削除"],
   ["raw", "Markdown", "表を Markdown のまま編集"],
 ] as const;
+/** 消せる集計。右端の列（行ごと）と、下の行（列ごと） */
+const TOTALS: TotalPart[] = ["column", "row"];
 /** 描いた工数管理表 → 数字を出し直す */
 const again = new WeakMap<Element, () => void>();
 /** 単価表や実績表が変わった時に、工数管理表の数字を出し直す */
@@ -99,6 +101,7 @@ export const refreshEvm = (view: EditorView) => view.contentDOM.querySelectorAll
 /** 描いた表 → 元のウィジェット */
 const drawn = new WeakMap<HTMLElement, TableWidget>();
 const CHEVRON = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>`;
+const CROSS = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>`;
 const PENCIL = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/></svg>`;
 
 export class TableWidget extends WidgetType {
@@ -109,12 +112,19 @@ export class TableWidget extends WidgetType {
     return o.source === this.source && o.key === this.key && o.from === this.from && o.marks === this.marks && o.basis === this.basis;
   }
   /** 表より上が変わって位置だけずれた時は、描き直さない（編集中のセルや絞り込みの入力を保つ） */
-  updateDOM(dom: HTMLElement) {
+  updateDOM(dom: HTMLElement, view: EditorView) {
     const w = drawn.get(dom);
+    if (w) this.keepHidden(w, view);
     if (w?.source !== this.source || w.key !== this.key || w.marks !== this.marks || w.basis !== this.basis) return false;
     drawn.set(dom, this);
     placeTable(dom, this.from, this.source);
     return true;
+  }
+  /** 見出しや列を変えても、同じ場所の表なら、消した集計は消したままにする */
+  private keepHidden(old: TableWidget, view: EditorView) {
+    const totals = view.state.facet(editorEnv)?.totals;
+    if (!totals || old.from !== this.from || old.key === this.key) return;
+    for (const part of TOTALS) if (totals.isHidden(old.key, part)) totals.setHidden(this.key, part, true);
   }
   toDOM(view: EditorView) {
     const { rows, aligns } = parseTable(view.state.doc, this.from, this.to);
@@ -139,6 +149,9 @@ export class TableWidget extends WidgetType {
     const rowClass = (cells: Cell[]) => [lineHas(cells, found.changed) && "is-changed", lineHas(cells, found.removed) && "is-removed-here"].filter(Boolean).join(" ");
     const isHit = (c?: Cell) => !!c && found.hits.some((p) => p + this.from >= c.pos && p + this.from < c.pos + c.text.length);
     const st = viewStateFor(view, this.key);
+    const totals = view.state.facet(editorEnv)?.totals;
+    const hides = (part: TotalPart) => !!totals?.isHidden(this.key, part);
+    const hasFoot = infos.some((i) => i.numeric) && body.length > 1 && !evm && !record;
 
     // 並べ替えなどで後から描き直す時には、表の位置がずれていることがある。印は今のうちに決めておく
     const looks = new Map(body.map((r) => [r, { row: rowClass(r.src), hits: r.src.map(isHit) }]));
@@ -185,7 +198,12 @@ export class TableWidget extends WidgetType {
     planBtn.type = "button";
     planBtn.className = "cm-table-plan";
     if (plan) tools.append(planBtn);
-    tools.append(filterBtn, input, count, reset, spacer, csvBtn, xlsxBtn);
+    const totalsBtn = document.createElement("button");
+    totalsBtn.type = "button";
+    totalsBtn.dataset.act = "showTotals";
+    totalsBtn.textContent = "集計を戻す";
+    totalsBtn.title = "消した集計を、もう一度出す";
+    tools.append(filterBtn, input, count, reset, totalsBtn, spacer, csvBtn, xlsxBtn);
     // セルを編集している間は、行と列の操作に切り替える
     const editTools = document.createElement("div");
     editTools.className = "cm-table-tools cm-table-edit";
@@ -205,6 +223,19 @@ export class TableWidget extends WidgetType {
       b.textContent = "+";
       b.title = title;
       b.setAttribute("aria-label", title);
+      return b;
+    };
+
+    /** 集計の列・行を消すボタン */
+    const hider = (part: TotalPart) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "cm-agg-hide";
+      b.dataset.act = "hideTotal";
+      b.dataset.part = part;
+      b.title = part === "column" ? "集計の列を消す" : "集計の行を消す";
+      b.setAttribute("aria-label", b.title);
+      b.innerHTML = CROSS;
       return b;
     };
 
@@ -287,7 +318,6 @@ export class TableWidget extends WidgetType {
     if (hasNumeric) {
       const th = document.createElement("th");
       th.dataset.rowAgg = "true";
-      th.textContent = `行集計: ${AGG_LABEL[st.rowAgg]}`;
       th.title = "クリックで行方向の集計を切り替え";
       htr.appendChild(th);
     }
@@ -376,6 +406,7 @@ export class TableWidget extends WidgetType {
       });
     const render = () => {
       const shown = visible();
+      const across = hasNumeric && !hides("column");
       tbody.textContent = "";
       for (const r of shown) {
         const tr = document.createElement("tr");
@@ -403,7 +434,7 @@ export class TableWidget extends WidgetType {
           tr.appendChild(td);
         }
         if (costs) tr.append(...(cost ? calcCells(cost.sums, st.money) : calcHeads(st.money).map(() => document.createElement("td"))));
-        if (hasNumeric) {
+        if (across) {
           const td = document.createElement("td");
           const { value, info } = aggregateAcross(r.cells, numericCols, st.rowAgg);
           td.dataset.rowAgg = "true";
@@ -421,7 +452,12 @@ export class TableWidget extends WidgetType {
         th.classList.toggle("is-sorted", dir !== 0);
         th.querySelector(".cm-sort-mark")?.replaceChildren(dir === 1 ? " ▲" : dir ? " ▼" : "");
       });
-      htr.querySelector("th[data-row-agg]")?.replaceChildren(`行集計: ${AGG_LABEL[st.rowAgg]}`);
+      const acrossHead = htr.querySelector<HTMLElement>("th[data-row-agg]");
+      if (acrossHead) {
+        acrossHead.hidden = !across;
+        acrossHead.replaceChildren(`行集計: ${AGG_LABEL[st.rowAgg]}`, ...(totals ? [hider("column")] : []));
+      }
+      totalsBtn.hidden = !((hasNumeric && hides("column")) || (hasFoot && hides("row")));
       // 集計行: 数の列ごとに表示中の行を集計する
       tfoot.textContent = "";
       htr.querySelectorAll(".is-calc").forEach((th) => th.remove());
@@ -442,7 +478,7 @@ export class TableWidget extends WidgetType {
         });
         tr.append(...calcCells(st.money ? total.money : total.effort, st.money));
         tfoot.append(tr);
-      } else if (infos.some((i) => i.numeric) && body.length > 1) {
+      } else if (hasFoot && !hides("row")) {
         const tr = document.createElement("tr");
         const cells = shown.map((r) => r.cells);
         for (const [j, info] of infos.entries()) {
@@ -457,7 +493,8 @@ export class TableWidget extends WidgetType {
           }
           tr.appendChild(td);
         }
-        if (hasNumeric) tr.appendChild(document.createElement("td"));
+        if (across) tr.appendChild(document.createElement("td"));
+        if (totals) (tr.cells[infos.findIndex((i) => !i.numeric)] ?? tr.cells[0])?.append(hider("row"));
         tfoot.appendChild(tr);
       }
       const active = !!st.filter || !!st.sort;
@@ -607,6 +644,17 @@ export class TableWidget extends WidgetType {
       if (act === "fold") {
         const k = foldKey(Number(target.closest<HTMLElement>("[data-group]")?.dataset.group));
         if (!st.folded.delete(k)) st.folded.add(k);
+        finishCell(view); // 書きかけがあれば、ここで描き直される
+        if (wrap.isConnected) render();
+        view.requestMeasure();
+        return;
+      }
+      if (act === "hideTotal" || act === "showTotals") {
+        if (act === "showTotals") for (const part of TOTALS) totals?.setHidden(this.key, part, false);
+        else {
+          totals?.setHidden(this.key, target.closest<HTMLElement>("[data-part]")?.dataset.part === "row" ? "row" : "column", true);
+          toast("集計を消しました。表の上の「集計を戻す」で、また出せます");
+        }
         finishCell(view); // 書きかけがあれば、ここで描き直される
         if (wrap.isConnected) render();
         view.requestMeasure();

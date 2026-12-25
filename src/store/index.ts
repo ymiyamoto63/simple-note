@@ -6,7 +6,7 @@
  */
 export { type Notice, state, subscribe, getTick, getWorkspaceTick, getReferenceTick, notify, subscribePage } from "./state";
 export { recordUndo, undo, redo } from "./undo";
-export { pins, isWatched, setWatched, markMine, touchRecent, loadToggles, saveToggles } from "./mine";
+export { pins, hiddenTotals, isWatched, setWatched, markMine, touchRecent, loadToggles, saveToggles } from "./mine";
 export { markNoticesRead, unreadCount } from "./notices";
 export { setViewing, takeSeen } from "./seen";
 export { watchPresence, pingEditing, editorsOf } from "./presence";
