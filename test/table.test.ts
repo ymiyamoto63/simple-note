@@ -49,6 +49,8 @@ describe("表のその場の編集", () => {
     expect(editTable(one, { kind: "deleteCol", col: 0 })).toBe(one);
   });
   it("Excel の範囲は、足りない行と列を足して入れる", () => {
+    const kept = editTable(t, { kind: "paste", row: 1, col: 0, cells: [["8", "9"]], skip: 1 }).split("\n").map(splitRow);
+    expect(kept[2]).toEqual(["8", splitRow(t.split("\n")[2])[1]]); // 手で書かせない列は飛ばす
     const out = editTable(t, { kind: "paste", row: 2, col: 1, cells: [["5", "x"], ["6", "y"]] }).split("\n").map(splitRow);
     expect(out[0]).toEqual(["品", "数", ""]);
     expect(out.slice(3)).toEqual([["a\\|b", "5", "x"], ["", "6", "y"]]);
