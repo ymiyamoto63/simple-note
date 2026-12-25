@@ -6,10 +6,11 @@ import { nameOf } from "../kit/util";
 import { merge3 } from "../note/merge";
 import { connected, remote } from "./connection";
 import { indexSoon } from "./indexing";
+import { sendKept } from "./kept";
 import { type SaveResult, ServerError } from "./remote/types";
 import { removeDocs } from "./search";
 import { dropSeen } from "./seen";
-import { type OutboxItem, appToast, dropOutbox, emitPage, notify, pageChanged, putOutbox, putPage, state } from "./state";
+import { type OutboxItem, appToast, dropOutbox, emitPage, hasUnsent, notify, pageChanged, putOutbox, putPage, state } from "./state";
 
 // 打鍵が0.8秒止まったらサーバーへ送る（手元への保存は即時）。社内 LAN なら往復は数ミリ秒
 const SAVE_DELAY = 800;
@@ -27,7 +28,7 @@ export function scheduleFlush(delay = SAVE_DELAY) {
 
 /** Ctrl/Cmd+S。自動保存を待たずに今すぐ送る */
 export function saveNow() {
-  if ([...state.outbox.values()].some((o) => !o.conflict)) scheduleFlush(0);
+  if (state.workspaceChanges.size || [...state.outbox.values()].some((o) => !o.conflict)) scheduleFlush(0);
 }
 
 export async function flushOutbox() {
@@ -38,6 +39,12 @@ export async function flushOutbox() {
   let retry = false;
   let failed = false;
   try {
+    // 名前の変更や削除は、中のページが移るより先に届ける（移った後の空の置き場所が残らないように）
+    try {
+      await sendKept();
+    } catch {
+      retry = failed = true;
+    }
     for (const { id } of [...state.outbox.values()]) {
       const item = state.outbox.get(id);
       if (!item || item.conflict || item.error) continue;
@@ -73,11 +80,11 @@ export async function flushOutbox() {
   }
   failingSince = failed ? failingSince || Date.now() : 0;
   const items = [...state.outbox.values()];
-  if (!items.length) state.saveState = "saved";
+  if (!hasUnsent()) state.saveState = "saved";
   else if (items.some((o) => o.conflict || o.error)) state.saveState = "error";
   else if (failingSince && Date.now() - failingSince > 30_000) state.saveState = navigator.onLine ? "error" : "offline";
   notify();
-  if (retry || items.some((o) => !o.conflict && !o.error)) scheduleFlush(failingSince ? 5000 : SAVE_DELAY);
+  if (retry || state.workspaceChanges.size || items.some((o) => !o.conflict && !o.error)) scheduleFlush(failingSince ? 5000 : SAVE_DELAY);
 }
 
 const rejected = (e: ServerError) => (e.status === 413 ? "ページが大きすぎて保存できません（約200万文字まで）。いくつかのページに分けてください" : `サーバーが受け付けませんでした（${e.status}）`);
@@ -151,7 +158,7 @@ export type Unsaved = { id: string; title: string; reason: string; canOpen: bool
 
 /** まだサーバーに届いていないページと、その理由。stuck は放っておいても送られないもの */
 export function unsavedPages(): Unsaved[] {
-  return [...state.outbox.values()].map((o) => {
+  const pages = [...state.outbox.values()].map((o) => {
     const page = state.pages.get(o.id) ?? o.trash?.page;
     const reason = o.conflict
       ? `${nameOf(o.conflict.updatedBy)}さんの変更とぶつかっています。開いてどちらを残すか選んでください`
@@ -166,6 +173,8 @@ export function unsavedPages(): Unsaved[] {
               : "送信中";
     return { id: o.id, title: page?.title.trim() || "無題", reason, canOpen: !o.trash, stuck: !!(o.conflict || o.error) };
   });
+  if (!state.workspaceChanges.size) return pages;
+  return [...pages, { id: "workspaces", title: "ワークスペースの追加・削除", reason: failingSince ? "サーバーにつながりません。つながると自動で送ります" : "送信中", canOpen: false, stuck: false }];
 }
 
 /** 受け付けられなかった分も含めて、今すぐ送り直す */

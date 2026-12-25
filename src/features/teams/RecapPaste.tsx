@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { dayKey } from "../../note/calendar";
-import { allWorkspaces, MINUTES_FOLDER } from "../../note/workspace";
+import { MINUTES_FOLDER } from "../../note/workspace";
 import { navigate } from "../../kit/router";
 import { toast } from "../../kit/toast";
-import { createPage, people, state, TEMPLATE_FOLDER } from "../../store";
+import { createPage, people, state, TEMPLATE_FOLDER, workspaces } from "../../store";
 import { DailySetup } from "./DailySetup";
 import { isDailyPrompt, isNoMeeting, splitMeetings } from "./domain/daily";
 import { lastMeeting, readRecap, recapBody, seriesFolder } from "./domain/recap";
@@ -28,7 +28,7 @@ export function RecapPaste() {
   const folder = own.folder ?? (last ? (last.folder ?? "") : MINUTES_FOLDER);
   const title = `${name.trim() || "Teams 会議"} ${day}`;
   const same = pages.find((p) => p.title.trim() === title);
-  const folders = [...new Set([folder, last?.folder ?? MINUTES_FOLDER, MINUTES_FOLDER, ...(name.trim() ? [seriesFolder(name)] : []), ...allWorkspaces(pages)])].filter(Boolean);
+  const folders = [...new Set([folder, last?.folder ?? MINUTES_FOLDER, MINUTES_FOLDER, ...(name.trim() ? [seriesFolder(name)] : []), ...workspaces().filter((ws) => ws !== TEMPLATE_FOLDER)])].filter(Boolean);
 
   const paste = async (html: string, plain: string) => {
     const { htmlToMarkdown, looksLikeRichHtml } = await import("../../editor/htmlToMarkdown");

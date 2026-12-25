@@ -12,7 +12,6 @@ import { useSplit } from "./useSplit";
 import { lazy, Suspense } from "preact/compat";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { isImeKey } from "../../kit/ime";
-import { allWorkspaces } from "../../note/workspace";
 import type { EditorView } from "@codemirror/view";
 import type { SavedToggles } from "../../editor/env";
 import { currentAnchor, navigate, pageUrl, setAnchor, setScrollProbe, takeRestore, useAnchor } from "../../kit/router";
@@ -39,6 +38,7 @@ import {
   TEMPLATE_FOLDER,
   getTick,
   getWorkspaceTick,
+  workspaces,
   getReferenceTick,
   hiddenTotals,
   pins,
@@ -391,7 +391,7 @@ export function PageView({ id }: { id: string }) {
     viewRef.current?.focus();
   };
 
-  const folders = useMemo(() => allWorkspaces(state.pages.values()), [getWorkspaceTick()]);
+  const folders = useMemo(() => workspaces(), [getWorkspaceTick()]);
 
   if (!page) {
     return (

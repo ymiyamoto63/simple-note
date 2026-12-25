@@ -1,11 +1,11 @@
 import { byText } from "../../shared/collate";
-import { normalizeWorkspace } from "../../shared/frontmatter";
+import { ancestors, normalizeWorkspace } from "../../shared/frontmatter";
 import type { Page } from "../../shared/types";
 
 /**
  * ワークスペース = ディレクトリのようなページの置き場所。
- * 実体は各ページの folder（「開発/設計」のように / で入れ子）だけで、別の表は持たない。
- * そのため、ページが1つも無いワークスペースは残らない（作る時に最初のページも作る）。
+ * どこに入っているかは各ページの folder（「開発/設計」のように / で入れ子）が決める。
+ * ページが無くなっても残すため、名前の一覧だけを別に持つ（サーバーの workspaces 表、画面の state.workspaces）。kept はその一覧。
  */
 export type WsNode = { name: string; path: string; children: WsNode[]; pages: Page[]; total: number };
 
@@ -17,12 +17,7 @@ export const lastName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
 export const isUnder = (folder: string | null, ws: string) => !!folder && (folder === ws || folder.startsWith(ws + "/"));
 
-/** 「開発/設計/API」→ ["開発", "開発/設計", "開発/設計/API"] */
-export function ancestors(path: string | null): string[] {
-  if (!path) return [];
-  const parts = path.split("/");
-  return parts.map((_, i) => parts.slice(0, i + 1).join("/"));
-}
+export { ancestors };
 
 const byName = (a: { name: string }, b: { name: string }) => byText(a.name, b.name);
 
@@ -73,8 +68,8 @@ export function reorder(pages: Page[], moved: Page[], at: Spot): Map<string, num
   return out;
 }
 
-/** ページの一覧からワークスペースの木を作る。未分類のページは別に返す */
-export function buildTree(pages: Iterable<Page>): { roots: WsNode[]; loose: Page[] } {
+/** ページと、残しておくワークスペースの一覧から木を作る。未分類のページは別に返す */
+export function buildTree(pages: Iterable<Page>, kept: Iterable<string> = []): { roots: WsNode[]; loose: Page[] } {
   const nodes = new Map<string, WsNode>();
   const roots: WsNode[] = [];
   const loose: Page[] = [];
@@ -96,6 +91,7 @@ export function buildTree(pages: Iterable<Page>): { roots: WsNode[]; loose: Page
     nodeOf(p.folder).pages.push(p);
     for (const a of ancestors(p.folder)) nodeOf(a).total++;
   }
+  for (const ws of kept) nodeOf(ws);
   for (const n of nodes.values()) {
     n.children.sort(byName);
     n.pages.sort(byPlace);
@@ -106,9 +102,10 @@ export function buildTree(pages: Iterable<Page>): { roots: WsNode[]; loose: Page
 }
 
 /** すべてのワークスペースの名前（途中の段も含む）。入力欄の候補に使う */
-export function allWorkspaces(pages: Iterable<Page>): string[] {
+export function allWorkspaces(pages: Iterable<Page>, kept: Iterable<string> = []): string[] {
   const set = new Set<string>();
   for (const p of pages) for (const a of ancestors(p.folder)) set.add(a);
+  for (const ws of kept) for (const a of ancestors(ws)) set.add(a);
   return [...set].sort(byText);
 }
 

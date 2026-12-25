@@ -5,12 +5,13 @@ import * as idb from "../kit/idb";
 import { members, onOtherLogin, setAccount } from "./account";
 import { connect } from "./connection";
 import { toSearchDoc } from "./indexing";
+import { loadKept } from "./kept";
 import { mineIds, noticeList, openedIds, pins, recentList } from "./mine";
 import { recoverUploads } from "./pages";
 import { pull, pullChange } from "./pull";
 import { indexDocs } from "./search";
 import { scheduleFlush } from "./send";
-import { type Notice, type OutboxItem, notify, pageChanged, state } from "./state";
+import { type Notice, type OutboxItem, hasUnsent, notify, pageChanged, state } from "./state";
 
 const POLL_MS = 60_000; // 合図は WebSocket で即時に届く。これは取りこぼし対策
 
@@ -31,6 +32,7 @@ export async function boot() {
     idb.kvGet<string[]>("opened"),
     idb.kvGet<string[]>("unseen"),
   ]);
+  await loadKept();
   // 以前は IndexedDB に置いていた。使っていた端末では、その分を引き継ぐ
   state.mine = new Set(mineIds.open(mine ?? []));
   state.notices = noticeList.open(notices ?? []);
@@ -50,7 +52,7 @@ export async function boot() {
   state.firstSyncDone = pages.length > 0;
   // 手元のデータで先に描く。サーバーとの確認は裏で進める
   state.ready = true;
-  if (state.outbox.size) state.saveState = "pending";
+  if (hasUnsent()) state.saveState = "pending";
   notify();
   recoverUploads();
   indexDocs(pages.map(toSearchDoc));
@@ -92,7 +94,7 @@ export async function boot() {
       notify();
     },
   });
-  if (state.outbox.size) scheduleFlush(0);
+  if (hasUnsent()) scheduleFlush(0);
   addEventListener("focus", () => void pull());
   addEventListener("online", () => {
     void pull();

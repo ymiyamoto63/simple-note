@@ -8,7 +8,9 @@ import type { Hub } from "../live.ts";
 
 const MAX_BODY = 2 * 1024 * 1024;
 
-/** ページの保存・削除・ゴミ箱・履歴 */
+const folders = (v: unknown) => (Array.isArray(v) ? v.slice(0, 5000).flatMap((x) => (typeof x === "string" ? (normalizeWorkspace(x) ?? []) : [])) : []);
+
+/** ページの保存・削除・ゴミ箱・履歴と、残しておくワークスペース */
 export function pageRoutes(app: App, db: Db, hub: Hub, dataDir: string) {
   app.put("/api/pages/:id", async (c) => {
     const id = c.req.param("id");
@@ -39,6 +41,15 @@ export function pageRoutes(app: App, db: Db, hub: Hub, dataDir: string) {
   app.delete("/api/pages/:id", (c) => {
     const id = c.req.param("id");
     if (db.trash(id, who(c))) hub.broadcast({ type: "changed", pageId: id }, c.req.header("x-client"));
+    return c.body(null, 204);
+  });
+
+  // 頼んだ本人にも知らせる（行き違いで取りに行っていた古い一覧に戻らないように）
+  app.post("/api/workspaces", async (c) => {
+    const text = await c.req.text();
+    if (text.length > MAX_BODY) return c.json({ error: "too large" }, 413);
+    const b = jsonFields(text);
+    if (db.changeWorkspaces(folders(b.add), folders(b.remove))) hub.broadcast({ type: "changed" });
     return c.body(null, 204);
   });
 

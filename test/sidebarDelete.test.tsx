@@ -24,6 +24,7 @@ vi.mock("../src/store", () => ({
   subscribe: () => () => {},
   deletePage: mocks.deletePage,
   deleteWorkspace: mocks.deleteWorkspace,
+  workspaces: () => ["開発", "開発/設計"],
   restorePage: mocks.restorePage,
   copyPages: mocks.copyPages,
   recordUndo: mocks.recordUndo,

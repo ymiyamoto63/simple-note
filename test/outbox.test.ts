@@ -352,3 +352,86 @@ describe("ページの並べ替えと移動", () => {
     expect(db.page(old.id)?.position).toBeNull();
   });
 });
+
+describe("空のワークスペース", () => {
+  const kept = () => db.changes(0).workspaces;
+  const delivered = () => vi.waitFor(() => expect([store.state.workspaceChanges.size, store.state.outbox.size]).toEqual([0, 0]), { timeout: 4000, interval: 20 });
+
+  it("ページを作らずに追加でき、開き直しても残る", async () => {
+    expect(store.addWorkspace("開発/設計")).toBe(true);
+    expect(store.addWorkspace("開発")).toBe(false);
+    await delivered();
+    expect(store.state.saveState).toBe("saved");
+    expect(store.state.pages.size).toBe(0);
+    await start();
+    expect(store.workspaces()).toEqual(["開発", "開発/設計"]);
+  });
+
+  it("最後のページを移しても消しても残る", async () => {
+    const a = store.createPage({ title: "A", folder: "開発" });
+    const b = store.createPage({ title: "B", folder: "営業" });
+    await delivered();
+    store.movePages([a.id], null);
+    await store.deletePage(b.id);
+    await delivered();
+    await start();
+    expect(store.workspaces().sort()).toEqual(["営業", "開発"].sort());
+  });
+
+  it("名前の変更と削除では、空の入れ子も一緒に動き、前の名前は残らない", async () => {
+    const p = store.createPage({ title: "A", folder: "開発" });
+    store.addWorkspace("開発/設計/API");
+    await delivered();
+    store.renameWorkspace("開発", "技術");
+    await delivered();
+    expect(kept()).toEqual(["技術", "技術/設計", "技術/設計/API"]);
+    store.deleteWorkspace("技術/設計");
+    await delivered();
+    expect(kept()).toEqual(["技術", "技術/API"]);
+    await store.undo();
+    await delivered();
+    expect(kept()).toEqual(["技術", "技術/設計", "技術/設計/API"]);
+    store.deleteWorkspace("技術");
+    await delivered();
+    expect(kept()).toEqual(["設計", "設計/API"]);
+    expect(db.page(p.id)?.folder).toBeNull();
+  });
+
+  it("つながらない間の追加は、つながった時に届き、ほかの人の一覧と合わさる", async () => {
+    down = true;
+    store.addWorkspace("総務");
+    await vi.waitFor(() => expect(store.unsavedPages()).toHaveLength(1));
+    db.changeWorkspaces(["営業"], []);
+    down = false;
+    await store.pull();
+    expect(store.workspaces().sort()).toEqual(["営業", "総務"].sort());
+    store.saveNow();
+    await delivered();
+    expect(kept()?.sort()).toEqual(["営業", "総務"].sort());
+  });
+
+  it("ほかの人の名前の変更中に、前の場所のページを書いても、前の名前は戻らない", () => {
+    const id = "01JKEPT0000000000000000000";
+    const input = { id, title: "t", body: "a", folder: "開発", pinned: false, createdAt: 1 };
+    db.save(input, null, "佐藤");
+    db.changeWorkspaces(["技術"], ["開発"]);
+    db.save({ ...input, body: "b" }, "1", "鈴木");
+    expect(kept()).toEqual(["技術"]);
+    db.save({ ...input, body: "b", folder: "技術" }, "2", "佐藤");
+    const { seq } = db;
+    expect(db.changes(seq - 1).workspaces).toBeUndefined();
+    expect(kept()).toEqual(["技術"]);
+  });
+
+  it("覚え始める前の DB では、今ページのある所から始める", () => {
+    const file = join(dir, "old-ws.db");
+    const old = new Db(file);
+    old.save({ id: "01JKEPT0000000000000000001", title: "t", body: "", folder: "開発/設計", pinned: false, createdAt: 1 }, null, "x");
+    old.sql.exec("DROP TABLE workspaces; DELETE FROM kv WHERE k = 'workspacesSeq'");
+    const { seq } = old;
+    old.sql.close();
+    const opened = new Db(file);
+    expect(opened.changes(seq).workspaces).toEqual(["開発", "開発/設計"]); // 前から使っている端末にも届く
+    opened.sql.close();
+  });
+});
