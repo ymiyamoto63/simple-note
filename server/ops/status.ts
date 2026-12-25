@@ -1,7 +1,7 @@
 import { statfsSync, statSync } from "node:fs";
 import type { ServerStatus } from "../../shared/types.ts";
 import type { BackupError, BackupResult } from "./backup.ts";
-import { DUE_STATE, type DueState } from "../m365/due.ts";
+import { DUE_STATE, type DueState } from "../due/notify.ts";
 import type { CopyFailure } from "../m365/sharepoint.ts";
 import type { Db } from "../db.ts";
 
