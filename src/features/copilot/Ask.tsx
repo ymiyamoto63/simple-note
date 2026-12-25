@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "preact/hooks";
 import type { Page } from "../../../shared/types";
-import { navigate, pageUrl } from "../../kit/router";
+import { navigate } from "../../kit/router";
 import { timeAgo } from "../../kit/util";
 import { getReferenceTick, state, TEMPLATE_FOLDER } from "../../store";
 import { parseQuery, searchBodies } from "../../store/search";
@@ -8,6 +8,7 @@ import { matcher } from "../search/domain/query";
 import { onAsk, takeQuestion } from "./askNotes";
 import { askPrompt, pack, rank, wordsOf } from "./domain/material";
 import { PROMPT_PAGE_TITLE } from "./domain/prompts";
+import { toSources } from "./pages";
 import { AskAndSave, useBudget } from "./SavePage";
 
 /** 候補に出す数と、はじめから選んでおく数 */
@@ -45,7 +46,7 @@ export function Ask() {
   const materials = useMemo(() => pack(pages.filter(isOn), words, budget), [found, picked, budget, tick]);
   const used = new Map(materials.map((m) => [m.page.id, m]));
   const ready = found.of === question && materials.length > 0;
-  const prompt = ready ? askPrompt(query.text, materials.map(({ page, text }) => ({ title: page.title || "無題", url: pageUrl(page.id), updated: new Date(page.updatedAt).toLocaleDateString("ja-JP"), text }))) : null;
+  const prompt = ready ? askPrompt(query.text, toSources(materials)) : null;
 
   return (
     <div class="home ask">

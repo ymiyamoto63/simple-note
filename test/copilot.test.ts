@@ -19,6 +19,12 @@ describe("Copilot プロンプト", () => {
       { label: "コード", template: "```\n## これは本文\n```" },
     ]);
   });
+  it("長い囲みの中にある短い囲みでは、コードブロックを閉じない", () => {
+    const template = "````\n```\n## これも本文\n```\n## まだ本文\n````";
+    expect(parsePrompts(`## 図\n\n${template}\n`)).toEqual([{ label: "図", template }]);
+    const odd = "````\n```\n## 本文\n````";
+    expect(parsePrompts(`## 甲\n\n${odd}\n\n## 乙\n\n文\n`)).toEqual([{ label: "甲", template: odd }, { label: "乙", template: "文" }]);
+  });
   it("{選択}{タイトル} を差し込み、{選択} が無ければ末尾に付ける", () => {
     expect(fillPrompt("「{タイトル}」の {選択}", { selection: "本文", title: "議事録" })).toBe("「議事録」の 本文");
     expect(fillPrompt("要約して", { selection: "本文", title: "" })).toBe('要約して\n\n"""\n本文\n"""');

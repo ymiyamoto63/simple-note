@@ -1,4 +1,4 @@
-/** 日付を Map の鍵にする（端末の時刻で） */
+/** YYYY-MM-DD（端末の時刻で）。本文に書く日付にも、Map の鍵にも使う */
 export const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
 /** その月を含む週を、日曜始まりで並べる */

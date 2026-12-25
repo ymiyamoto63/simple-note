@@ -1,7 +1,7 @@
 import { useMemo, useState } from "preact/hooks";
-import { minutesSource } from "./domain/minutes";
-import { cleanAnswer, insertBelow, localLinks, losesLines, mergeParts, partsOf, replaceText } from "./domain/answer";
-import { state } from "../../store";
+import { sourceOf } from "./domain/material";
+import { insertBelow, losesLines, mergeParts, partsOf, replaceText } from "./domain/answer";
+import { answerText } from "./pages";
 import type { PanelProps } from "./panelProps";
 import { AnswerBox, Frame, useSource } from "./Steps";
 
@@ -10,7 +10,7 @@ const AROUND = 2;
 
 /** Copilot が直した文章を、元の文章と比べて、入れる所だけ選ぶ */
 export function AnswerPanel({ page, part, from, onApply, onClose }: PanelProps) {
-  const { source, what, swap } = useSource(part, minutesSource(page.body));
+  const { source, what, swap } = useSource(part, sourceOf(page.body));
   const [answer, setAnswer] = useState<string | null>(null);
   const [off, setOff] = useState<ReadonlySet<number>>(new Set());
   const parts = useMemo(() => (answer === null ? [] : partsOf(source, answer)), [source, answer]);
@@ -18,7 +18,7 @@ export function AnswerPanel({ page, part, from, onApply, onClose }: PanelProps) 
   const count = changes.filter((p) => !off.has(p.id)).length;
 
   const read = (texts: string[]) => {
-    const text = localLinks(cleanAnswer(texts[0] ?? ""), (id) => state.pages.get(id)?.title);
+    const text = answerText(texts[0] ?? "");
     if (!text) return "答えが空でした。もう一度コピーしてください。";
     setOff(new Set(partsOf(source, text).flatMap((p) => (!("same" in p) && losesLines(p) ? [p.id] : []))));
     setAnswer(text);

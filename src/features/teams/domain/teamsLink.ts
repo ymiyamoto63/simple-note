@@ -1,5 +1,6 @@
 import type { Page } from "../../../../shared/types";
 import { fenceScanner } from "../../../note/fence";
+import { stampOf } from "../../../note/newNote";
 import { labelOf } from "../../../note/pasteUrl";
 import { plainText } from "../../tasks/domain/tasks";
 import { isUnder } from "../../../note/workspace";
@@ -64,11 +65,7 @@ export function teamsPlace(url: string): TeamsPlace | null {
   return null;
 }
 
-export function dateTime(at: number) {
-  const d = new Date(at);
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
-}
+export const dateTime = (at: number) => stampOf(new Date(at));
 
 /** 本文に置くリンクの表示名。「Teams 会議チャット 2026-12-24 15:30」 */
 export const placeLabel = (p: TeamsPlace) => ["Teams", p.where, p.at !== null && dateTime(p.at)].filter(Boolean).join(" ");

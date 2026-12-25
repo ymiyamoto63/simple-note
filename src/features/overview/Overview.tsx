@@ -6,7 +6,7 @@ import { addCommands } from "../../kit/commands";
 import { Icon } from "../../kit/icons";
 import { navigate } from "../../kit/router";
 import { nameOf, timeAgo } from "../../kit/util";
-import { ancestors, allWorkspaces, isUnder, summaryPath } from "../../note/workspace";
+import { ancestors, allWorkspaces, isUnder, lastName, summaryPath } from "../../note/workspace";
 import { getReferenceTick, state } from "../../store";
 import { openAt } from "../../store/jump";
 import { type Decision, decisionsOf } from "../decisions/domain/decisions";
@@ -17,7 +17,6 @@ import { TeamsTalks } from "../teams/TeamsTalks";
 
 const Digest = lazy(() => import("../copilot/Digest").then((m) => ({ default: m.Digest })));
 const FEW = 5;
-const lastName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
 const go = (e: MouseEvent, path: string) => {
   e.preventDefault();

@@ -5,9 +5,8 @@ import { headingsOf } from "../../../note/headings";
 import { LABEL } from "../../../note/nextPage";
 import { fold } from "../../../note/normalize";
 import { fullName, mentions, mentionText, ownerFinder } from "../../../note/people";
-import { sectionOf } from "../../../note/section";
 import { bareHeading, HEADING, itemText, kindOf, NONE, parseDecisions } from "../../decisions/domain/decisions";
-import { splitRow } from "../../tables/domain/table";
+import { isTableRule, splitRow } from "../../tables/domain/table";
 import { dueOf, dueText, withDue, withoutDue } from "../../tasks/domain/due";
 import { pageOwners, parseTasks, plainText, replaceLine } from "../../tasks/domain/tasks";
 
@@ -36,9 +35,6 @@ const kindOfHead = (heading: string): Kind | null =>
 
 const ASK = "次の会議メモから、決定事項・未決事項・やることを抜き出してください。";
 const WEEK = "日月火水木金土";
-
-/** Copilot に渡すメモ（先頭のメタデータと作成日時は除く） */
-export const minutesSource = (body: string) => sectionOf(body) ?? "";
 
 /** made はメモを書いた日。「来週の金曜」を日付に直す基準になる */
 export function minutesPrompt(source: string, title: string, made: Date): string {
@@ -119,7 +115,6 @@ export type Plan = { entries: Entry[]; same: number };
 type Item = { kind: Kind; text: string; subs: string[] };
 
 const BULLET = /^(\s*)(?:[-*+•◦●○]\s*(?=\[)|[-*+•◦●○]\s+|\d+[.)．]\s+|・\s*|(?=[☐☑✅]))(?:\[([ xX])\]\s*|[☐☑✅]\s*)?(.*)$/;
-const RULE = /^(?=.*-)(?=.*\|)[\s:|-]+$/;
 
 /** 答えの中の項目。見出しの書き方（## ・ 太字 ・ 文字だけ）、コードブロックの有無、表は問わない。1種類だけなら、どの見出しの下でもその種類とみなす */
 function readAnswer(answer: string, kinds: KindName[]): Item[] {
@@ -146,9 +141,9 @@ function readAnswer(answer: string, kinds: KindName[]): Item[] {
     }
     if (!kind || /^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/.test(raw)) return;
     if (/^\s*\|/.test(raw)) {
-      if (RULE.test(raw)) return;
+      if (isTableRule(raw)) return;
       const cells = splitRow(raw);
-      if (RULE.test(lines[i + 1] ?? "")) return void (columns = cells);
+      if (isTableRule(lines[i + 1] ?? "")) return void (columns = cells);
       listed = true;
       last = null;
       out.push({ kind, text: rowText(cells, columns), subs: [] });

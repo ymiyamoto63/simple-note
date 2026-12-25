@@ -148,12 +148,18 @@ export function PageView({ id }: { id: string }) {
         openDiagram: setDiagram,
         openPdf: (url, name) => setPdf({ url, name }),
         title: () => state.pages.get(id)?.title ?? "",
-        copilot: { prompts: copilotPrompts, send: (prompt, vars) => {
+        copilot: {
+          prompts: copilotPrompts,
+          send: (prompt, vars) => {
             const { from, empty } = view.state.selection.main;
             if (empty) lastSent.delete(id);
             else lastSent.set(id, { part: vars.selection.trim(), from });
             void sendToCopilot(prompt, vars, copilotUrl());
-          }, open: () => openCopilot(copilotUrl()), editPrompts: openPromptPage, start: startCopilot },
+          },
+          open: () => openCopilot(copilotUrl()),
+          editPrompts: openPromptPage,
+          start: startCopilot,
+        },
         toggles: { get: () => toggles, save: (v) => saveToggles(id, (toggles = v)) },
       },
       onChange: (body) => {

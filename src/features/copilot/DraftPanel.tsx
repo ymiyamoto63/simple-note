@@ -1,13 +1,13 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { insertBelow } from "./domain/answer";
 import { type Draft, DRAFT_KINDS, draftPrompt, readDraft, WBS } from "./domain/draft";
-import { minutesSource } from "./domain/minutes";
+import { sourceOf } from "./domain/material";
 import type { PanelProps } from "./panelProps";
 import { Frame, Steps, useSource } from "./Steps";
 
 /** 図と予定表の下書き。答えを描いて確かめてから、ページに足す */
 export function DraftPanel({ page, part, from, render, canDraw, onApply, onClose }: PanelProps) {
-  const src = useSource(part, minutesSource(page.body));
+  const src = useSource(part, sourceOf(page.body));
   const [kind, setKind] = useState(DRAFT_KINDS[0] ?? WBS);
   const [note, setNote] = useState("");
   const [draft, setDraft] = useState<Draft | null>(null);

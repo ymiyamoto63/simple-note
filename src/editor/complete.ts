@@ -1,6 +1,7 @@
 import { currentCompletions, selectedCompletionIndex, setSelectedCompletion, startCompletion, type Completion, type CompletionContext, type CompletionResult } from "@codemirror/autocomplete";
 import { Prec } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
+import { dayKey } from "../note/calendar";
 import { headingsOf } from "../note/headings";
 import { type EditorEnv, envOf } from "./env";
 import { diagramCode, findDiagrams, type Diagram } from "../features/diagrams/domain/diagrams";
@@ -17,11 +18,6 @@ import { failedUpload, startUpload } from "../features/files/domain/uploads";
 type Kind = "prefix" | "block" | "inline";
 /** code は KeyboardEvent.code（配列に依らず同じキー）。表示は keyLabel */
 type Item = { label: string; keys: string; code: string; keyLabel: string; kind: Kind; insert: string; cursor?: number };
-
-const today = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-};
 
 const isMac = typeof navigator === "object" && /Mac|iPhone|iPad/.test(navigator.platform);
 
@@ -101,7 +97,7 @@ function applyItem(item: Item, view: EditorView, from: number, to: number, wrap 
     editOkf(view);
     return;
   }
-  if (item.insert === "date") return applySnippet(view, from, to, today());
+  if (item.insert === "date") return applySnippet(view, from, to, dayKey(new Date()));
   if (item.label === "表" || item === SCHEDULE) {
     const text = item === SCHEDULE ? scheduleTable() : item.insert;
     // 後に空行がないと、続きの文が表の行として読まれる。カーソルは表の外に置き、最初の見出しをその場で編集する

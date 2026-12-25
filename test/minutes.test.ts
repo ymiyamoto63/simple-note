@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { applyEntries, minutesPrompt, minutesSource, planMinutes, taskText } from "../src/features/copilot/domain/minutes";
+import { sourceOf } from "../src/features/copilot/domain/material";
+import { applyEntries, minutesPrompt, planMinutes, taskText } from "../src/features/copilot/domain/minutes";
 import { parseDecisions } from "../src/features/decisions/domain/decisions";
 import { parseTasks } from "../src/features/tasks/domain/tasks";
 
@@ -12,7 +13,7 @@ const ANSWER = "```markdown\n## 決定事項\n- 公開は1/20\n\n## 未決事項
 
 describe("Copilot で議事録を仕上げる", () => {
   it("渡す文に、メモ・題名・書いた日が入る。メタデータと作成日時は渡さない", () => {
-    const source = minutesSource("---\ntype: 議事録\n---\n2026-12-24 10:00\n\n佐藤さんが見積もり");
+    const source = sourceOf("---\ntype: 議事録\n---\n2026-12-24 10:00\n\n佐藤さんが見積もり");
     expect(source).toBe("佐藤さんが見積もり");
     const p = minutesPrompt(source, "定例", now);
     expect(p).toContain("2026年12月24日（木）");
