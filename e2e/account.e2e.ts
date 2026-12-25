@@ -70,7 +70,7 @@ test("プロファイルを書き換えると、ほかの人のメンバーの�
   await expect(face).toBeHidden();
   await p2.getByLabel("プロファイル画像").setInputFiles({ name: "face.png", mimeType: "image/png", buffer: await p2.screenshot({ clip: { x: 0, y: 0, width: 200, height: 500 } }) });
   await expect.poll(() => face.evaluate((el) => [(el as any).naturalWidth, (el as any).naturalHeight])).toEqual([256, 256]);
-  await p2.getByRole("link", { name: "ノート" }).first().click();
+  await p2.getByRole("link", { name: "サクノ" }).first().click();
   await expect(p2.locator(".home-foot")).toContainText(next);
   await other.close();
 

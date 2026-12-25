@@ -63,7 +63,7 @@ export default defineConfig({
       configureServer(server) {
         server.middlewares.use("/ca.crt", (_req, res) => {
           res.setHeader("content-type", "application/x-x509-ca-cert");
-          res.setHeader("content-disposition", 'attachment; filename="light-notes-ca.crt"');
+          res.setHeader("content-disposition", 'attachment; filename="sakuno-ca.crt"');
           res.end(tls.ca);
         });
       },
