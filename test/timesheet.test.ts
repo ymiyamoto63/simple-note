@@ -127,7 +127,7 @@ describe("工数管理表に集めた実績", () => {
     const { rows } = evm([["田中", 21, 2, 21]]);
     expect(rows[4]).toMatchObject({ effort: { ac: 3 } });
     expect(rows[4].issues).toContain("handActual");
-    expect(rows[1]).toMatchObject({ effort: { ac: 11 }, logged: null });
+    expect(rows[1]).toMatchObject({ effort: { ac: 11 }, logged: null, issues: ["handUsed"] });
     expect(totalOf(rows, false).ac).toBe(14);
   });
 
