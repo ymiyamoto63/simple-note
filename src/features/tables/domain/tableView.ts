@@ -30,7 +30,7 @@ export function parseNum(raw: string): Num | null {
     neg = true;
     s = s.slice(1);
   }
-  const m = /^([¥$€£]?)([-+−]?)([¥$€£]?)(\d{1,3}(?:,\d{3})+|\d+)?(\.\d+)?([%％円件個人時間日分秒hmkKgG]*|万円|千円)$/.exec(s);
+  const m = /^([¥$€£]?)([-+−]?)([¥$€£]?)(\d{1,3}(?:,\d{3})+|\d+)?(\.\d+)?([%％円件個人時間日分秒hmkKgG]*|万円|千円|人月)$/.exec(s);
   if (!m || (!m[4] && !m[5])) return null;
   const int = (m[4] ?? "0").replace(/,/g, "");
   const frac = m[5] ?? "";
