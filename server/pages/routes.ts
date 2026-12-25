@@ -19,6 +19,14 @@ const places = (v: unknown) =>
     return ws && (typeof position === "number" || position === null) ? [[ws, position]] : [];
   });
 
+/** [名前, ノートブックか] の並び */
+const marks = (v: unknown) =>
+  (Array.isArray(v) ? v.slice(0, 5000) : []).flatMap((x): [string, boolean][] => {
+    const [path, on]: unknown[] = Array.isArray(x) ? x : [];
+    const ws = typeof path === "string" ? normalizeWorkspace(path) : null;
+    return ws && typeof on === "boolean" ? [[ws, on]] : [];
+  });
+
 /** 届いた本文を項目に分けて読む。大きすぎれば null（413 を返す） */
 async function readFields(c: Context<Env>) {
   const text = await c.req.text();
@@ -62,7 +70,7 @@ export function pageRoutes(app: App, db: Db, hub: Hub, dataDir: string) {
   app.post("/api/workspaces", async (c) => {
     const b = await readFields(c);
     if (!b) return c.json({ error: "too large" }, 413);
-    if (db.changeWorkspaces(folders(b.add), folders(b.remove), places(b.order))) hub.broadcast({ type: "changed" });
+    if (db.changeWorkspaces(folders(b.add), folders(b.remove), places(b.order), marks(b.notebooks))) hub.broadcast({ type: "changed" });
     return c.body(null, 204);
   });
 

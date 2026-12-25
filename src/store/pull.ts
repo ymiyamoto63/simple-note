@@ -28,8 +28,8 @@ export function pull(): Promise<void> {
   savedMeanwhile.clear();
   pulling = (async () => {
     try {
-      const { changed, removed, workspaces, workspaceOrder, reset } = await from.pull();
-      if (workspaces) takeKept(workspaces, workspaceOrder ?? []);
+      const { changed, removed, workspaces, workspaceOrder, notebooks, reset } = await from.pull();
+      if (workspaces) takeKept(workspaces, workspaceOrder ?? [], notebooks ?? []);
       applyRemote(changed, reset ? [...removed, ...reconcile(changed, reset.at)] : removed, { reset: !!reset });
       state.firstSyncDone = true;
       state.error = "";

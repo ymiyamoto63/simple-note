@@ -106,6 +106,9 @@ export function buildTree(pages: Iterable<Page>, kept: Iterable<string> = [], or
   return { roots, loose };
 }
 
+/** paths のうち、ノートブック（ワークスペースをまとめて切り替える単位）。印が効くのは一番上の段だけで、中へ入れ子にするとただのワークスペースになる */
+export const notebooksIn = (paths: string[], marked: ReadonlySet<string>) => paths.filter((ws) => parentOf(ws) === null && marked.has(ws));
+
 /** すべてのワークスペースの名前（途中の段も含む）。入力欄の候補に使う */
 export function allWorkspaces(pages: Iterable<Page>, kept: Iterable<string> = []): string[] {
   const set = new Set<string>();

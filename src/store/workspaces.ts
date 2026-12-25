@@ -1,6 +1,6 @@
 import type { Page } from "../../shared/types";
 import { type Spot, allWorkspaces, byWsPlace, droppedInto, folderAfterWorkspaceDeletion, isUnder, lastName, movedFolder, parentOf, reorder } from "../note/workspace";
-import { changeKept, placeKept } from "./kept";
+import { changeKept, markKept, placeKept } from "./kept";
 import { editPage } from "./pages";
 import { scheduleFlush } from "./send";
 import { notify, state } from "./state";
@@ -9,12 +9,14 @@ import { recordUndo } from "./undo";
 /** すべてのワークスペースの名前（空の物と、途中の段も含む） */
 export const workspaces = () => allWorkspaces(state.pages.values(), state.workspaces);
 
-type Order = [string, number | null][];
-const orderOf = (paths: string[]): Order => paths.map((ws) => [ws, state.workspaceOrder.get(ws) ?? null]);
+export type Order = [string, number | null][];
+export const orderOf = (paths: string[]): Order => paths.map((ws) => [ws, state.workspaceOrder.get(ws) ?? null]);
 
-function change(add: Iterable<string>, remove: Iterable<string> = [], order: Order = []) {
+/** 名前の一覧・並び順・ノートブックの印をまとめて変え、送る */
+export function change(add: Iterable<string>, remove: Iterable<string> = [], order: Order = [], marks: [string, boolean][] = []) {
   changeKept(add, remove);
   placeKept(order);
+  markKept(marks);
   notify();
   scheduleFlush();
 }
@@ -26,19 +28,25 @@ export function addWorkspace(ws: string) {
   return true;
 }
 
-/** ws と配下を一覧から外し、to が返す名前に置き換える。follows の物は並び順も引き継ぐ。返り値は外した物とその並び順、新しく増えた物 */
+/** ws と配下を一覧から外し、to が返す名前に置き換える。follows の物は並び順も引き継ぐ。ノートブックの印は付いていく。返り値は外した物とその並び順・印、新しく増えた物 */
 function replace(ws: string, to: (path: string) => string | null | undefined, follows: (path: string) => boolean) {
   const all = workspaces();
   const old = all.filter((x) => isUnder(x, ws));
   const oldOrder = orderOf(old);
+  const oldMarks = old.filter((x) => state.notebooks.has(x)).map((x): [string, boolean] => [x, true]);
   const next = old.flatMap((x) => to(x) ?? []);
+  /** 元からある所と合わさるか。その時は、元からある方の位置と印のまま */
+  const met = (path: string) => all.includes(path) && !old.includes(path);
+  const marks = oldMarks.flatMap(([x]): [string, boolean][] => {
+    const path = to(x);
+    return path && !met(path) ? [[path, true]] : [];
+  });
   const order = oldOrder.flatMap(([x, position]): Order => {
     const path = to(x);
-    const met = path && all.includes(path) && !old.includes(path); // 元からある所と合わさる時は、元からある方の位置のまま
-    return path && !met && position !== null && follows(x) ? [[path, position]] : [];
+    return path && !met(path) && position !== null && follows(x) ? [[path, position]] : [];
   });
-  change(next, old, order);
-  return { old, oldOrder, added: next.filter((x) => !all.includes(x)) };
+  change(next, old, order, marks);
+  return { old, oldOrder, oldMarks, added: next.filter((x) => !all.includes(x)) };
 }
 
 /** ワークスペースの名前を変える（＝配下のページの置き場所を書き換える）。入れ子も一緒に移る。変えたページ数を返す */
@@ -55,7 +63,7 @@ export function renameWorkspace(from: string, to: string) {
 }
 
 /** 同じ段のワークスペース。今の並びの順 */
-const siblings = (parent: string | null) =>
+export const siblings = (parent: string | null) =>
   workspaces()
     .filter((ws) => parentOf(ws) === parent)
     .map((ws) => ({ id: ws, name: lastName(ws), position: state.workspaceOrder.get(ws) ?? null }))
@@ -107,7 +115,7 @@ export function deleteWorkspace(ws: string) {
   const n = done.moved.length;
   recordUndo({
     undo: () => {
-      change(done.old, done.added, done.oldOrder);
+      change(done.old, done.added, done.oldOrder, done.oldMarks);
       for (const [id, place] of done.moved) editPage(id, place, { auto: true });
     },
     redo: () => void (done = remove()),

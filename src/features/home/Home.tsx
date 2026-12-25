@@ -7,7 +7,7 @@ import { toRead } from "../reads/reads";
 import { staleCounts } from "../review/Review";
 import { countOver, countTasks, openTasks } from "../tasks/Tasks";
 import { pickNotes } from "../transfer/importNotes";
-import { newPage } from "../page/newPage";
+import { currentFolder, newPage } from "../page/newPage";
 import { modKey, nameOf, timeAgo } from "../../kit/util";
 import { Icon } from "../../kit/icons";
 
@@ -96,7 +96,7 @@ export function Home({ onOpenPalette }: { onOpenPalette: () => void }) {
           <p>
             <kbd>{modKey}K</kbd> でページを開く・作る。エディタの外なら <kbd>c</kbd> 一打で新規作成。
           </p>
-          <button class="primary" onClick={() => newPage()}>
+          <button class="primary" onClick={() => newPage("", currentFolder())}>
             最初のページを作る
           </button>
           <p class="empty-help">
