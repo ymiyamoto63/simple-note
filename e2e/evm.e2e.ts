@@ -68,6 +68,7 @@ test("工数管理表に EVM の指標が出て、金額に切り替え、推移
   await page.locator('.cm-table [data-r="5"][data-c="6"]').click();
   await page.keyboard.type("8");
   await band.getByRole("button", { name: "この時点を記録" }).click();
+  await expect(page.locator(".toast")).toContainText("の値を記録しました");
   await waitSaved(page);
   await expect.poll(() => saved(page)).toMatch(/\*\*推移の記録\*\*\n\n\| 基準日 .*\n.*\n\| 2026-12-25 \| 60 \| 40 \| 32 \| 37 \| 3,100,000 /);
   await band.getByRole("button", { name: "この時点を記録" }).click();

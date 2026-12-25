@@ -6,6 +6,7 @@ import { readMarks } from "../../../editor/marks";
 import { downloadBlob } from "../../../kit/download";
 import { escapeHtml } from "../../../note/html";
 import { isImeKey } from "../../../kit/ime";
+import { toast } from "../../../kit/toast";
 import { autoColumns, basisOf, evmColumns, type EvmRow, readEvm, round2, totalOf } from "../../evm/domain/evm";
 import { hasRates } from "../../evm/domain/rates";
 import { evmTables, loggedRows, workItems } from "../../evm/domain/timesheet";
@@ -90,7 +91,6 @@ const again = new WeakMap<Element, () => void>();
 export const refreshEvm = (view: EditorView) => view.contentDOM.querySelectorAll(".cm-table-wrap.is-evm").forEach((e) => again.get(e)?.());
 /** 描いた表 → 元のウィジェット */
 const drawn = new WeakMap<HTMLElement, TableWidget>();
-const say = (text: string) => dispatchEvent(new CustomEvent("app-toast", { detail: { text } }));
 const CHEVRON = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>`;
 const PENCIL = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/></svg>`;
 
@@ -537,7 +537,7 @@ export class TableWidget extends WidgetType {
         const { to } = doc.line(c.at);
         view.dispatch({ changes: { from: to, insert: `\n${text}` }, userEvent: "input.table" });
       }
-      say(`${basis.day.getMonth() + 1}/${basis.day.getDate()} の値を${c.remove ? "書き直しました" : "記録しました"}${priced && !known ? "。単価の分からない行があるので、金額は空けています" : ""}`);
+      toast(`${basis.day.getMonth() + 1}/${basis.day.getDate()} の値を${c.remove ? "書き直しました" : "記録しました"}${priced && !known ? "。単価の分からない行があるので、金額は空けています" : ""}`);
     };
     /** 予定表。表は隠すだけにして、同じ行を横棒で見せる */
     let chart: HTMLElement | null = null;
@@ -715,7 +715,7 @@ export class TableWidget extends WidgetType {
         view.focus();
       } else if (cell?.dataset.auto !== undefined) {
         finishCell(view);
-        say("ここは下の作業から自動で出ます。下の作業の行に入れてください");
+        toast("ここは下の作業から自動で出ます。下の作業の行に入れてください");
       } else if (cell) openCell(view, lineOf(Number(cell.dataset.r)), Number(cell.dataset.c));
       else if (isEditingCell(view)) finishCell(view);
     };
