@@ -13,7 +13,7 @@ const COLLEAGUE = "sato";
 const KEY = "light-notes-demo-v4";
 
 type File = { page: Page; trashed: number | null; versions: { id: string; title: string; body: string; author: string; at: number }[] };
-type Db = { files: Record<string, File>; n: number; reads?: ReadAsk[]; me?: Member; workspaces?: string[] };
+type Db = { files: Record<string, File>; n: number; reads?: ReadAsk[]; me?: Member; workspaces?: string[]; workspaceOrder?: [string, number][] };
 
 function seed(): Db {
   const now = Date.now();
@@ -136,10 +136,13 @@ export const mockRemote: Remote = {
     const removed = [...gone];
     dirty.clear();
     gone.clear();
-    return { changed: items.map((f) => f.page), removed, workspaces: kept() };
+    return { changed: items.map((f) => f.page), removed, workspaces: kept(), workspaceOrder: db.workspaceOrder ?? [] };
   },
-  async changeWorkspaces(add, remove) {
+  async changeWorkspaces(add, remove, order) {
     db.workspaces = [...new Set([...kept().filter((ws) => !remove.includes(ws)), ...add])];
+    const now = db.workspaces;
+    const all = new Map<string, number | null>([...(db.workspaceOrder ?? []).filter(([ws]) => !remove.includes(ws)), ...order]);
+    db.workspaceOrder = [...all].flatMap(([ws, at]): [string, number][] => (at !== null && now.includes(ws) ? [[ws, at]] : []));
     persist();
   },
   async save(p, baseEtag) {
