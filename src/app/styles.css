@@ -609,17 +609,30 @@ input:focus-visible, .cm-content:focus-visible { outline: none; }
 .page-layout { position: relative; display: flow-root; }
 .toc.is-open { display: block; position: absolute; top: 48px; right: 0; z-index: 40; width: min(320px, 100%); box-sizing: border-box; max-height: 70vh; overflow-y: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); padding: 8px 4px; }
 @container (min-width: 900px) {
-  .main:has(> .page-layout > .toc) { max-width: 1054px; }
-  .page-layout:has(> .toc) { display: grid; grid-template-columns: minmax(0, 1fr) 210px; gap: 24px; align-items: start; }
-  .toc, .toc.is-open { display: block; position: sticky; top: 96px; right: auto; z-index: auto; width: auto; margin-top: 18px; max-height: calc(100vh - 140px); overflow-y: auto; background: none; border: 0; box-shadow: none; padding: 0; }
-  .toc-toggle { display: none; }
+  .main:has(> .page-layout:not(.is-split) > .toc) { max-width: 1054px; }
+  .page-layout:not(.is-split):has(> .toc) { display: grid; grid-template-columns: minmax(0, 1fr) 210px; gap: 24px; align-items: start; }
+  .page-layout:not(.is-split) > .toc { display: block; position: sticky; top: 96px; right: auto; z-index: auto; width: auto; margin-top: 18px; max-height: calc(100vh - 140px); overflow-y: auto; background: none; border: 0; box-shadow: none; padding: 0; }
+  .page-layout:not(.is-split) .toc-toggle { display: none; }
 }
 /* もっと広い時は、目次を本文の右の余白に置く。本文の列の幅と位置がホームや目次の無いページと同じになり、画面を移っても文章が左右に動かない */
 @container (min-width: 1320px) {
-  .main:has(> .page-layout > .toc) { max-width: 780px; }
-  .page-layout:has(> .toc) { grid-template-columns: minmax(0, 1fr) 0; gap: 0; }
-  .toc, .toc.is-open { width: 210px; margin-left: 40px; }
+  .main:has(> .page-layout:not(.is-split) > .toc) { max-width: 780px; }
+  .page-layout:not(.is-split):has(> .toc) { grid-template-columns: minmax(0, 1fr) 0; gap: 0; }
+  .page-layout:not(.is-split) > .toc { width: 210px; margin-left: 40px; }
 }
+
+/* ---- 左右に並べる（左は記号のままの Markdown、右は整えた表示） ---- */
+/* 右は今までどおり画面ごと、左は画面に留まる枠の中で動く。位置合わせは src/editor/split.ts */
+@media screen {
+  .main:has(> .page-layout.is-split) { max-width: 1680px; }
+  .panes.is-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 44px; align-items: start; }
+  .raw-host { position: sticky; top: 68px; height: calc(100dvh - 80px); overflow: hidden; border: 1px solid var(--line); border-radius: 10px; }
+  .raw-host:focus-within { border-color: var(--field-line-hover); }
+  .raw-host .cm-editor { height: 100%; font-size: 14px; }
+  .raw-host .cm-content { padding: 10px 14px 40vh; font-family: var(--mono); text-autospace: no-autospace; }
+  .raw-host .cm-editor .cm-content .cm-line:has(> br:only-child) { line-height: inherit; }
+}
+@media print { .raw-host { display: none; } }
 .drop-hint { position: fixed; inset: auto 0 24px 0; margin: 0 auto; width: fit-content; z-index: 60; padding: 12px 18px; border-radius: 12px; border: 2px dashed var(--accent); background: var(--accent-soft); color: var(--fg); font-size: 14px; pointer-events: none; }
 
 /* ---- 左メニュー（ワークスペース） ---- */

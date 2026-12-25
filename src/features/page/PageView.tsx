@@ -8,6 +8,7 @@ import { ConflictPanel } from "./ConflictPanel";
 import { useEditor } from "./editorModule";
 import { PageMenu } from "./PageMenu";
 import { useFileDrop } from "./useFileDrop";
+import { useSplit } from "./useSplit";
 import { lazy, Suspense } from "preact/compat";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { isImeKey } from "../../kit/ime";
@@ -116,6 +117,18 @@ export function PageView({ id }: { id: string }) {
   const mod = useEditor();
   const voice = useVoice(mod, viewRef);
 
+  /** 左右に並べている時の、記号のままの側 */
+  const rawHost = useRef<HTMLDivElement>(null);
+  const rawRef = useRef<EditorView | null>(null);
+  /** 並べる・やめるで行の折り返しが変わっても、読んでいた所を保つ */
+  const keepSpot = useRef<(() => void) | null>(null);
+  const { split, wide, label: splitLabel, toggle: toggleSplit } = useSplit(() => {
+    const v = viewRef.current;
+    if (!v || !mod) return;
+    const spot = mod.scrollSpot(v);
+    keepSpot.current = () => viewRef.current === v && mod.restoreSpot(v, spot);
+  });
+
   useEffect(() => {
     const p = state.pages.get(id);
     if (!p || !host.current || !mod) return;
@@ -215,6 +228,19 @@ export function PageView({ id }: { id: string }) {
       viewRef.current = null;
     };
   }, [id, exists, mod]);
+
+  // main のエディタを作った後に動くよう、上の useEffect より下に置く
+  useEffect(() => {
+    const main = viewRef.current;
+    const pair = split && main && rawHost.current && mod ? mod.openSplit(main, rawHost.current, () => titleRef.current?.focus()) : null;
+    rawRef.current = pair?.raw ?? null;
+    keepSpot.current?.();
+    keepSpot.current = null;
+    return () => {
+      pair?.close();
+      rawRef.current = null;
+    };
+  }, [id, exists, mod, split]);
 
   useEffect(() => {
     const onUndo = (e: Event) => viewRef.current && mod?.undoEdit(viewRef.current, (e as CustomEvent<boolean>).detail);
@@ -422,6 +448,11 @@ export function PageView({ id }: { id: string }) {
             <Icon name="mic" />
           </button>
         )}
+        {wide && (
+          <button class={"icon split-toggle" + (split ? " is-on" : "")} title={splitLabel} aria-pressed={split} onClick={toggleSplit}>
+            <Icon name="split" />
+          </button>
+        )}
         {headings.length >= 2 && (
           <button class={"icon toc-toggle" + (tocOpen ? " is-on" : "")} title="目次" aria-expanded={tocOpen} aria-controls="page-toc" onClick={() => setTocOpen(!tocOpen)}>
             <Icon name="toc" />
@@ -541,8 +572,11 @@ export function PageView({ id }: { id: string }) {
         </div>
       )}
       {dragging && <div class="drop-hint">ここに落とすと添付します（PDF・Excel・画像など、100MBまで）。.md は新しいページになります</div>}
-      <div class="editor-host" ref={host} />
-      {mod && <FormatBar view={() => viewRef.current} formats={mod.FORMATS} />}
+      <div class={"panes" + (split ? " is-split" : "")}>
+        {split && <div class="raw-host" ref={rawHost} />}
+        <div class="editor-host" ref={host} />
+      </div>
+      {mod && <FormatBar view={() => (rawRef.current?.hasFocus ? rawRef.current : viewRef.current)} formats={mod.FORMATS} />}
       {page && page.folder !== TEMPLATE_FOLDER && <TeamsTalks folder={page.folder} />}
       <Backlinks page={page} />
       {diagram && <DiagramView svg={diagram} onClose={() => setDiagram(null)} />}
@@ -575,7 +609,7 @@ export function PageView({ id }: { id: string }) {
   );
 
   return (
-    <div class="page-layout">
+    <div class={"page-layout" + (split ? " is-split" : "")}>
       {content}
       {headings.length >= 2 && (
         <nav id="page-toc" class={"toc" + (tocOpen ? " is-open" : "")} aria-label="目次">

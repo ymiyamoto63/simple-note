@@ -393,7 +393,7 @@ export function insertFiles(view: EditorView, files: File[], pos: number) {
   }
 }
 
-function replaceText(view: EditorView, from: string, to: string) {
+export function replaceText(view: EditorView, from: string, to: string) {
   // 別のページへ移った後は、閉じたエディタに書いても保存されない
   if (!view.dom.isConnected) return envOf(view.state).replaceInPage(from, to);
   const at = view.state.doc.toString().indexOf(from);

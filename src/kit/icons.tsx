@@ -12,6 +12,7 @@ const PATHS = {
   overview: "M4 5h7v6H4zM14 5h6v4h-6zM14 12h6v7h-6zM4 14h7v5H4z",
   run: "M8 5l11 7-11 7z",
   toc: "M4 6h11M4 12h16M4 18h9",
+  split: "M4 5h16v14H4zM12 5v14",
   mic: "M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zM6 11a6 6 0 0 0 12 0M12 17v4",
   plus: "M12 5v14M5 12h14",
   minus: "M5 12h14",
