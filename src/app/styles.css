@@ -663,16 +663,23 @@ input:focus-visible, .cm-content:focus-visible { outline: none; }
 .page-layout { position: relative; display: flow-root; }
 .toc.is-open { display: block; position: absolute; top: 48px; right: 0; z-index: 40; width: min(320px, 100%); box-sizing: border-box; max-height: 70vh; overflow-y: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); padding: 8px 4px; }
 @container (min-width: 900px) {
-  .main:has(> .page-layout:not(.is-split) > .toc) { max-width: 1054px; }
-  .page-layout:not(.is-split):has(> .toc) { display: grid; grid-template-columns: minmax(0, 1fr) 210px; gap: 24px; align-items: start; }
-  .page-layout:not(.is-split) > .toc { display: block; position: sticky; top: 96px; right: auto; z-index: auto; width: auto; margin-top: 18px; max-height: calc(100vh - 140px); overflow-y: auto; background: none; border: 0; box-shadow: none; padding: 0; }
-  .page-layout:not(.is-split) .toc-toggle { display: none; }
+  .main:has(> .page-layout:not(.is-split, .is-wide) > .toc) { max-width: 1054px; }
+  .page-layout:not(.is-split, .is-wide):has(> .toc) { display: grid; grid-template-columns: minmax(0, 1fr) 210px; gap: 24px; align-items: start; }
+  .page-layout:not(.is-split, .is-wide) > .toc { display: block; position: sticky; top: 96px; right: auto; z-index: auto; width: auto; margin-top: 18px; max-height: calc(100vh - 140px); overflow-y: auto; background: none; border: 0; box-shadow: none; padding: 0; }
+  .page-layout:not(.is-split, .is-wide) .toc-toggle { display: none; }
 }
 /* もっと広い時は、目次を本文の右の余白に置く。本文の列の幅と位置がホームや目次の無いページと同じになり、画面を移っても文章が左右に動かない */
 @container (min-width: 1320px) {
-  .main:has(> .page-layout:not(.is-split) > .toc) { max-width: 780px; }
-  .page-layout:not(.is-split):has(> .toc) { grid-template-columns: minmax(0, 1fr) 0; gap: 0; }
-  .page-layout:not(.is-split) > .toc { width: 210px; margin-left: 40px; }
+  .main:has(> .page-layout:not(.is-split, .is-wide) > .toc) { max-width: 780px; }
+  .page-layout:not(.is-split, .is-wide):has(> .toc) { grid-template-columns: minmax(0, 1fr) 0; gap: 0; }
+  .page-layout:not(.is-split, .is-wide) > .toc { width: 210px; margin-left: 40px; }
+}
+
+/* ---- 工数管理表のあるページ ---- */
+/* 表を横に送らずに見渡せるよう、画面いっぱいまで使う。目次は場所を取らないようボタンから出し、文章は読みやすい幅のまま */
+@media screen {
+  .main:has(> .page-layout.is-wide) { max-width: 1680px; }
+  .is-wide .cm-editor .cm-content .cm-line { max-width: 780px; }
 }
 
 /* ---- 左右に並べる（左は記号のままの Markdown、右は整えた表示） ---- */

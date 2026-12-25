@@ -15,6 +15,7 @@ import type { EditorView } from "@codemirror/view";
 import type { SavedToggles } from "../../editor/env";
 import { currentAnchor, navigate, pageUrl, setAnchor, setScrollProbe, takeRestore, useAnchor } from "../../kit/router";
 import { onJump, takeJump } from "../../store/jump";
+import { evmTables } from "../evm/domain/timesheet";
 import { findHeading, headingsOf } from "../../note/headings";
 import { copyText } from "../../kit/clipboard";
 import {
@@ -353,6 +354,8 @@ export function PageView({ id }: { id: string }) {
   const [tocOpen, setTocOpen] = useState(false);
   useDismiss(tocOpen, () => setTocOpen(false), ".toc, .toc-toggle");
   const headings = useMemo(() => (page ? headingsOf(page.body) : []), [page?.body]);
+  // 描いた表の有無では決めない。画面の外の表は描かれないので、送るたびに幅が変わってしまう
+  const hasEvm = useMemo(() => !!page?.body.includes("工数") && evmTables(page.body).length > 0, [page?.body]);
 
   const dragging = useFileDrop(id, mod, viewRef);
 
@@ -609,7 +612,7 @@ export function PageView({ id }: { id: string }) {
   );
 
   return (
-    <div class={"page-layout" + (split ? " is-split" : "")}>
+    <div class={"page-layout" + (split ? " is-split" : hasEvm ? " is-wide" : "")}>
       {content}
       {headings.length >= 2 && (
         <nav id="page-toc" class={"toc" + (tocOpen ? " is-open" : "")} aria-label="目次">
