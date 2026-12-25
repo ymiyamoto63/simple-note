@@ -94,7 +94,7 @@ export type Band = {
 };
 /** セルに出す、だれが何時間かけたか */
 export const loggedText = (list: Logged[]) => (list.length ? `${list.map((x) => `${x.who} ${num(x.hours, 2)}時間`).join("、")}（各人の実績表の合計）` : "基準日までの入力はありません");
-export type BandAction = "effort" | "money" | "detail" | "terms" | "record" | "log" | "today" | "clearUsed" | "clearUnused";
+export type BandAction = "effort" | "money" | "detail" | "terms" | "record" | "log" | "today" | "clearUsed" | "clearUnused" | "toHours";
 
 /**
  * 基準日の入力欄。帯は数字が変わるたびに描き直すので、打っている途中で外れないよう、1つを使い続ける。
@@ -153,6 +153,11 @@ export function drawBand(b: Band, input: HTMLInputElement | null, act: (a: BandA
   }
   seg.append(effort, money);
   head.append(tag("span", "cm-evm-unit", `単位：${b.money ? "万円" : b.unit}`));
+  if (!b.money && b.unit !== "人時" && !b.mixed && b.canRecord) {
+    const hours = button("人時に直す", "toHours", "計画工数と実績工数の値を時間に掛け直して、見出しも書き換える（推移の記録も一緒に）");
+    hours.dataset.hours = "";
+    head.append(hours);
+  }
   if (b.filtered) head.append(tag("span", "cm-evm-filtered", "絞り込み中の行だけ"));
   head.append(tag("span", "cm-evm-space"), seg, button(b.detail ? "閉じる" : "詳しく", "detail"));
   const terms = button("用語", "terms", "用語の説明。SPI や EAC などの意味と計算のしかた");

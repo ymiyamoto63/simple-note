@@ -3,6 +3,7 @@ import type { Page } from "../shared/types";
 import { basisOf, basisText, evmColumns, evmTable, isHandIssue, isMoneyIssue, levelOf, metrics, plannedShare, readEvm, round2, totalOf } from "../src/features/evm/domain/evm";
 import { buildRates, rateFor, ratesOf, readSheet, sameRank } from "../src/features/evm/domain/rates";
 import { pointsOf, recordChange, recordColumns } from "../src/features/evm/domain/record";
+import { toHours } from "../src/features/evm/domain/toHours";
 import { TERM_EXAMPLE, TERM_GROUPS } from "../src/features/evm/domain/terms";
 import { splitRow } from "../src/features/tables/domain/table";
 
@@ -89,7 +90,7 @@ describe("工数管理表", () => {
   });
 
   it("開始と終了を計画と実績に分けた表は、計画の日付で計算する", () => {
-    const c = evmColumns(splitRow(evmTable().split("\n")[0]))!;
+    const c = evmColumns(splitRow(evmTable().replaceAll("人時", "人日").split("\n")[0]))!;
     expect(c).toMatchObject({ start: 3, end: 4, doneStart: 5, doneEnd: 6, plan: 7, actual: 8, progress: 9 });
     const split = (a: string, b: string, done = "") => ROWS.map((r) => [...r.slice(0, 5), r[5] && a, r[5] && b, ...r.slice(5, 7), r[5] && (done || r[7])]);
     expect(totalOf(read(split("12/1", ""), c), false)).toEqual(totalOf(read(ROWS), false));
@@ -212,5 +213,32 @@ describe("推移の記録", () => {
   it("ほかの表を記録とみなさない", () => {
     expect(recordColumns(["基準日", "内容"])).toBeNull();
     expect(recordColumns(["PV", "EV", "AC"])).toBeNull();
+  });
+});
+
+describe("人時に直す", () => {
+  const page = (unit: string) => [`| No | 作業 | 担当 | 開始 | 終了 | 計画工数${unit} | 実績工数${unit} | 進捗 |`, "|---|---|---|---|---|---:|---:|---:|", "| 1 | 設計 | | | | | | |", "| 1.1 | 要件 | 佐藤 | 12/7 | 12/11 | 1,000 | 2.5人日 | 100% |", "| 1.2 | 設計 | 佐藤 | 12/7 | 12/11 | 未定 | | 0% |", "", "**推移の記録**", "", "| 基準日 | BAC(人日) | PV(人日) | EV(人日) | AC(人日) | AC(円) |", "|---|---|---|---|---|---|", "| 2026-12-18 | 10 | 8 | 5 | 6.5 | 390,000 |"];
+  const run = (lines: string[], r = rates) => {
+    const next = toHours(lines, 0, r);
+    return lines.map((l, i) => next.get(i) ?? l);
+  };
+  it("計画と実績の値と見出しを一緒に直し、指標の割合は変わらない", () => {
+    const out = run(page("(人日)"));
+    expect(splitRow(out[0]).slice(5, 7)).toEqual(["計画工数(人時)", "実績工数(人時)"]);
+    expect(splitRow(out[3]).slice(3)).toEqual(["12/7", "12/11", "7000", "17.5", "100%"]);
+    expect(splitRow(out[4])[5]).toBe("未定");
+    expect(splitRow(out[8])).toEqual(["基準日", "BAC(人時)", "PV(人時)", "EV(人時)", "AC(人時)", "AC(円)"]);
+    expect(splitRow(out[10])).toEqual(["2026-12-18", "70", "56", "35", "45.5", "390,000"]);
+    const total = (lines: string[], money: boolean) => totalOf(read(lines.slice(2, 5).map(splitRow), evmColumns(splitRow(lines[0]))!), money);
+    expect(metrics(total(out, false)).cpi).toBeCloseTo(metrics(total(page("(人日)"), false)).cpi ?? 0);
+    expect(total(out, true).bac).toBeCloseTo(total(page("(人日)"), true).bac);
+    expect(toHours(out, 0, rates).size).toBe(0); // 2回押しても掛け直さない
+  });
+  it("単位の無い見出しは人日とみなして足し、人月は20人日で直す。混ざった表には触らない", () => {
+    expect(splitRow(run(page(""))[0])[5]).toBe("計画工数(人時)");
+    expect(splitRow(run(page("（人月）"))[0])[5]).toBe("計画工数（人時）");
+    expect(splitRow(run(page("（人月）").map((l) => l.replace("1,000", "0.5")))[3])[5]).toBe("70");
+    expect(splitRow(run(page("(人月)"))[10])[1]).toBe("10"); // 単位の違う記録はそのまま
+    expect(toHours(page("(人日)").map((l) => l.replace("実績工数(人日)", "実績工数(人時)")), 0, rates).size).toBe(0);
   });
 });

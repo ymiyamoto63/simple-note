@@ -2,7 +2,7 @@ import { daysLeft, dayOf } from "../../../../shared/due";
 import { dayOff } from "../../../../shared/holiday";
 import { dayKey } from "../../../note/calendar";
 import { addDays, clean, isUnder, numberDepth, readProgress, readSpan, scheduleColumns, type ScheduleColumns } from "../../schedule/domain/schedule";
-import { parseNum, plain } from "../../tables/domain/tableView";
+import { type Num, parseNum, plain } from "../../tables/domain/tableView";
 import { daysIn, rateFor, type Rates, type Unit } from "./rates";
 
 /**
@@ -134,6 +134,8 @@ export function plannedShare(from: Date, to: Date, basis: Date): number {
 }
 
 const SUFFIX: Record<Unit, RegExp> = { 人日: /^(人?日)?$/, 人時: /^(人時|時間?|h)?$/, 人月: /^(人月)?$/ };
+/** 表の単位の工数として読めるか */
+export const isEffort = (n: Num, unit: Unit) => n.value >= 0 && SUFFIX[unit].test(n.suffix);
 
 const at = (row: string[], c: number) => (c < 0 ? "" : plain(row[c] ?? "").trim());
 
@@ -209,7 +211,7 @@ export function readEvm(rows: string[][], col: EvmColumns, basis: Date, rates: R
       const text = at(row, c);
       if (!text) return null;
       const n = parseNum(text);
-      if (n && n.value >= 0 && SUFFIX[col.unit].test(n.suffix)) return n.value;
+      if (n && isEffort(n, col.unit)) return n.value;
       issues.push("badEffort");
       return null;
     };
@@ -285,14 +287,14 @@ export function basisOf(text: string | null, now = new Date()): { day: Date; bad
 export function evmTable(now = new Date()) {
   const day = (n: number) => dayKey(addDays(now, n));
   const rows = [
-    ["No", "作業", "担当", "計画開始", "計画終了", "実績開始", "実績終了", "計画工数(人日)", "実績工数(人日)", "進捗"],
+    ["No", "作業", "担当", "計画開始", "計画終了", "実績開始", "実績終了", "計画工数(人時)", "実績工数(人時)", "進捗"],
     ["---", "---", "---", "---", "---", "---", "---", "---:", "---:", "---:"],
     ["1", "設計", "", "", "", "", "", "", "", ""],
-    ["1.1", "要件定義", "", day(0), day(6), "", "", "5", "", "0%"],
-    ["1.2", "基本設計", "", day(7), day(16), "", "", "8", "", "0%"],
+    ["1.1", "要件定義", "", day(0), day(6), "", "", "35", "", "0%"],
+    ["1.2", "基本設計", "", day(7), day(16), "", "", "56", "", "0%"],
     ["2", "開発", "", "", "", "", "", "", "", ""],
-    ["2.1", "実装", "", day(17), day(38), "", "", "15", "", "0%"],
-    ["2.2", "テスト", "", day(39), day(48), "", "", "8", "", "0%"],
+    ["2.1", "実装", "", day(17), day(38), "", "", "105", "", "0%"],
+    ["2.2", "テスト", "", day(39), day(48), "", "", "56", "", "0%"],
   ];
   return rows.map((r) => `| ${r.join(" | ")} |`).join("\n");
 }

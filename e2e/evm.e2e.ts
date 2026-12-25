@@ -105,6 +105,18 @@ test("工数管理表に EVM の指標が出て、金額に切り替え、推移
   await band.getByRole("button", { name: "この時点を記録" }).click();
   await expect(page.locator(".cm-trend-line")).toHaveCount(3);
 
+  // 人日の表は、推移の記録ごと人時に直せて、戻せる
+  await band.getByRole("button", { name: "工数", exact: true }).click();
+  await band.getByRole("button", { name: "人時に直す" }).click();
+  await expect(cell(2, 5)).toHaveText("70");
+  await expect(page.locator(".is-evm th").nth(5)).toContainText("計画工数(人時)");
+  await expect(band).toContainText("単位：人時");
+  await expect(page.locator(".cm-trend-line")).toHaveCount(3);
+  await waitSaved(page);
+  expect(await saved(page)).toMatch(/BAC\(人時\)[^]*\| 2026-12-25 \| 490 \|/);
+  await page.locator(".toast").getByRole("button", { name: "元に戻す" }).click();
+  await expect(cell(2, 5)).toHaveText("10");
+
   // 手で書いてある実績工数は、まとめて消せて、戻せる
   await expect(band.locator(".cm-evm-notes")).toContainText("手で書いてある実績工数で計算しています：要件定義、基本設計、実装");
   await band.getByRole("button", { name: "手で書いた値を消す" }).click();
