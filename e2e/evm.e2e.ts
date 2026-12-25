@@ -178,8 +178,8 @@ test("まとめの行は帯になり、担当を引き継ぎ、折りたたみ�
 | 2 | 開発 | | | | | | |
 | 2.1 | 実装 | | 2027-01-11 | 2027-02-01 | 15 | | 0% |`);
   const cell = (r: number, c: number) => page.locator(`.cm-table [data-r="${r}"][data-c="${c}"]`);
-  await expect(cell(1, 3)).toHaveText("12/25");
-  await expect(cell(1, 4)).toHaveText("1/10");
+  await expect(cell(1, 3)).toHaveText("2026-12-25");
+  await expect(cell(1, 4)).toHaveText("2027-01-10");
   await expect(cell(2, 2)).toHaveText(me);
   await expect(cell(5, 2)).toHaveText("");
   await expect(page.locator(".cm-evm-notes")).toContainText("使っていません（下の作業から出しています。消してかまいません）：設計");

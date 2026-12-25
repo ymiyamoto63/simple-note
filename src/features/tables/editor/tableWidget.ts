@@ -231,7 +231,7 @@ export class TableWidget extends WidgetType {
         };
         if (row.whoFrom) set(evm.who, row.who);
         if (row.logged) set(evm.actual, String(round2(row.effort.ac)));
-        if (row.group) for (const j of autoColumns(evm)) set(j, autoText(row, j, (d) => dayKey(d)));
+        if (row.group) for (const j of autoColumns(evm)) set(j, autoText(row, j));
       });
       infos[evm.actual] = columnInfo(body.map((r) => r.cells), evm.actual);
       const names = new Map<string, number>();
@@ -239,14 +239,14 @@ export class TableWidget extends WidgetType {
       return { rates, rows, lost: [...names].map(([label, hours]) => ({ label, hours })), unread: sheets.sheets.filter((s) => s.bad).map((s) => s.who) };
     };
     /** まとめの行に、下の作業から出す値。無ければ空 */
-    const autoText = (row: EvmRow, j: number, day: (d: Date) => string) => {
+    const autoText = (row: EvmRow, j: number) => {
       const { group: g, effort } = row;
       if (!evm || !g) return "";
       if (j === evm.plan) return String(round2(effort.bac));
       if (j === evm.actual) return String(round2(effort.ac));
       if (j === evm.progress) return effort.bac ? percent(effort) : "";
       const d = j === evm.start ? g.start : j === evm.end ? g.end : j === evm.doneStart ? g.doneStart : g.doneEnd;
-      return d ? day(d) : "";
+      return d ? dayKey(d) : "";
     };
     const percent = (s: { ev: number; bac: number }) => (s.bac ? `${Math.round((s.ev / s.bac) * 100)}%` : "—");
     let costs = readRows();
@@ -346,10 +346,9 @@ export class TableWidget extends WidgetType {
         td.classList.add("is-auto");
         td.title = `「${row.whoFrom}」の担当を引き継いでいます。入れると、この行だけ変わります`;
       } else if (row.group && auto.has(j)) {
-        td.textContent = j === evm.plan || j === evm.actual ? amount(j === evm.plan ? row.effort.bac : row.effort.ac, false) : autoText(row, j, (d) => `${d.getMonth() + 1}/${d.getDate()}`);
+        td.textContent = j === evm.plan || j === evm.actual ? amount(j === evm.plan ? row.effort.bac : row.effort.ac, false) : autoText(row, j);
         td.classList.add("is-auto");
-        const day = autoText(row, j, dayKey);
-        td.title = `下の作業から自動で出しています${day ? `（${day}）` : ""}`;
+        td.title = "下の作業から自動で出しています";
         if (written) {
           td.classList.add("is-unused");
           td.textContent ||= "—"; // 押す所が分かるように
