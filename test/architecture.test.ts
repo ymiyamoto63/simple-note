@@ -45,7 +45,7 @@ const FEATURE_USES: Record<string, string[]> = {
   home: ["page", "reads", "review", "tasks", "transfer"],
   notices: ["reads"],
   overview: ["copilot", "page", "tasks", "teams"],
-  page: ["copilot", "diagrams", "files", "history", "reads", "slides", "teams", "transfer", "voice", "workspace"],
+  page: ["copilot", "diagrams", "files", "history", "reads", "slides", "teams", "transfer", "workspace"],
   search: ["copilot", "notices", "page"],
   teams: ["copilot"],
   transfer: ["files"],

@@ -2,7 +2,6 @@ import { Icon } from "../../kit/icons";
 import { useVisible } from "../../kit/useVisible";
 import { openCopilot, sendToCopilot } from "../copilot/window";
 import type { PanelKind } from "../copilot/domain/panels";
-import { useVoice } from "../voice/useVoice";
 import { Backlinks } from "./Backlinks";
 import { ConflictPanel } from "./ConflictPanel";
 import { useEditor } from "./editorModule";
@@ -72,10 +71,9 @@ import { lightForNow } from "../../kit/theme";
 import { FormatBar } from "./FormatBar";
 import { TeamsTalks } from "../teams/TeamsTalks";
 import { useDismiss } from "../../kit/useDismiss";
-import { fitHeight, isMac, isTypingTarget, nameOf } from "../../kit/util";
+import { fitHeight, isTypingTarget, nameOf } from "../../kit/util";
 import { copilotPrompts, copilotUrl, openPromptPage } from "../copilot/promptPage";
 
-const VOICE_KEY = isMac ? "⌘⇧Space" : "Ctrl+Shift+Space";
 /** 最近開いたページの、取り消しの記録（この画面を閉じるまで） */
 const undoStates = new Map<string, unknown>();
 /** 右クリックから最後に Copilot へ渡した部分（ページごと） */
@@ -119,7 +117,6 @@ export function PageView({ id }: { id: string }) {
   }, [exists]);
 
   const mod = useEditor();
-  const voice = useVoice(mod, viewRef);
 
   /** 左右に並べている時の、記号のままの側 */
   const rawHost = useRef<HTMLDivElement>(null);
@@ -225,7 +222,6 @@ export function PageView({ id }: { id: string }) {
     });
     const unwatch = watchPresence(id, () => Date.now() - lastTyped < 30_000);
     return () => {
-      voice.stop();
       mod.finishCell(view); // 書きかけの表のセルを捨てない
       setScrollProbe(null);
       unsub();
@@ -454,16 +450,6 @@ export function PageView({ id }: { id: string }) {
             <span class="presence-dot" />
             {editors.map((e) => nameOf(e.name)).join("、")}さんが編集中
           </span>
-        )}
-        {voice.status !== "unavailable" && (
-          <button
-            class={"icon" + (voice.listening ? " is-rec" : "")}
-            title={voice.listening ? "音声入力を止める（Esc）" : `音声入力（${VOICE_KEY}）音声は端末の外に出しません`}
-            aria-pressed={voice.listening}
-            onClick={voice.toggle}
-          >
-            <Icon name="mic" />
-          </button>
         )}
         {wide && (
           <button class={"icon split-toggle" + (split ? " is-on" : "")} title={splitLabel} aria-pressed={split} onClick={toggleSplit}>

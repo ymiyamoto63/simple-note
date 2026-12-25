@@ -792,11 +792,6 @@ body.side-resizing, body.side-resizing * { cursor: col-resize !important; user-s
 .format-bar button { flex: 1 0 auto; min-width: 48px; height: 42px; padding: 0 8px; border: 0; border-radius: 8px; background: none; font-size: 13px; white-space: nowrap; }
 .format-bar button:active { background: var(--accent-soft); }
 
-/* 音声入力 */
-.icon.is-rec { color: #e5484d; background: color-mix(in srgb, #e5484d 12%, transparent); animation: rec-pulse 1.4s ease-in-out infinite; }
-@keyframes rec-pulse { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, #e5484d 18%, transparent); } }
-.cm-voice-interim { color: var(--muted); text-decoration: underline dotted; text-underline-offset: 3px; }
-@media (prefers-reduced-motion: reduce) { .icon.is-rec { animation: none; } }
 .row-icon:has(.ic[fill="currentColor"]) { color: var(--accent); }
 .side-head.is-drop { border-radius: 6px; background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
 
