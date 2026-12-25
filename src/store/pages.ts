@@ -9,6 +9,7 @@ import { renameLinks } from "../note/links";
 import { type Spot, byPlace, reorder } from "../note/workspace";
 import { peopleOf } from "../../shared/people";
 import { indexSoon, toSearchDoc } from "./indexing";
+import { changeKept } from "./kept";
 import { markMine } from "./mine";
 import { indexDocs } from "./search";
 import { scheduleFlush } from "./send";
@@ -80,6 +81,7 @@ export function createPage(init: Partial<Pick<Page, "id" | "title" | "body" | "f
     updatedAt: now,
   };
   putPage(p);
+  if (p.folder) changeKept([p.folder]);
   markMine(p.id);
   putOutbox({ id: p.id, baseEtag: null, baseTitle: "", baseBody: "", rev: 1 });
   state.saveState = "pending";
@@ -169,6 +171,7 @@ export function editPage(id: string, patch: Partial<Pick<Page, "title" | "body" 
   const onlyOrder = Object.keys(patch).every((k) => k === "position");
   const next: Page = { ...cur, ...patch, ...(onlyOrder ? {} : { updatedAt: Date.now(), updatedBy: state.me }) };
   putPage(next);
+  if (next.folder && next.folder !== cur.folder) changeKept([next.folder]);
   if (!opts.auto && (patch.body !== undefined || patch.title !== undefined)) markMine(id);
   const o = state.outbox.get(id);
   const auto = !!opts.auto && (!o || !!o.auto);

@@ -4,7 +4,7 @@
  * - 変更は即メモリと IndexedDB に入れ、outbox に積んで少し止まったらサーバーへ送る（send.ts）
  * - 他の人の変更は、サーバーからの「変わった」の合図か定期確認で、サーバーの差分を取りに行く（pull.ts）
  */
-export { type Notice, state, subscribe, getTick, getWorkspaceTick, getReferenceTick, notify, subscribePage } from "./state";
+export { type Notice, state, subscribe, getTick, getWorkspaceTick, getReferenceTick, hasUnsent, notify, subscribePage } from "./state";
 export { recordUndo, undo, redo } from "./undo";
 export { pins, hiddenTotals, isWatched, setWatched, markMine, touchRecent, loadToggles, saveToggles } from "./mine";
 export { markNoticesRead, unreadCount } from "./notices";
@@ -14,7 +14,7 @@ export { saveNow, unsavedPages, retrySave, chooseVersion } from "./send";
 export { pull } from "./pull";
 export { deletePage, restorePage, listTrash, purgePage } from "./trash";
 export { checkTask, people, createPage, copyPages, movePages, resetOrder, editPage, reviseBody, replaceInPage, restoreFromHistory } from "./pages";
-export { renameWorkspace, deleteWorkspace } from "./workspaces";
+export { workspaces, addWorkspace, renameWorkspace, deleteWorkspace } from "./workspaces";
 export { backlinksOf, mentionsOf } from "./links";
 export { TEMPLATE_FOLDER } from "../../shared/tasks";
 export { templates, fillTemplate } from "./templates";

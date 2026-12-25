@@ -46,6 +46,13 @@ export function normalizeWorkspace(s: string | null | undefined): string | null 
   return parts.length ? cut(parts.join("/"), 100).replace(/[\s/]+$/, "") : null;
 }
 
+/** 「開発/設計/API」→ ["開発", "開発/設計", "開発/設計/API"] */
+export function ancestors(path: string | null): string[] {
+  if (!path) return [];
+  const parts = path.split("/");
+  return parts.map((_, i) => parts.slice(0, i + 1).join("/"));
+}
+
 /** ワークスペースをファイルの置き場所にする: 「開発/設計」→「開発/設計/」。各段はファイル名に使える文字だけにする */
 export function dirFor(workspace: string | null): string {
   if (!workspace) return "";

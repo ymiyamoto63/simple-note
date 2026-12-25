@@ -3,6 +3,7 @@
  * 本番と同じ Remote の約束（版の番号での競合検知・版履歴・ゴミ箱・変更の合図）で動く。
  * データはこの端末の localStorage にだけ残る。
  */
+import { ancestors } from "../../shared/frontmatter";
 import type { Member, Page, ReadAsk, TrashItem, VersionMeta } from "../../shared/types";
 import type { LiveHandlers, Remote, SaveResult } from "../store/remote/types";
 import { SAMPLE_PAGES } from "./samples";
@@ -12,7 +13,7 @@ const COLLEAGUE = "sato";
 const KEY = "light-notes-demo-v4";
 
 type File = { page: Page; trashed: number | null; versions: { id: string; title: string; body: string; author: string; at: number }[] };
-type Db = { files: Record<string, File>; n: number; reads?: ReadAsk[]; me?: Member };
+type Db = { files: Record<string, File>; n: number; reads?: ReadAsk[]; me?: Member; workspaces?: string[] };
 
 function seed(): Db {
   const now = Date.now();
@@ -43,6 +44,9 @@ const persist = () => {
     /* noop */
   }
 };
+
+/** 残しておくワークスペース。覚え始める前のデータでは、ページのある所から作る */
+const kept = () => (db.workspaces ??= [...new Set(Object.values(db.files).flatMap((f) => (f.trashed ? [] : ancestors(f.page.folder))))]);
 
 const me = () => db.me ?? YOU;
 
@@ -132,7 +136,11 @@ export const mockRemote: Remote = {
     const removed = [...gone];
     dirty.clear();
     gone.clear();
-    return { changed: items.map((f) => f.page), removed };
+    return { changed: items.map((f) => f.page), removed, workspaces: kept() };
+  },
+  async changeWorkspaces(add, remove) {
+    db.workspaces = [...new Set([...kept().filter((ws) => !remove.includes(ws)), ...add])];
+    persist();
   },
   async save(p, baseEtag) {
     await wait(120);
