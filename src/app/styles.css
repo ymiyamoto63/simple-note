@@ -261,6 +261,11 @@ input:focus-visible, .cm-content:focus-visible { outline: none; }
 .copilot-panel .copilot-field input { width: auto; height: 34px; margin: 0; }
 .copilot-field select { max-width: 260px; }
 .recap-input { min-height: 160px; max-height: 45vh; font-size: 14px; }
+.meeting-row > label { flex: 1; min-width: 220px; }
+.meeting-row small { display: block; font-size: 12px; }
+.meeting-row select { width: 200px; }
+.meeting-rest { white-space: pre-wrap; }
+.ask details.copilot-panel > summary { margin-top: 0; color: var(--fg); font-size: 14px; }
 .copilot-panel summary { width: fit-content; margin-top: 8px; color: var(--muted); font-size: 13px; cursor: pointer; }
 .copilot-panel .copilot-points { min-height: 170px; border-style: solid; line-height: 1.6; }
 .copilot-preview { max-height: 50vh; margin-top: 8px; padding: 4px 14px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
