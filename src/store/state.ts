@@ -50,6 +50,10 @@ export const state = {
   workspaceOrder: new Map<string, number>(),
   /** まだサーバーに届いていない位置の変更。null は名前の順に戻した物 */
   workspaceMoves: new Map<string, number | null>(),
+  /** ノートブックの印が付いたワークスペース。効くのは一番上の段だけ（note/workspace.ts の notebooksIn）。変えるのは kept.ts だけ */
+  notebooks: new Set<string>(),
+  /** まだサーバーに届いていない、ノートブックの印の付け外し */
+  notebookChanges: new Map<string, boolean>(),
   recent: [] as { id: string; at: number }[],
   /** 自分が書いたことのあるページ（更新のお知らせの対象）。この端末だけに覚える */
   mine: new Set<string>(),
@@ -82,7 +86,7 @@ const ownReferenceChanges = new Map<string, number>();
 export const getWorkspaceTick = () => workspaceTick;
 export const workspacesChanged = () => void workspaceTick++;
 
-export const unsentWorkspaces = () => state.workspaceChanges.size > 0 || state.workspaceMoves.size > 0;
+export const unsentWorkspaces = () => state.workspaceChanges.size > 0 || state.workspaceMoves.size > 0 || state.notebookChanges.size > 0;
 /** まだサーバーに届いていない変更があるか */
 export const hasUnsent = () => state.outbox.size > 0 || unsentWorkspaces();
 

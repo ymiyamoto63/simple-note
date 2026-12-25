@@ -35,7 +35,7 @@ async function api(path: string, init: RequestInit = {}) {
 async function changes(since: number) {
   const res = await api(`/api/pages?since=${since}`, { signal: AbortSignal.timeout(PULL_TIMEOUT) });
   noteVersion(res.headers.get("x-app-version"));
-  return (await res.json()) as { pages: Page[]; removed: string[]; workspaces?: string[]; workspaceOrder?: [string, number][]; seq: number; epoch?: { id: string; at: number } };
+  return (await res.json()) as { pages: Page[]; removed: string[]; workspaces?: string[]; workspaceOrder?: [string, number][]; notebooks?: string[]; seq: number; epoch?: { id: string; at: number } };
 }
 
 /** ログイン・プロファイルの API。断られた時は、サーバーが返した文をそのまま画面に出す */
@@ -82,7 +82,7 @@ export const serverRemote: Remote = {
     epoch = j.epoch?.id ?? null;
     idb.kvSet(SEQ_KEY, seq);
     idb.kvSet(EPOCH_KEY, epoch);
-    return { changed: j.pages, removed: j.removed, workspaces: j.workspaces, workspaceOrder: j.workspaceOrder, reset };
+    return { changed: j.pages, removed: j.removed, workspaces: j.workspaces, workspaceOrder: j.workspaceOrder, notebooks: j.notebooks, reset };
   },
   async save(p, baseEtag, keep): Promise<SaveResult> {
     const res = await api(`/api/pages/${p.id}`, {
@@ -98,8 +98,8 @@ export const serverRemote: Remote = {
   async trash(p) {
     await api(`/api/pages/${p.id}`, { method: "DELETE", signal: AbortSignal.timeout(SEND_TIMEOUT) });
   },
-  async changeWorkspaces(add, remove, order) {
-    await api("/api/workspaces", { method: "POST", signal: AbortSignal.timeout(SEND_TIMEOUT), headers: { "content-type": "application/json" }, body: JSON.stringify({ add, remove, order }) });
+  async changeWorkspaces(add, remove, order, notebooks) {
+    await api("/api/workspaces", { method: "POST", signal: AbortSignal.timeout(SEND_TIMEOUT), headers: { "content-type": "application/json" }, body: JSON.stringify({ add, remove, order, notebooks }) });
   },
   async restore(id) {
     const res = await api(`/api/trash/${id}/restore`, { method: "POST" });

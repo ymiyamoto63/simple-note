@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { Page } from "../../../shared/types";
 import { normalizeWorkspace } from "../../../shared/frontmatter";
 import { navigate } from "../../kit/router";
-import { addWorkspace, copyPages, deletePage, deleteWorkspace, getWorkspaceTick, movePages, moveWorkspace, recordUndo, renameWorkspace, resetOrder, resetWorkspaceOrder, restorePage, state, undo, workspaces } from "../../store";
+import { addWorkspace, copyPages, currentNotebook, deletePage, deleteWorkspace, getWorkspaceTick, movePages, moveWorkspace, notebooks, recordUndo, renameWorkspace, resetOrder, resetWorkspaceOrder, restorePage, setNotebook, showNotebook, state, TEMPLATE_FOLDER, undo, workspaces } from "../../store";
 import { importNotes, pickNotes } from "../transfer/importNotes";
 import { ancestors } from "../../../shared/frontmatter";
 import { type Spot, type WsNode, buildTree, droppedInto, isUnder, lastName, movedFolder, parentOf, summaryPath } from "../../note/workspace";
@@ -18,7 +18,8 @@ import { toast } from "../../kit/toast";
 import { useDone } from "../../kit/useDone";
 import { isMac, isTypingTarget } from "../../kit/util";
 import { NameInput } from "./NameInput";
-import { WsMenu, type WsMenuAt } from "./WsMenu";
+import { NotebookDialog } from "./NotebookDialog";
+import { WsMenu, type WsMenuAt, type WsMenuItem } from "./WsMenu";
 
 /** 未分類（ワークスペースなし）の開閉に使うキー。ワークスペース名には使えない文字 */
 const LOOSE = "\u0000";
@@ -35,6 +36,8 @@ const find = (nodes: WsNode[], path: string): WsNode | undefined => {
   const n = nodes.find((x) => isUnder(path, x.path));
   return !n || n.path === path ? n : find(n.children, path);
 };
+/** 行の「＋」「⋯」と、見出しのノートブックの切り替え */
+type MenuKind = "make" | "more" | "switch";
 /** 手で並べたページがあるか */
 const ordered = (pages: Page[]) => pages.some((p) => typeof p.position === "number");
 const join = (parent: string | null, name: string) => (parent ? `${parent}/${name}` : name);
@@ -59,6 +62,11 @@ export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId
   useStore(getWorkspaceTick);
   const tick = getWorkspaceTick();
   const tree = useMemo(() => buildTree(state.pages.values(), state.workspaces, state.workspaceOrder), [tick]);
+  /** 見ているノートブック。null は「すべて」 */
+  const book = currentNotebook();
+  const bookNode = book ? find(tree.roots, book) : undefined;
+  /** 左メニューの一番上に並べる物。ノートブックを見ている間は、その中身だけ */
+  const roots = book ? (bookNode?.children ?? []) : tree.roots;
   const [open, setOpen] = useState(loadOpen);
   const [more, setMore] = useState(new Set<string>());
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -67,7 +75,9 @@ export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId
   /** 子ワークスペースの名前を入れている親 */
   const [addingIn, setAddingIn] = useState<string | null>(null);
   /** 行の「＋」（作る物を選ぶ）か「⋯」のメニューを開いているワークスペースと、出す位置 */
-  const [menu, setMenu] = useState<(WsMenuAt & { kind: "make" | "more" }) | null>(null);
+  const [menu, setMenu] = useState<(WsMenuAt & { kind: MenuKind }) | null>(null);
+  /** ノートブックを作る・入れる小窓。into は入れる先で、null なら新しく作る */
+  const [booking, setBooking] = useState<{ into: string | null } | null>(null);
   /** 選んだページの移動先を選ぶメニュー */
   const [moving, setMoving] = useState<WsMenuAt | null>(null);
   const [drop, setDrop] = useState<Drop | null>(null);
@@ -81,7 +91,14 @@ export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId
   const [picked, setPicked] = useState<string | null>(null);
   const [copied, markCopied] = useDone();
   const [clipboard, setClipboard] = useState(new Set<string>());
-  const [pasteDestination, setPasteDestination] = useState<string | null>(null);
+  const [pickedDestination, setPasteDestination] = useState<string | null>(null);
+  // 見えていない所へは貼り付けない
+  const pasteDestination = book && !isUnder(pickedDestination, book) ? book : pickedDestination;
+  // 切り替えて見えなくなったページを、選んだまま動かしたり消したりしないように
+  useEffect(() => {
+    setSelected(new Set());
+    setPicked(null);
+  }, [book]);
 
   const current = currentId ? state.pages.get(currentId) : undefined;
   // 開いたページのワークスペースは自動で開く
@@ -103,6 +120,9 @@ export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId
 
   /** 中に作るワークスペースの名前の欄を出す。閉じた中にあっても見えるように、親まで開く */
   const askChild = (parent: string) => {
+    const now = currentNotebook();
+    if (parent === now) return setAdding("head");
+    if (now && !isUnder(parent, now)) showNotebook(null);
     setAddingIn(parent);
     setOpen((now) => {
       const next = new Set([...now, ...ancestors(parent)]);
@@ -119,14 +139,17 @@ export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId
         const here = currentFolder();
         return [
           { label: "ワークスペースを追加", keys, run: () => (onShow(), setAdding("head")) },
-          ...(here ? [{ label: `「${here}」の中にワークスペースを追加`, keys: `${keys} 入れ子`, run: () => (onShow(), askChild(here)) }] : []),
+          { label: "ノートブックを作る", keys: "notebook のーとぶっく まとめる グループ 追加 作成", run: () => setBooking({ into: null }) },
+          ...(currentNotebook() ? [{ label: "すべてのワークスペースを表示", keys: "notebook のーとぶっく 切り替え きりかえ ノートブック", run: () => (onShow(), showNotebook(null)) }] : []),
+          ...notebooks().filter((ws) => ws !== currentNotebook()).map((ws) => ({ label: `${ws} に切り替える`, hint: "ノートブック", keys: "ノートブック notebook のーとぶっく きりかえ", run: () => (onShow(), showNotebook(ws)) })),
+          ...(here && here !== currentNotebook() ? [{ label: `「${here}」の中にワークスペースを追加`, keys: `${keys} 入れ子`, run: () => (onShow(), askChild(here)) }] : []),
         ];
       }),
     [onShow],
   );
 
   /** 行のボタンの下にメニューを出す。同じボタンをもう一度押すと閉じる */
-  const toggleMenu = (e: MouseEvent & { currentTarget: HTMLElement }, path: string, kind: "make" | "more") => {
+  const toggleMenu = (e: MouseEvent & { currentTarget: HTMLElement }, path: string, kind: MenuKind) => {
     e.stopPropagation();
     const r = e.currentTarget.getBoundingClientRect();
     setMenu(menu?.path === path && menu.kind === kind ? null : { path, kind, x: r.left, y: r.bottom + 4, from: e.currentTarget });
@@ -150,6 +173,7 @@ export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId
     if (open.has(from)) next.add(to);
     setOpen(next);
     saveOpen(next);
+    if (book === from) showNotebook(to);
   };
 
   /** ドラッグした所へワークスペースを移すか、同じ段の中で並べ替える */
@@ -181,10 +205,11 @@ export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId
     if (name) move(from, join(parentOf(from), name));
   };
 
+  const kindOf = (ws: string) => (notebooks().includes(ws) ? "ノートブック" : "ワークスペース");
   const removeWorkspace = async (ws: string) => {
     const empty = !workspaces().some((x) => x.startsWith(ws + "/")) && ![...state.pages.values()].some((p) => p.folder === ws);
     const text = empty ? "中にページはありません。" : "中のページと子ワークスペースは残り、一段上へ移ります。";
-    if (!(await confirmRemove({ title: `ワークスペース「${ws}」を削除しますか？`, text, ok: "削除" }))) return;
+    if (!(await confirmRemove({ title: `${kindOf(ws)}「${ws}」を削除しますか？`, text, ok: "削除" }))) return;
     const n = deleteWorkspace(ws);
     setOpen((now) => {
       const next = new Set([...now].filter((p) => p !== ws && !p.startsWith(ws + "/")));
@@ -372,9 +397,9 @@ export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId
       const n = nodes.filter((x) => x.path !== moving).at(-1);
       return allow(n ? { folder: parent, at: { id: n.path, after: true } } : { folder: parent });
     };
-    if (el.closest(".side-head")) return allow({ folder: null });
+    if (el.closest(".side-head")) return allow({ folder: book });
     const path = el.closest<HTMLElement>("[data-node]")?.dataset.node;
-    if (path === undefined) return el.closest(".ws-add, .ws-node") ? last(null, tree.roots) : null; // 一覧の下は、一番上の段の最後
+    if (path === undefined) return el.closest(".ws-add, .ws-node") ? last(book, roots) : null; // 一覧の下は、一番上に並ぶ物の最後
     const node = find(tree.roots, path);
     if (!node || (moving && isUnder(path, moving))) return null;
     const row = el.closest("[data-ws]");
@@ -570,6 +595,7 @@ export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId
               }}
             >
               <span class={"ws-caret" + (isOpen ? " is-open" : "")}><Icon name="chevron" size={12} /></span>
+              {state.notebooks.has(n.path) && parentOf(n.path) === null && <Icon name="book" size={14} />}
               <span class="ws-name">{n.name}</span>
               <span class="ws-count">{n.total}</span>
             </button>
@@ -607,7 +633,23 @@ export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId
     );
   };
 
-  const nameNew = <NameInput initial="" placeholder="新しいワークスペースの名前" onDone={(v) => (v === null ? setAdding(null) : add(null, v))} />;
+  /** 開いているページがあるノートブック */
+  const home = notebooks().find((ws) => isUnder(current?.folder ?? null, ws)) ?? null;
+
+  /** ⋯ メニューの、ノートブックの操作 */
+  const notebookItems = (ws: string): WsMenuItem[] => {
+    const parent = parentOf(ws);
+    if (notebooks().includes(ws))
+      return [
+        ...(ws === book ? [] : [{ label: "このノートブックに切り替える", run: () => showNotebook(ws) }]),
+        { label: "ワークスペースを入れる…", run: () => setBooking({ into: ws }) },
+        { label: "ノートブックをやめて、ワークスペースに戻す", run: () => setNotebook(ws, false) },
+      ];
+    if (parent === null) return ws === TEMPLATE_FOLDER ? [] : [{ label: "ノートブックにする", run: () => (setNotebook(ws, true), toast(`「${ws}」をノートブックにしました。左メニューの上で切り替えられます`)) }];
+    return notebooks().includes(parent) ? [{ label: "ノートブックから出す", run: () => dropWorkspace(ws, null) }] : [];
+  };
+
+  const nameNew = <NameInput initial="" placeholder="新しいワークスペースの名前" onDone={(v) => (v === null ? setAdding(null) : add(book, v))} />;
 
   return (
     <nav ref={navRef} class="sidebar" aria-label="ワークスペース" onKeyDown={handleSidebarKeyDown} onDragOver={onDragOver} onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setDrop(null)} onDrop={onDrop} onDragEnd={endDrag}>
@@ -635,17 +677,54 @@ export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId
         <Icon name="list" size={16} />
         決定事項
       </a>
-      <div class={"side-head" + (drag?.ws && drop && !drop.at && !drop.folder ? " is-drop" : "")} title="ワークスペースをここへドラッグすると一番上の段に戻ります">
-        <span>ワークスペース</span>
+      {renaming !== null && renaming === book ? (
+        <NameInput initial={book} onDone={(v) => (v === null ? setRenaming(null) : rename(book, v))} />
+      ) : (
+      <div
+        class={"side-head" + (drop && !drop.at && drop.folder === book && (drag?.ws || book) ? " is-drop" : "")}
+        data-ws={book ?? undefined}
+        title={book ? undefined : "ワークスペースをここへドラッグすると一番上の段に戻ります"}
+      >
+        <button
+          class={"side-switch ws-more-act" + (book ? " is-notebook" : "")}
+          title="ノートブックを切り替える"
+          aria-label={`ノートブックを切り替える（今は${book ? `「${book}」` : "すべて"}）`}
+          aria-haspopup="menu"
+          aria-expanded={menu?.kind === "switch"}
+          onClick={(e) => toggleMenu(e, "", "switch")}
+        >
+          {book && <Icon name="book" size={16} />}
+          <span class="ws-name">{book ?? "ワークスペース"}</span>
+          <Icon name="chevron" size={12} />
+        </button>
         <div class="side-head-actions">
           {clipboard.size > 0 && (
             <button class="ws-text-act" title={`選択したペースト先へ貼り付け（${isMac ? "⌘" : "Ctrl"}+V）`} aria-label="ペースト先へ貼り付け" onClick={pasteCopied}>ペースト</button>
+          )}
+          {book && (
+            <button
+              class="ws-act is-visible ws-more-act"
+              title="名前の変更・削除など"
+              aria-label={`ノートブック「${book}」のメニュー`}
+              aria-haspopup="menu"
+              aria-expanded={menu?.path === book && menu.kind === "more"}
+              onClick={(e) => toggleMenu(e, book, "more")}
+            >
+              <Icon name="more" size={15} />
+            </button>
           )}
           <button class="ws-act is-visible" title="ワークスペースを追加" onClick={() => setAdding("head")}>
             <Icon name="plus" size={15} />
           </button>
         </div>
       </div>
+      )}
+      {book && current && !isUnder(current.folder, book) && (
+        <p class="side-away">
+          開いているページは{home ? `ノートブック「${home}」` : "このノートブックの外"}にあります。
+          <button type="button" onClick={() => showNotebook(home)}>{home ? "切り替える" : "すべてを表示"}</button>
+        </p>
+      )}
       {selected.size > 0 && (
         <div class="ws-select-bar" role="group" aria-label="選んだページの操作">
           <span class="ws-selected-count">{selected.size}件</span>
@@ -683,8 +762,10 @@ export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId
         </div>
       )}
       {adding === "head" && nameNew}
+      {book && !roots.length && !bookNode?.pages.length && !adding && <p class="side-empty">このノートブックは、まだ空です。</p>}
       {!tree.roots.length && !adding && <p class="side-empty">ページを案件やチームごとに分ける置き場所（フォルダ）です。</p>}
-      {tree.roots.map(node)}
+      {roots.map(node)}
+      {book && bookNode && pageLinks(book, bookNode.pages)}
       {adding === "foot" ? (
         nameNew
       ) : (
@@ -694,7 +775,7 @@ export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId
         </button>
       )}
       {/* 未分類が空でも、ページをつかんでいる間は落とせるように出す */}
-      {(tree.loose.length > 0 || !!drag?.ids.length) && (
+      {!book && (tree.loose.length > 0 || !!drag?.ids.length) && (
         <div class={"ws-node" + (!drag?.ws && drop && !drop.at && !drop.folder ? " is-drop" : "")}>
           <div data-ws="" class={"ws-row is-loose" + (!drag && pasteDestination === null && clipboard.size > 0 ? " is-paste-target" : "")} onClick={() => {
             setPasteDestination(null);
@@ -726,6 +807,30 @@ export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId
           items={[...workspaces().map((ws) => ({ label: ws, run: () => (moveTo([...selected], ws), expand(ws)) })), { label: "未分類（ワークスペースから外す）", run: () => (moveTo([...selected], null), expand(null)) }]}
         />
       )}
+      {menu?.kind === "switch" && (
+        <WsMenu
+          at={menu}
+          onClose={() => setMenu(null)}
+          items={[
+            { label: "すべて", checked: !book, run: () => showNotebook(null) },
+            ...notebooks().map((ws) => ({ label: ws, checked: ws === book, run: () => showNotebook(ws) })),
+            { label: "ノートブックを作る…", line: true, run: () => setBooking({ into: null }) },
+          ]}
+        />
+      )}
+      {booking && (
+        <NotebookDialog
+          into={booking.into}
+          order={tree.roots.map((n) => n.path)}
+          onClose={() => setBooking(null)}
+          onDone={(ws, n) => {
+            setBooking(null);
+            onShow();
+            showNotebook(ws);
+            toast(booking.into ? `「${ws}」に${n}個のワークスペースを入れました` : `ノートブック「${ws}」を作りました`, { label: "元に戻す", run: () => void undo() });
+          }}
+        />
+      )}
       {menu?.kind === "make" && (
         <WsMenu
           at={menu}
@@ -747,7 +852,8 @@ export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId
             ...([...state.workspaceOrder.keys()].some((ws) => parentOf(ws) === parentOf(menu.path)) ? [{ label: "同じ段のワークスペースを名前の順に戻す", run: () => resetWorkspaceOrder(parentOf(menu.path)) }] : []),
             { label: "この中にワークスペースを作る", run: () => askChild(menu.path) },
             { label: "この中に Markdown を取り込む", run: () => pickNotes(menu.path) },
-            { label: "ワークスペースを削除", danger: true, run: () => (menu.from.focus(), void removeWorkspace(menu.path)) },
+            ...notebookItems(menu.path),
+            { label: `${kindOf(menu.path)}を削除`, danger: true, run: () => (menu.from.focus(), void removeWorkspace(menu.path)) },
           ]}
         />
       )}

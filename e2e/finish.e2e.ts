@@ -14,7 +14,7 @@ test("新しい版が配られると案内が出て、切り替えると消え�
   await page.reload();
   await expect(page.locator(".update-bar")).toContainText("新しい版があります");
   newer = false;
-  await page.getByRole("button", { name: "切り替える" }).click();
+  await page.locator(".update-bar").getByRole("button", { name: "切り替える" }).click();
   await expect(page.locator(".home")).toBeVisible();
   await expect(page.locator(".update-bar")).toHaveCount(0);
 });

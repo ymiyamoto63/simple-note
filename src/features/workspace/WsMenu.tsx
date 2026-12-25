@@ -1,11 +1,15 @@
 import { createPortal } from "preact/compat";
 import { useLayoutEffect, useRef } from "preact/hooks";
+import { Icon } from "../../kit/icons";
 import { useDismiss } from "../../kit/useDismiss";
 
 export type WsMenuAt = { path: string; x: number; y: number; from: HTMLElement };
 
+/** checked は選ぶメニューの項目で、今選んでいる物なら true。line なら上に区切り線を引く */
+export type WsMenuItem = { label: string; danger?: boolean; checked?: boolean; line?: boolean; run: () => void };
+
 /** ワークスペースの行の「＋」「⋯」などのメニュー。左メニューの幅で切れないように、画面の一番外側に出す */
-export function WsMenu({ at, items, onClose }: { at: WsMenuAt; items: { label: string; danger?: boolean; run: () => void }[]; onClose: () => void }) {
+export function WsMenu({ at, items, onClose }: { at: WsMenuAt; items: WsMenuItem[]; onClose: () => void }) {
   const el = useRef<HTMLDivElement>(null);
   useDismiss(
     true,
@@ -41,18 +45,20 @@ export function WsMenu({ at, items, onClose }: { at: WsMenuAt; items: { label: s
         all[(all.indexOf(document.activeElement as HTMLButtonElement) + step + all.length) % all.length]?.focus();
       }}
     >
-      {items.map((it) => (
+      {items.map((it, i) => (
         <button
-          key={it.label}
+          key={i}
           type="button"
-          role="menuitem"
-          class={it.danger ? "danger" : ""}
+          role={it.checked === undefined ? "menuitem" : "menuitemradio"}
+          aria-checked={it.checked}
+          class={(it.danger ? "danger" : "") + (it.line ? " has-line" : "")}
           onClick={() => {
             onClose();
             it.run();
           }}
         >
           {it.label}
+          {it.checked && <Icon name="done" size={14} />}
         </button>
       ))}
     </div>,

@@ -19,12 +19,14 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("../src/store", () => ({
-  state: { workspaceOrder: new Map<string, number>(), pages: mocks.pages },
+  state: { workspaceOrder: new Map<string, number>(), notebooks: new Set<string>(), pages: mocks.pages },
   getWorkspaceTick: () => 0,
   subscribe: () => () => {},
   deletePage: mocks.deletePage,
   deleteWorkspace: mocks.deleteWorkspace,
   workspaces: () => ["開発", "開発/設計"],
+  notebooks: () => [],
+  currentNotebook: () => null,
   restorePage: mocks.restorePage,
   copyPages: mocks.copyPages,
   recordUndo: mocks.recordUndo,
