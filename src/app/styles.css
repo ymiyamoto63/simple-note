@@ -967,7 +967,22 @@ body.side-resizing, body.side-resizing * { cursor: col-resize !important; user-s
 .cm-table th.is-calc, .cm-table td.is-calc { text-align: right; white-space: nowrap; }
 .cm-table th.is-calc { color: var(--muted); }
 .cm-table td.is-calc { background: color-mix(in srgb, var(--soft) 55%, transparent); color: var(--muted); }
-.cm-table tr.is-group > td { font-weight: 600; }
+/* まとめの行は帯に。薄い字は、下の作業から出した値と、引き継いだ担当 */
+.cm-table tr.is-group > td { border-left-color: transparent; border-right-color: transparent; background: var(--soft); font-weight: 600; }
+.cm-table td.is-auto, .cm-table tr.is-group > td.is-auto, .cm-table tr.is-group > td.is-calc { color: var(--muted); font-weight: 400; white-space: nowrap; }
+.cm-table tr.is-group > td[data-auto] { cursor: default; }
+.cm-table td.is-unused { text-decoration: underline dotted var(--warn); text-underline-offset: 4px; }
+.is-evm .cm-table td.is-name { padding-left: calc(8px + var(--depth, 0) * 18px); }
+.is-evm .cm-table td.is-name.is-editing { padding-left: 0; }
+.cm-fold { margin: -4px 2px -4px -4px; padding: 5px; border: 0; border-radius: 5px; background: none; color: var(--muted); line-height: 0; vertical-align: 1px; cursor: pointer; }
+.cm-fold:hover { background: var(--line); color: var(--fg); }
+.cm-fold[aria-expanded="false"] svg { transform: rotate(-90deg); }
+.cm-group-count { margin-left: 6px; color: var(--muted); font-size: 12px; font-weight: 400; white-space: nowrap; }
+.is-evm .cm-table .cm-under-add > td { padding: 0; }
+.cm-under-add button { padding: 4px 8px 4px calc(8px + var(--depth, 0) * 18px); border: 0; background: none; color: var(--muted); font-size: 13px; cursor: pointer; }
+.cm-under-add button:hover { color: var(--fg); text-decoration: underline; }
+@media (pointer: coarse) { .cm-fold { padding: 14px; margin: -12px -4px -12px -12px; } .cm-under-add button { min-height: 40px; } }
+@media print { .cm-under-add, .cm-fold { display: none; } }
 /* 作業ごとの SPI・CPI まで横に送らずに見えるよう、詰めて並べる */
 .is-evm .cm-table th, .is-evm .cm-table td { padding: 7px 8px; }
 .is-evm .cm-table th[data-col] { position: relative; max-width: 6.5em; white-space: normal; }

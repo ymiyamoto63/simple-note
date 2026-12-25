@@ -1,11 +1,13 @@
 import type { Text } from "@codemirror/state";
 import { type EditorView, WidgetType } from "@codemirror/view";
 import { editorEnv } from "../../../editor/env";
+import { dayKey } from "../../../note/calendar";
 import { readMarks } from "../../../editor/marks";
 import { downloadBlob } from "../../../kit/download";
 import { escapeHtml } from "../../../note/html";
 import { isImeKey } from "../../../kit/ime";
-import { basisOf, evmColumns, readEvm, round2, totalOf } from "../../evm/domain/evm";
+import { toast } from "../../../kit/toast";
+import { autoColumns, basisOf, evmColumns, type EvmRow, readEvm, round2, totalOf } from "../../evm/domain/evm";
 import { hasRates } from "../../evm/domain/rates";
 import { evmTables, loggedRows, workItems } from "../../evm/domain/timesheet";
 import { pointsOf, recordChange, recordColumns } from "../../evm/domain/record";
@@ -64,13 +66,13 @@ function inlineHtml(s: string) {
  * 表の見え方（並べ替え・絞り込み・集計の種類）。本文には書かず、開いている間だけ覚える。
  * 編集して描き直しても同じ見え方を保つよう、見出しと「同じ見出しの何個目か」で見分ける。
  */
-type TableViewState = { sort: { col: number; dir: 1 | -1 } | null; filter: string; agg: Record<number, AggKind>; rowAgg: AggKind; filterOpen: boolean; schedule: boolean; scroll: number | null; money: boolean; detail: boolean };
+type TableViewState = { sort: { col: number; dir: 1 | -1 } | null; filter: string; agg: Record<number, AggKind>; rowAgg: AggKind; filterOpen: boolean; schedule: boolean; scroll: number | null; money: boolean; detail: boolean; /** 閉じているまとめの行 */ folded: Set<string> };
 const tableViews = new WeakMap<EditorView, Map<string, TableViewState>>();
 function viewStateFor(view: EditorView, key: string): TableViewState {
   let m = tableViews.get(view);
   if (!m) tableViews.set(view, (m = new Map()));
   let st = m.get(key);
-  if (!st) m.set(key, (st = { sort: null, filter: "", agg: {}, rowAgg: "sum", filterOpen: false, schedule: false, scroll: null, money: false, detail: false }));
+  if (!st) m.set(key, (st = { sort: null, filter: "", agg: {}, rowAgg: "sum", filterOpen: false, schedule: false, scroll: null, money: false, detail: false, folded: new Set() }));
   return st;
 }
 
@@ -89,7 +91,7 @@ const again = new WeakMap<Element, () => void>();
 export const refreshEvm = (view: EditorView) => view.contentDOM.querySelectorAll(".cm-table-wrap.is-evm").forEach((e) => again.get(e)?.());
 /** 描いた表 → 元のウィジェット */
 const drawn = new WeakMap<HTMLElement, TableWidget>();
-const say = (text: string) => dispatchEvent(new CustomEvent("app-toast", { detail: { text } }));
+const CHEVRON = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>`;
 const PENCIL = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/></svg>`;
 
 export class TableWidget extends WidgetType {
@@ -210,16 +212,36 @@ export class TableWidget extends WidgetType {
       const nth = tables.findIndex((t) => t.line === doc.lineAt(tableFrom(wrap)).number - 1);
       const { rows: logged, lost } = loggedRows(workItems(tables), sheets.byTarget.get(env.pageId) ?? [], nth, basis.day);
       const rows = readEvm(body.map((r) => r.src.map((c) => c.text)), evm, basis.day, rates, undefined, logged);
-      // 並べ替え・絞り込み・書き出しにも、集めた実績を使う
+      // 並べ替え・絞り込み・書き出しにも、集めた実績・引き継いだ担当・まとめの行の合計を使う
       body.forEach((r, i) => {
-        if (rows[i]?.logged) r.cells = Array.from({ length: Math.max(r.src.length, evm.actual + 1) }, (_, j) => (j === evm.actual ? String(round2(rows[i]?.effort.ac ?? 0)) : (r.src[j]?.text ?? "")));
-        else r.cells = r.src.map((c) => c.text);
+        r.cells = r.src.map((c) => c.text);
+        const row = rows[i];
+        if (!row) return;
+        const set = (c: number, text: string) => {
+          if (c < 0) return;
+          while (r.cells.length <= c) r.cells.push("");
+          r.cells[c] = text;
+        };
+        if (row.whoFrom) set(evm.who, row.who);
+        if (row.logged) set(evm.actual, String(round2(row.effort.ac)));
+        if (row.group) for (const j of autoColumns(evm)) set(j, autoText(row, j, (d) => dayKey(d)));
       });
       infos[evm.actual] = columnInfo(body.map((r) => r.cells), evm.actual);
       const names = new Map<string, number>();
       if (nth === 0) for (const e of lost) names.set(e.label, (names.get(e.label) ?? 0) + e.hours);
       return { rates, rows, lost: [...names].map(([label, hours]) => ({ label, hours })), unread: sheets.sheets.filter((s) => s.bad).map((s) => s.who) };
     };
+    /** まとめの行に、下の作業から出す値。無ければ空 */
+    const autoText = (row: EvmRow, j: number, day: (d: Date) => string) => {
+      const { group: g, effort } = row;
+      if (!evm || !g) return "";
+      if (j === evm.plan) return String(round2(effort.bac));
+      if (j === evm.actual) return String(round2(effort.ac));
+      if (j === evm.progress) return effort.bac ? percent(effort) : "";
+      const d = j === evm.start ? g.start : j === evm.end ? g.end : j === evm.doneStart ? g.doneStart : g.doneEnd;
+      return d ? day(d) : "";
+    };
+    const percent = (s: { ev: number; bac: number }) => (s.bac ? `${Math.round((s.ev / s.bac) * 100)}%` : "—");
     let costs = readRows();
     /** 工数管理表の1行。まとめる行は、下の作業の合計 */
     const costOf = (r: (typeof body)[number]) => {
@@ -282,6 +304,70 @@ export class TableWidget extends WidgetType {
       if (st.sort) shown = sortRows(shown, st.sort.col, st.sort.dir, infos[st.sort.col]?.numeric ?? false);
       return shown;
     };
+    const auto = new Set(evm ? autoColumns(evm) : []);
+    const foldKey = (i: number) => (evm ? `${body[i]?.src[evm.no]?.text ?? ""}\n${body[i]?.src[evm.name]?.text ?? ""}` : "");
+    /** 並べ替えや絞り込みの間は、行の親子が崩れるので、字下げも折りたたみもしない */
+    const isTree = () => !!costs && !st.sort && !st.filter;
+    /** 工数管理表のセルの見せ方。まとめの行は帯にして、入れない所には下の作業から出した値を薄く出す */
+    const drawEvmCell = (td: HTMLElement, i: number, j: number, text: string) => {
+      const row = costs?.rows[i];
+      if (!evm || !row) return;
+      const written = text.trim();
+      if (j === evm.name) {
+        td.classList.add("is-name");
+        if (isTree()) td.style.setProperty("--depth", String(Math.min(row.parents.length, 4)));
+        if (!row.group) return;
+        if (isTree()) {
+          const open = !st.folded.has(foldKey(i));
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "cm-fold";
+          b.dataset.act = "fold";
+          b.dataset.group = String(i);
+          b.title = open ? "下の作業を隠す" : "下の作業を出す";
+          b.setAttribute("aria-label", `${row.name}：${b.title}`);
+          b.setAttribute("aria-expanded", String(open));
+          b.innerHTML = CHEVRON;
+          td.prepend(b);
+        }
+        const n = document.createElement("span");
+        n.className = "cm-group-count";
+        n.textContent = `${row.group.count}件`;
+        td.append(n);
+      } else if (j === evm.who && !written && row.whoFrom) {
+        td.innerHTML = inlineHtml(row.who);
+        td.classList.add("is-auto");
+        td.title = `「${row.whoFrom}」の担当を引き継いでいます。入れると、この行だけ変わります`;
+      } else if (row.group && auto.has(j)) {
+        td.textContent = j === evm.plan || j === evm.actual ? amount(j === evm.plan ? row.effort.bac : row.effort.ac, false) : autoText(row, j, (d) => `${d.getMonth() + 1}/${d.getDate()}`);
+        td.classList.add("is-auto");
+        const day = autoText(row, j, dayKey);
+        td.title = `下の作業から自動で出しています${day ? `（${day}）` : ""}`;
+        if (written) {
+          td.classList.add("is-unused");
+          td.textContent ||= "—"; // 押す所が分かるように
+          td.title += `。書いてある「${written}」は使っていません。押すと消せます`;
+        } else td.dataset.auto = "";
+      }
+    };
+    /** 「設計に作業を足す」の行。まとめの行の、最後の作業の下に出す */
+    const addRows = (i: number) =>
+      (costs?.rows ?? []).flatMap((g, k) => {
+        if (g.group?.add?.row !== i || st.folded.has(foldKey(k))) return [];
+        const tr = document.createElement("tr");
+        tr.className = "cm-under-add";
+        const td = document.createElement("td");
+        td.colSpan = ncol + calcHeads(st.money).length;
+        const b = document.createElement("button");
+        b.type = "button";
+        b.dataset.act = "addUnder";
+        b.dataset.group = String(k);
+        b.textContent = `＋ ${g.name}に作業を足す`;
+        b.style.setProperty("--depth", String(Math.min(g.parents.length + 1, 4)));
+        td.append(b);
+        tr.append(td);
+        return [tr];
+      });
     const render = () => {
       const shown = visible();
       tbody.textContent = "";
@@ -289,6 +375,9 @@ export class TableWidget extends WidgetType {
         const tr = document.createElement("tr");
         const look = looks.get(r);
         const cost = costOf(r);
+        const at = body.indexOf(r);
+        // 閉じていても、ページ内検索に当たった行は出す
+        if (isTree() && costs?.rows[at]?.parents.some((p) => st.folded.has(foldKey(p))) && !look?.hits.some(Boolean)) continue;
         tr.className = [look?.row, cost?.kind === "group" && "is-group"].filter(Boolean).join(" ");
         for (let j = 0; j < ncol; j++) {
           const c = r.src[j];
@@ -296,14 +385,11 @@ export class TableWidget extends WidgetType {
           if (look?.hits[j]) td.className = "is-hit";
           td.innerHTML = inlineHtml(c?.text ?? "");
           td.style.textAlign = aligns[j] ?? (infos[j]?.numeric ? "right" : "left");
-          td.dataset.r = String(body.indexOf(r) + 1);
+          td.dataset.r = String(at + 1);
           td.dataset.c = String(j);
           markTerms(td, view);
-          // まとめる行の空のセルには、下の作業の合計を薄く出す
-          if (evm && cost?.kind === "group" && !c?.text.trim() && (j === evm.plan || j === evm.actual || j === evm.progress)) {
-            td.classList.add("is-calc");
-            td.textContent = j === evm.progress ? percent(cost.effort) : amount(j === evm.plan ? cost.effort.bac : cost.effort.ac, false);
-          } else if (j === evm?.actual && cost?.logged) {
+          drawEvmCell(td, at, j, c?.text ?? "");
+          if (j === evm?.actual && cost?.logged) {
             td.classList.add("is-calc", "is-logged");
             td.textContent = amount(cost.effort.ac, false);
             td.title = loggedText(cost.logged);
@@ -322,6 +408,7 @@ export class TableWidget extends WidgetType {
           tr.appendChild(td);
         }
         tbody.appendChild(tr);
+        if (editable && isTree()) tbody.append(...addRows(at));
       }
       htr.querySelectorAll<HTMLElement>("th[data-col]").forEach((th, j) => {
         const dir = st.sort?.col === j ? st.sort.dir : 0;
@@ -375,7 +462,6 @@ export class TableWidget extends WidgetType {
       renderPlan(shown);
       renderEvm(shown);
     };
-    const percent = (s: { ev: number; bac: number }) => (s.bac ? `${Math.round((s.ev / s.bac) * 100)}%` : "—");
     const shownCosts = (shown: typeof body) => {
       const list = shown.flatMap((r) => costs?.rows[body.indexOf(r)] ?? []);
       return { list, effort: totalOf(list, false), money: totalOf(list, true) };
@@ -451,7 +537,7 @@ export class TableWidget extends WidgetType {
         const { to } = doc.line(c.at);
         view.dispatch({ changes: { from: to, insert: `\n${text}` }, userEvent: "input.table" });
       }
-      say(`${basis.day.getMonth() + 1}/${basis.day.getDate()} の値を${c.remove ? "書き直しました" : "記録しました"}${priced && !known ? "。単価の分からない行があるので、金額は空けています" : ""}`);
+      toast(`${basis.day.getMonth() + 1}/${basis.day.getDate()} の値を${c.remove ? "書き直しました" : "記録しました"}${priced && !known ? "。単価の分からない行があるので、金額は空けています" : ""}`);
     };
     /** 予定表。表は隠すだけにして、同じ行を横棒で見せる */
     let chart: HTMLElement | null = null;
@@ -463,7 +549,7 @@ export class TableWidget extends WidgetType {
       planBtn.textContent = on ? "表に戻る" : "予定表";
       planBtn.title = on ? "" : "開始と終了の列を、横棒の予定表で見る（本文は変わりません）";
       if (!on) return;
-      const s = readSchedule(shown.map((r) => r.cells), plan);
+      const s = readSchedule(shown.map((r) => (costOf(r)?.kind === "group" ? r.cells.map((c, j) => (auto.has(j) ? "" : c)) : r.cells)), plan);
       if (s) chart = drawSchedule(s);
       else {
         chart = document.createElement("div");
@@ -511,7 +597,26 @@ export class TableWidget extends WidgetType {
       const first = () => view.state.doc.lineAt(tableFrom(wrap)).number;
       const lineOf = (row: number) => first() + (row ? row + 1 : 0);
       const act = target.closest<HTMLElement>("[data-act]")?.dataset.act;
+      if (act === "fold") {
+        const k = foldKey(Number(target.closest<HTMLElement>("[data-group]")?.dataset.group));
+        if (!st.folded.delete(k)) st.folded.add(k);
+        finishCell(view); // 書きかけがあれば、ここで描き直される
+        if (wrap.isConnected) render();
+        view.requestMeasure();
+        return;
+      }
+      if (act === "addUnder") {
+        const add = costs?.rows[Number(target.closest<HTMLElement>("[data-group]")?.dataset.group)]?.group?.add;
+        if (!evm || !add) return;
+        const row = add.row + 2;
+        const at = { line: lineOf(row - 1), col: evm.name };
+        finishCell(view);
+        changeTable(view, () => ({ kind: "insertRow", row, cells: new Map([[evm.no, add.no]]) }), () => [row, evm.name], at);
+        return;
+      }
       if (act) {
+        // 閉じたまとめの行の下に足すと、足した行が見えない
+        if (act === "addRow") st.folded.clear();
         const end = { line: lineOf(body.length), col: ncol - 1 };
         if (act === "addRow") changeTable(view, () => ({ kind: "insertRow", row: body.length + 1 }), (_r, _c, rows) => [rows, 0], end);
         else if (act === "addCol") changeTable(view, () => ({ kind: "insertCol", col: ncol }), (_r, _c, _n, cols) => [0, cols - 1], end);
@@ -542,7 +647,10 @@ export class TableWidget extends WidgetType {
         st.schedule = false;
         render();
         view.requestMeasure();
-        if (editable && plan) openCell(view, lineOf(Number(row.dataset.row)), plan.start);
+        if (editable && plan) {
+          const n = Number(row.dataset.row);
+          openCell(view, lineOf(n), costs?.rows[n - 1]?.group ? plan.name : plan.start);
+        }
         return;
       }
       const headEdit = target.closest<HTMLElement>(".cm-th-edit")?.closest<HTMLElement>("th");
@@ -605,6 +713,9 @@ export class TableWidget extends WidgetType {
       if (!editable) {
         view.dispatch({ selection: { anchor: tableFrom(wrap) }, userEvent: "select.pointer" });
         view.focus();
+      } else if (cell?.dataset.auto !== undefined) {
+        finishCell(view);
+        toast("ここは下の作業から自動で出ます。下の作業の行に入れてください");
       } else if (cell) openCell(view, lineOf(Number(cell.dataset.r)), Number(cell.dataset.c));
       else if (isEditingCell(view)) finishCell(view);
     };

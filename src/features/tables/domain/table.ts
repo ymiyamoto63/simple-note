@@ -170,7 +170,7 @@ const buildGrid = (g: Grid) =>
     .join("\n");
 
 /** row は 0 が見出し、1 からが中身の行 */
-export type TableOp = { kind: "insertRow"; row: number } | { kind: "deleteRow"; row: number } | { kind: "insertCol"; col: number } | { kind: "deleteCol"; col: number } | { kind: "paste"; row: number; col: number; cells: string[][] };
+export type TableOp = { kind: "insertRow"; row: number; /** 列の番号 → 入れておく文字 */ cells?: Map<number, string> } | { kind: "deleteRow"; row: number } | { kind: "insertCol"; col: number } | { kind: "deleteCol"; col: number } | { kind: "paste"; row: number; col: number; cells: string[][] };
 
 /** 行・列の追加と削除、Excel の範囲の貼り付け。できない操作（見出しや最後の列の削除）なら元のまま返す */
 export function editTable(source: string, op: TableOp): string {
@@ -180,7 +180,7 @@ export function editTable(source: string, op: TableOp): string {
   if (op.kind === "insertRow" || op.kind === "deleteRow") {
     // 見出しの下の区切り線があるので、中身の1行目は lines[2]
     if (op.row < 1) return source;
-    if (op.kind === "insertRow") lines.splice(op.row + 1, 0, `${g.indent}|${"  |".repeat(cols)}`);
+    if (op.kind === "insertRow") lines.splice(op.row + 1, 0, `${g.indent}|${g.header.map((_h, i) => (op.cells?.get(i) ? ` ${textToCell(op.cells.get(i) ?? "")} |` : "  |")).join("")}`);
     else lines.splice(op.row + 1, 1);
     return lines.join("\n");
   }

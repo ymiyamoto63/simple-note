@@ -105,6 +105,24 @@ describe("工数管理表", () => {
     expect(rows.map((r) => r.effort.bac)).toEqual([3, 3, 0, 4, 4]);
   });
 
+  it("まとめの行の担当を、担当が空の下の行に引き継ぐ。単価にも使う", () => {
+    const rows = read([["1", "設計", "田中", "", "", "", "", ""], ["1.1", "A", "", "12/1", "12/2", "3", "", ""], ["1.2", "B", "佐藤", "12/1", "12/2", "3", "", ""], ["1.3", "C", "", "", "", "", "", ""], ["1.3.1", "D", "", "12/1", "12/2", "1", "", ""], ["2", "E", "", "12/1", "12/2", "1", "", ""]]);
+    expect(rows.map((r) => [r.who, r.whoFrom])).toEqual([["田中", ""], ["田中", "設計"], ["佐藤", ""], ["田中", "設計"], ["田中", "設計"], ["", ""]]);
+    expect(rows[1].money?.bac).toBe(120_000);
+    expect(rows[1].issues).toEqual([]);
+    expect(rows.map((r) => r.parents)).toEqual([[], [0], [0], [0], [0, 3], []]);
+    expect(rows.map((r) => r.group?.add ?? null)).toEqual([{ row: 4, no: "1.4" }, null, null, { row: 4, no: "1.3.2" }, null, null]);
+  });
+
+  it("まとめの行の期間は下の作業から出し、書いてある日付は使わず知らせる", () => {
+    const c = evmColumns(splitRow(evmTable().split("\n")[0]))!;
+    const make = (...b: string[]) => read([["1", "設計", "", "11/1", "12/25", "11/1", "", "", "", ""], ["1.1", "A", "", "2026-12-25", "2026-12-31", "2026-12-24", "2026-12-28", "5", "", "100%"], ["1.2", "B", "", "2027-01-01", "2027-01-10", ...b, "8", "", ""]], c)[0];
+    const d = (y: number, m: number, day: number) => new Date(y, m - 1, day);
+    expect(make("", "").group).toEqual({ count: 2, start: d(2026, 12, 25), end: d(2027, 1, 10), doneStart: d(2026, 12, 24), doneEnd: null, add: { row: 2, no: "1.3" } });
+    expect(make("2027-01-02", "2027-01-09").group?.doneEnd).toEqual(d(2027, 1, 9));
+    expect(make("", "").issues).toEqual(["both"]);
+  });
+
   it("割れない指標は出さない", () => {
     expect(metrics({ bac: 10, pv: 0, ev: 0, ac: 0 })).toMatchObject({ spi: null, cpi: null, eac: null, vac: null, tcpi: 1 });
     expect(metrics({ bac: 10, pv: 10, ev: 0, ac: 12 })).toMatchObject({ spi: 0, cpi: 0, eac: null, tcpi: null });
