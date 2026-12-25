@@ -1,5 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import type { Page, PageFile } from "../../../shared/types";
+import { confirmRemove } from "../../kit/confirmRemove";
 import { errorText } from "../../kit/errorText";
 import { pageFiles, removeFile } from "../../store";
 import { toast } from "../../kit/toast";
@@ -22,8 +23,14 @@ export function Attachments({ page, onClose }: { page: Page; onClose: () => void
 
   const remove = async (f: PageFile) => {
     const label = f.label || f.name;
-    const others = f.others ? `\nほかの${f.others}ページでも使っていて、そちらでも開けなくなります。` : "";
-    if (!confirm(`「${label}」を完全に消しますか？ 元に戻せません。${others}\nバックアップなどのコピーからも、次の回に消えます。すでに開いた人の端末には残ることがあります。`)) return;
+    const others = f.others ? `ほかの${f.others}ページでも使っていて、そちらでも開けなくなります。` : "";
+    const yes = await confirmRemove({
+      title: `「${label}」を完全に消しますか？`,
+      final: `元に戻せません。${others}`,
+      text: "バックアップなどのコピーからも、次の回に消えます。すでに開いた人の端末には残ることがあります。",
+      ok: "完全に消す",
+    });
+    if (!yes) return;
     setBusy(f.name);
     try {
       await removeFile(page.id, f.name);

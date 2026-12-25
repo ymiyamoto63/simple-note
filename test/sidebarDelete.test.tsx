@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   navigate: vi.fn(),
   toast: vi.fn(),
   onNavigate: vi.fn(),
+  confirm: vi.fn(),
   isMac: false,
 }));
 
@@ -34,6 +35,7 @@ vi.mock("../src/kit/router", () => ({ navigate: mocks.navigate }));
 vi.mock("../src/features/page/newPage", () => ({ newPage: vi.fn() }));
 vi.mock("../src/kit/toast", () => ({ toast: mocks.toast }));
 vi.mock("../src/kit/util", () => ({ get isMac() { return mocks.isMac; }, isTypingTarget: () => false }));
+vi.mock("../src/kit/confirmRemove", () => ({ confirmRemove: mocks.confirm }));
 
 import { Sidebar } from "../src/features/workspace/Sidebar";
 
@@ -43,7 +45,7 @@ const page = (id: string, folder: string | null, etag: string | null = "1"): Pag
 
 describe("左メニューからの削除", () => {
   let host: HTMLDivElement;
-  let confirm: ReturnType<typeof vi.fn>;
+  const { confirm } = mocks;
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -56,8 +58,7 @@ describe("左メニューからの削除", () => {
     mocks.restorePage.mockResolvedValue("表示中");
     mocks.deleteWorkspace.mockReturnValue(2);
     localStorage.setItem("ws-open", JSON.stringify(["開発", "開発/設計", "\u0000"]));
-    confirm = vi.fn();
-    vi.stubGlobal("confirm", confirm);
+    confirm.mockReset();
     host = document.createElement("div");
     document.body.appendChild(host);
     act(() => render(<Sidebar currentId="表示中" onShow={() => {}} onNavigate={mocks.onNavigate} onResize={() => {}} />, host));
@@ -68,27 +69,29 @@ describe("左メニューからの削除", () => {
     host.remove();
     localStorage.clear();
     vi.restoreAllMocks();
-    vi.unstubAllGlobals();
   });
+
+  /** 押した後、確認の答えが届いて処理が終わるまで待つ */
+  const settle = (fn: () => void) => act(async () => fn());
 
   const click = (label: string) => {
     const button = host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
     expect(button).not.toBeNull();
-    act(() => button!.click());
+    return settle(() => button!.click());
   };
 
   /** ワークスペースの ⋯ メニューから選ぶ。メニューは画面の一番外側に出る */
-  const choose = (ws: string, label: string) => {
-    click(`ワークスペース「${ws}」のメニュー`);
+  const choose = async (ws: string, label: string) => {
+    await click(`ワークスペース「${ws}」のメニュー`);
     const item = [...document.querySelectorAll<HTMLButtonElement>(".ws-menu button")].find((b) => b.textContent === label)!;
-    act(() => item.click());
+    await settle(() => item.click());
     expect(document.querySelector(".ws-menu")).toBeNull();
   };
 
-  it("キャンセルしたページやワークスペースは削除しない", () => {
-    confirm.mockReturnValue(false);
-    click("「表示中」を削除");
-    choose("開発/設計", "ワークスペースを削除");
+  it("キャンセルしたページやワークスペースは削除しない", async () => {
+    confirm.mockResolvedValue(false);
+    await click("「表示中」を削除");
+    await choose("開発/設計", "ワークスペースを削除");
     expect(confirm).toHaveBeenCalledTimes(2);
     expect(mocks.deletePage).not.toHaveBeenCalled();
     expect(mocks.deleteWorkspace).not.toHaveBeenCalled();
@@ -96,9 +99,9 @@ describe("左メニューからの削除", () => {
   });
 
   it("表示中のページは確認後に削除し、元に戻せる", async () => {
-    confirm.mockReturnValue(true);
-    click("「表示中」を削除");
-    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("ゴミ箱へ移動"));
+    confirm.mockResolvedValue(true);
+    await click("「表示中」を削除");
+    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ text: expect.stringContaining("ゴミ箱へ移動") }));
     expect(mocks.deletePage).toHaveBeenCalledWith("表示中");
     expect(mocks.recordUndo).toHaveBeenCalledOnce();
     expect(mocks.navigate).toHaveBeenCalledWith("/", true);
@@ -109,15 +112,15 @@ describe("左メニューからの削除", () => {
     expect(mocks.restorePage).toHaveBeenCalledWith("表示中");
   });
 
-  it("別ページの削除では表示中のページから移動しない", () => {
-    confirm.mockReturnValue(true);
-    click("「別ページ」を削除");
+  it("別ページの削除では表示中のページから移動しない", async () => {
+    confirm.mockResolvedValue(true);
+    await click("「別ページ」を削除");
     expect(mocks.deletePage).toHaveBeenCalledWith("別ページ");
     expect(mocks.navigate).not.toHaveBeenCalled();
     expect(mocks.onNavigate).not.toHaveBeenCalled();
   });
 
-  it("複数ページを選択してディレクトリへペーストできる", () => {
+  it("複数ページを選択してディレクトリへペーストできる", async () => {
     mocks.copyPages.mockReturnValue([page("コピー1", "開発"), page("コピー2", "開発")]);
     const selectA = host.querySelector<HTMLButtonElement>('button[aria-label="「表示中」を選択"]')!;
     const selectB = host.querySelector<HTMLButtonElement>('button[aria-label="「別ページ」を選択"]')!;
@@ -134,7 +137,7 @@ describe("左メニューからの削除", () => {
     expect(mocks.copyPages).toHaveBeenCalledWith(["表示中", "別ページ"], "開発");
   });
 
-  it("Ctrl+クリックで複数選択し Ctrl+C と Ctrl+V でコピー・ペーストする", () => {
+  it("Ctrl+クリックで複数選択し Ctrl+C と Ctrl+V でコピー・ペーストする", async () => {
     mocks.copyPages.mockReturnValue([page("コピー1", null), page("コピー2", null)]);
     const linkA = host.querySelector<HTMLAnchorElement>('a[href="/p/表示中"]')!;
     const linkB = host.querySelector<HTMLAnchorElement>('a[href="/p/別ページ"]')!;
@@ -191,57 +194,57 @@ describe("左メニューからの削除", () => {
     expect(mocks.onNavigate).toHaveBeenCalledOnce();
   });
 
-  it("未保存ページは復元できないことを確認する", () => {
-    confirm.mockReturnValue(true);
-    click("「未保存」を削除");
-    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("元に戻せません"));
+  it("未保存ページは復元できないことを確認する", async () => {
+    confirm.mockResolvedValue(true);
+    await click("「未保存」を削除");
+    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ final: expect.stringContaining("元に戻せません") }));
     expect(mocks.deletePage).toHaveBeenCalledWith("未保存");
     expect(mocks.toast.mock.calls[0][1]).toBeUndefined();
   });
 
-  it("一覧の描画後に保存されたページは最新の保存状態で削除する", () => {
+  it("一覧の描画後に保存されたページは最新の保存状態で削除する", async () => {
     mocks.pages.set("未保存", page("未保存", "開発/設計"));
-    confirm.mockReturnValue(true);
-    click("「未保存」を削除");
-    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("ゴミ箱へ移動"));
+    confirm.mockResolvedValue(true);
+    await click("「未保存」を削除");
+    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ text: expect.stringContaining("ゴミ箱へ移動") }));
     expect(mocks.toast.mock.calls[0][1]).toMatchObject({ label: "元に戻す" });
   });
 
-  it("子ワークスペースは内容を残して削除することを確認する", () => {
-    confirm.mockReturnValue(true);
-    choose("開発/設計", "ワークスペースを削除");
-    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("子ワークスペースは残り"));
+  it("子ワークスペースは内容を残して削除することを確認する", async () => {
+    confirm.mockResolvedValue(true);
+    await choose("開発/設計", "ワークスペースを削除");
+    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ text: expect.stringContaining("子ワークスペースは残り") }));
     expect(mocks.deleteWorkspace).toHaveBeenCalledWith("開発/設計");
     expect(mocks.deletePage).not.toHaveBeenCalled();
   });
 
-  it("フォーカスしたページを Delete キーで確認して削除する", () => {
+  it("フォーカスしたページを Delete キーで確認して削除する", async () => {
     const link = host.querySelector<HTMLAnchorElement>('a[href="/p/別ページ"]')!;
     link.focus();
-    confirm.mockReturnValueOnce(false).mockReturnValueOnce(true);
-    act(() => void link.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true })));
+    confirm.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    await settle(() => void link.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true })));
     expect(mocks.deletePage).not.toHaveBeenCalled();
-    act(() => void link.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true })));
+    await settle(() => void link.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true })));
     expect(confirm).toHaveBeenCalledTimes(2);
     expect(mocks.deletePage).toHaveBeenCalledWith("別ページ");
     expect(mocks.navigate).not.toHaveBeenCalled();
   });
 
-  it("フォーカスした子ワークスペースを Delete キーで確認して削除する", () => {
+  it("フォーカスした子ワークスペースを Delete キーで確認して削除する", async () => {
     const button = host.querySelector<HTMLButtonElement>('button[aria-label="ワークスペース「開発/設計」"]')!;
     button.focus();
-    confirm.mockReturnValue(true);
-    act(() => void button.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true })));
+    confirm.mockResolvedValue(true);
+    await settle(() => void button.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true })));
     expect(confirm).toHaveBeenCalledOnce();
     expect(mocks.deleteWorkspace).toHaveBeenCalledWith("開発/設計");
     expect(mocks.deletePage).not.toHaveBeenCalled();
   });
 
-  it("Mac の delete キーも使え、修飾キーやキーリピートでは削除しない", () => {
+  it("Mac の delete キーも使え、修飾キーやキーリピートでは削除しない", async () => {
     const link = host.querySelector<HTMLAnchorElement>('a[href="/p/別ページ"]')!;
     link.focus();
-    confirm.mockReturnValue(true);
-    act(() => {
+    confirm.mockResolvedValue(true);
+    await settle(() => {
       link.dispatchEvent(new KeyboardEvent("keydown", { key: "Backspace", bubbles: true }));
       link.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", shiftKey: true, bubbles: true }));
       link.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", repeat: true, bubbles: true }));
@@ -249,21 +252,21 @@ describe("左メニューからの削除", () => {
     });
     expect(confirm).not.toHaveBeenCalled();
     mocks.isMac = true;
-    act(() => void link.dispatchEvent(new KeyboardEvent("keydown", { key: "Backspace", bubbles: true })));
+    await settle(() => void link.dispatchEvent(new KeyboardEvent("keydown", { key: "Backspace", bubbles: true })));
     expect(confirm).toHaveBeenCalledOnce();
     expect(mocks.deletePage).toHaveBeenCalledWith("別ページ");
   });
 
-  it("ワークスペース名の編集中や操作ボタン上では Delete キーで削除しない", () => {
+  it("ワークスペース名の編集中や操作ボタン上では Delete キーで削除しない", async () => {
     const workspace = host.querySelector<HTMLButtonElement>('button[aria-label="ワークスペース「開発/設計」"]')!;
     const row = workspace.parentElement!;
     const action = row.querySelector<HTMLButtonElement>(".ws-more-act")!;
     action.focus();
-    act(() => void action.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true })));
-    choose("開発/設計", "名前を変える");
+    await settle(() => void action.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true })));
+    await choose("開発/設計", "名前を変える");
     const input = host.querySelector<HTMLInputElement>(".ws-input")!;
     input.focus();
-    act(() => void input.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true })));
+    await settle(() => void input.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true })));
     expect(confirm).not.toHaveBeenCalled();
     expect(mocks.deleteWorkspace).not.toHaveBeenCalled();
     expect(mocks.deletePage).not.toHaveBeenCalled();

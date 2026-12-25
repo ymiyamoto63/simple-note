@@ -113,8 +113,8 @@ test("間違えて貼った添付を、本文とサーバーから完全に消�
   await page.getByRole("button", { name: "添付ファイル" }).click();
   const list = page.getByRole("dialog", { name: "添付ファイル" });
   await expect(list.locator(".row")).toContainText("社外秘.xlsx");
-  page.once("dialog", (d) => void d.accept());
   await list.getByRole("button", { name: "完全に消す" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "完全に消す" }).click();
   await expect(list.getByText("このページに添付はありません。")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(editor(page)).toContainText("社外秘.xlsx（削除した添付）");
@@ -132,8 +132,8 @@ test("ゴミ箱のページを今すぐ完全に消せる", async ({ page }) => 
   await waitSaved(page);
   await page.goto("/trash");
   const row = page.locator(".row", { hasText: title });
-  page.once("dialog", (d) => void d.accept());
   await row.getByRole("button", { name: "完全に消す" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "完全に消す" }).click();
   await expect(row).toHaveCount(0);
   await page.reload();
   await expect(page.getByRole("heading", { name: "ゴミ箱" })).toBeVisible();
