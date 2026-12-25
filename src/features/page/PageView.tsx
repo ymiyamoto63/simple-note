@@ -63,6 +63,7 @@ import { canDraw, ImageEdit } from "../files/ImageEdit";
 import { ReadBar } from "../reads/ReadBar";
 import { SlideView } from "../slides/SlideView";
 import { ratesOf } from "../evm/domain/rates";
+import { timesheetsOf } from "../evm/domain/timesheet";
 import { glossaryOf } from "../glossary/domain/glossary";
 import { DiagramView } from "../diagrams/DiagramView";
 import { lightForNow } from "../../kit/theme";
@@ -159,6 +160,7 @@ export function PageView({ id }: { id: string }) {
         me: () => state.me,
         glossary: () => glossaryOf(state.pages.values(), TEMPLATE_FOLDER),
         rates: () => ratesOf(state.pages.values(), TEMPLATE_FOLDER),
+        timesheets: () => timesheetsOf(state.pages.values(), TEMPLATE_FOLDER),
         watchPage: subscribePage,
         openDiagram: setDiagram,
         openPdf: (url, name) => setPdf({ url, name }),
@@ -359,6 +361,11 @@ export function PageView({ id }: { id: string }) {
   useEffect(() => {
     if (viewRef.current) mod?.refreshTerms(viewRef.current);
   }, [glossary, mod]);
+  // 単価表や実績表が（ほかの人の手で）変わったら、工数管理表の数字を出し直す
+  const [rates, sheets] = useMemo(() => [ratesOf(state.pages.values(), TEMPLATE_FOLDER), timesheetsOf(state.pages.values(), TEMPLATE_FOLDER)] as const, [references]);
+  useEffect(() => {
+    if (viewRef.current) mod?.refreshEvm(viewRef.current);
+  }, [rates, sheets, mod]);
   // 開いているページのお知らせは既読にする
   useEffect(() => {
     if (visible) markNoticesRead(id);

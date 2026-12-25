@@ -1,6 +1,6 @@
 import { dueLabel } from "../../../../shared/due";
 import { dayOff } from "../../../../shared/holiday";
-import { type EvmRow, isMoneyIssue, ISSUE_TEXT, type Issue, levelOf, metrics, type Metrics, round2, type Sums } from "../domain/evm";
+import { type EvmRow, isMoneyIssue, ISSUE_TEXT, type Issue, levelOf, type Logged, metrics, type Metrics, round2, type Sums } from "../domain/evm";
 
 /** 工数管理表の上に出す指標の帯と、表の右に足す計算の列。数字を作る計算は domain/evm.ts */
 
@@ -71,8 +71,14 @@ export type Band = {
   canRecord: boolean;
   rows: EvmRow[];
   total: Sums;
+  /** 実績表にあるのに、作業が見つからない時間 */
+  lost: { label: string; hours: number }[];
+  /** 実績表に読めない行のある人 */
+  unread: string[];
 };
-export type BandAction = "effort" | "money" | "detail" | "record";
+/** セルに出す、だれが何時間かけたか */
+export const loggedText = (list: Logged[]) => (list.length ? `${list.map((x) => `${x.who} ${num(x.hours, 2)}時間`).join("、")}（各人の実績表の合計）` : "基準日までの入力はありません");
+export type BandAction = "effort" | "money" | "detail" | "record" | "log";
 
 export function drawBand(b: Band, act: (a: BandAction) => void): HTMLElement {
   const root = tag("div", "cm-evm");
@@ -97,6 +103,7 @@ export function drawBand(b: Band, act: (a: BandAction) => void): HTMLElement {
   head.append(day, tag("span", "cm-evm-unit", `単位：${b.money ? "万円" : b.unit}`));
   if (b.filtered) head.append(tag("span", "cm-evm-filtered", "絞り込み中の行だけ"));
   head.append(tag("span", "cm-evm-space"), seg, button(b.detail ? "閉じる" : "詳しく", "detail"));
+  head.append(button("自分の実績を入れる", "log", "週ごと・作業ごとに、かけた時間を入れる。実績工数は全員の合計になる"));
   if (b.canRecord) {
     const record = button("この時点を記録", "record", "今の PV・EV・AC を、下の「推移の記録」の表に1行足す（絞り込みに関係なく全体を記録）");
     record.dataset.record = "";
@@ -121,6 +128,8 @@ export function drawBand(b: Band, act: (a: BandAction) => void): HTMLElement {
     const names = b.rows.filter((r) => r.issues.includes(issue)).map((r) => r.name);
     if (names.length) notes.push([ISSUE_TEXT[issue], names]);
   }
+  if (b.lost.length) notes.push(["作業の名前が変わって行き先の無い実績があり、合計に入れていません。「自分の実績を入れる」の画面で付け直せます", b.lost.map((x) => `${x.label} ${num(x.hours, 2)}時間`)]);
+  if (b.unread.length) notes.push(["実績表に、週・工数管理表・作業・時間のどれかを読めない行があり、合計に入れていません", b.unread]);
   if (notes.length) {
     const list = tag("ul", "cm-evm-notes");
     for (const [text, names] of notes) list.append(tag("li", "", names.length ? `${text}：${names.slice(0, 3).join("、")}${names.length > 3 ? ` ほか${names.length - 3}行` : ""}` : text));

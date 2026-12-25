@@ -37,8 +37,9 @@ const Help = lazy(() => import("./Help").then((m) => ({ default: m.Help })));
 const Ask = lazy(() => import("../features/copilot/Ask").then((m) => ({ default: m.Ask })));
 const SignIn = lazy(() => import("../features/account/SignIn").then((m) => ({ default: m.SignIn })));
 const Members = lazy(() => import("../features/account/Members").then((m) => ({ default: m.Members })));
+const Timesheet = lazy(() => import("../features/evm/Timesheet").then((m) => ({ default: m.Timesheet })));
 const RecapPaste = lazy(() => import("../features/teams/RecapPaste").then((m) => ({ default: m.RecapPaste })));
-const SCREEN_TITLES: Record<string, string> = { "/ask": "ノートに質問する", "/minutes": "Teamsの要約から議事録を作る", "/tasks": "やること", "/decisions": "決定事項", "/review": "見直し", "/trash": "ゴミ箱", "/settings": "設定", "/members": "メンバー", "/help": "使い方" };
+const SCREEN_TITLES: Record<string, string> = { "/ask": "ノートに質問する", "/minutes": "Teamsの要約から議事録を作る", "/tasks": "やること", "/timesheet": "実績の入力", "/decisions": "決定事項", "/review": "見直し", "/trash": "ゴミ箱", "/settings": "設定", "/members": "メンバー", "/help": "使い方" };
 
 /** どの画面からでも、検索欄に名前を打って呼べる操作 */
 function commands(): Command[] {
@@ -48,6 +49,7 @@ function commands(): Command[] {
     to("ホーム", "home ほーむ トップ", "/"),
     to("やること", "todo task タスク 期限", "/tasks"),
     { label: "やることのカレンダー", keys: "calendar カレンダー かれんだー 予定 期限", run: openCalendar },
+    to("実績の入力", "timesheet じっせき 工数 時間 作業時間 週次 実績表 EVM 工数管理", "/timesheet"),
     to("決定事項", "decision けってい 未決 みけつ 決まったこと", "/decisions"),
     to("見直し", "review みなおし 古いページ", "/review"),
     to("使い方", "help つかいかた ヘルプ ショートカット", "/help"),
@@ -290,6 +292,10 @@ export function App() {
             ) : path === "/minutes" ? (
               <Suspense fallback={null}>
                 <RecapPaste />
+              </Suspense>
+            ) : path === "/timesheet" ? (
+              <Suspense fallback={null}>
+                <Timesheet />
               </Suspense>
             ) : path === "/help" ? (
               <Suspense fallback={null}>

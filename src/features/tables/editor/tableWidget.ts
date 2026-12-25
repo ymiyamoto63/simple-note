@@ -5,10 +5,11 @@ import { readMarks } from "../../../editor/marks";
 import { downloadBlob } from "../../../kit/download";
 import { escapeHtml } from "../../../note/html";
 import { isImeKey } from "../../../kit/ime";
-import { basisOf, evmColumns, readEvm, totalOf } from "../../evm/domain/evm";
+import { basisOf, evmColumns, readEvm, round2, totalOf } from "../../evm/domain/evm";
 import { hasRates } from "../../evm/domain/rates";
+import { evmTables, loggedRows, workItems } from "../../evm/domain/timesheet";
 import { pointsOf, recordChange, recordColumns } from "../../evm/domain/record";
-import { amount, calcCells, calcExport, calcExportHeads, calcHeads, drawBand } from "../../evm/editor/evmView";
+import { amount, calcCells, calcExport, calcExportHeads, calcHeads, drawBand, loggedText } from "../../evm/editor/evmView";
 import { drawTrend } from "../../evm/editor/trendView";
 import { isNumberColumn, readSchedule, scheduleColumns } from "../../schedule/domain/schedule";
 import { drawSchedule } from "../../schedule/editor/scheduleView";
@@ -82,8 +83,10 @@ const EDIT_ACTIONS = [
   ["delCol", "列を削除", "この列を削除"],
   ["raw", "Markdown", "表を Markdown のまま編集"],
 ] as const;
-/** 描いた表 → 単価表が変わるのを待つのをやめる */
-const stops = new WeakMap<HTMLElement, () => void>();
+/** 描いた工数管理表 → 数字を出し直す */
+const again = new WeakMap<Element, () => void>();
+/** 単価表や実績表が変わった時に、工数管理表の数字を出し直す */
+export const refreshEvm = (view: EditorView) => view.contentDOM.querySelectorAll(".cm-table-wrap.is-evm").forEach((e) => again.get(e)?.());
 /** 描いた表 → 元のウィジェット */
 const drawn = new WeakMap<HTMLElement, TableWidget>();
 const say = (text: string) => dispatchEvent(new CustomEvent("app-toast", { detail: { text } }));
@@ -199,14 +202,29 @@ export class TableWidget extends WidgetType {
     const env = view.state.facet(editorEnv);
     const basis = basisOf(this.basis);
     const readRows = () => {
-      const rates = env?.rates();
-      return evm && rates ? { rates, rows: readEvm(body.map((r) => r.cells), evm, basis.day, rates) } : null;
+      if (!evm || !env) return null;
+      const [rates, sheets] = [env.rates(), env.timesheets()];
+      // 実績表の時間は作業の名前で付くので、同じページのほかの工数管理表も見て決める
+      const { doc } = view.state;
+      const tables = evmTables(doc.toString());
+      const nth = tables.findIndex((t) => t.line === doc.lineAt(tableFrom(wrap)).number - 1);
+      const { rows: logged, lost } = loggedRows(workItems(tables), sheets.byTarget.get(env.pageId) ?? [], nth, basis.day);
+      const rows = readEvm(body.map((r) => r.src.map((c) => c.text)), evm, basis.day, rates, undefined, logged);
+      // 並べ替え・絞り込み・書き出しにも、集めた実績を使う
+      body.forEach((r, i) => {
+        if (rows[i]?.logged) r.cells = Array.from({ length: Math.max(r.src.length, evm.actual + 1) }, (_, j) => (j === evm.actual ? String(round2(rows[i]?.effort.ac ?? 0)) : (r.src[j]?.text ?? "")));
+        else r.cells = r.src.map((c) => c.text);
+      });
+      infos[evm.actual] = columnInfo(body.map((r) => r.cells), evm.actual);
+      const names = new Map<string, number>();
+      if (nth === 0) for (const e of lost) names.set(e.label, (names.get(e.label) ?? 0) + e.hours);
+      return { rates, rows, lost: [...names].map(([label, hours]) => ({ label, hours })), unread: sheets.sheets.filter((s) => s.bad).map((s) => s.who) };
     };
     let costs = readRows();
     /** 工数管理表の1行。まとめる行は、下の作業の合計 */
     const costOf = (r: (typeof body)[number]) => {
       const c = costs?.rows[body.indexOf(r)];
-      return c?.kind ? { kind: c.kind, effort: c.effort, sums: st.money ? c.money : c.effort } : null;
+      return c?.kind ? { kind: c.kind, logged: c.logged, effort: c.effort, sums: st.money ? c.money : c.effort } : null;
     };
 
     const table = document.createElement("table");
@@ -285,6 +303,10 @@ export class TableWidget extends WidgetType {
           if (evm && cost?.kind === "group" && !c?.text.trim() && (j === evm.plan || j === evm.actual || j === evm.progress)) {
             td.classList.add("is-calc");
             td.textContent = j === evm.progress ? percent(cost.effort) : amount(j === evm.plan ? cost.effort.bac : cost.effort.ac, false);
+          } else if (j === evm?.actual && cost?.logged) {
+            td.classList.add("is-calc", "is-logged");
+            td.textContent = amount(cost.effort.ac, false);
+            td.title = loggedText(cost.logged);
           }
           tr.appendChild(td);
         }
@@ -365,9 +387,13 @@ export class TableWidget extends WidgetType {
       band = null;
       if (evm && costs) {
         const { list, effort, money } = shownCosts(shown);
-        const flags = { basis: basis.day, basisBad: basis.bad, mixed: evm.mixed, unit: evm.unit, money: st.money, detail: st.detail, priced: hasRates(costs.rates), filtered: !!st.filter, canRecord: editable };
+        const flags = { basis: basis.day, basisBad: basis.bad, mixed: evm.mixed, unit: evm.unit, money: st.money, detail: st.detail, priced: hasRates(costs.rates), filtered: !!st.filter, canRecord: editable, lost: costs.lost, unread: costs.unread };
         band = drawBand({ ...flags, rows: list, total: st.money ? money : effort }, (act) => {
           if (act === "record") return recordNow();
+          if (act === "log") {
+            finishCell(view);
+            return env?.navigate(`/timesheet#${env.pageId}`);
+          }
           if (act === "detail") st.detail = !st.detail;
           else st.money = act === "money";
           render();
@@ -457,15 +483,11 @@ export class TableWidget extends WidgetType {
       else requestAnimationFrame(scroll);
     };
     render();
-    // 単価表が（ほかの人の手で）変わったら、金額を出し直す
-    if (env && costs) {
-      const again = () => {
+    if (costs)
+      again.set(wrap, () => {
         costs = readRows();
         if (!isEditingCell(view)) render();
-      };
-      const unwatch = costs.rates.pageIds.map((id) => env.watchPage(id, again));
-      stops.set(wrap, () => unwatch.forEach((f) => f()));
-    }
+      });
 
     input.oninput = () => {
       st.filter = input.value;
@@ -587,9 +609,6 @@ export class TableWidget extends WidgetType {
       else if (isEditingCell(view)) finishCell(view);
     };
     return wrap;
-  }
-  destroy(dom: HTMLElement) {
-    stops.get(dom)?.();
   }
   /** リンクのクリックだけは本文と同じ処理（index.ts の linkClicks）に任せる */
   ignoreEvent(e: Event) {

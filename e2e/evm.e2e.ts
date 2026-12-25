@@ -109,3 +109,50 @@ test("/工数 でひな形が入り、最初の作業の名前から直せる", 
   await expect(page.locator(".cm-sch-row", { hasText: "要件定義" }).locator(".cm-sch-actual")).toHaveCount(1);
   await expect(page.locator(".cm-sch-actual")).toHaveCount(1);
 });
+
+test("各人が週ごとに入れた時間の合計が、工数管理表の実績になる", async ({ page }) => {
+  await login(page);
+  const title = uniqueTitle("工数の実績");
+  await write(page, title, TABLE);
+  const actual = page.locator('.cm-table [data-r="2"][data-c="6"]');
+  await expect(actual).toHaveText("11");
+  await page.getByRole("button", { name: "自分の実績を入れる" }).click();
+  await expect(page.getByRole("heading", { name: "実績の入力" })).toBeVisible();
+
+  // 担当でない作業も入れられる。基準日より前の週に入れる
+  const book = page.locator("section", { has: page.getByRole("link", { name: title }) });
+  await book.getByRole("button", { name: /ほかの作業も出す/ }).click();
+  for (let i = 0; i < 300 && !(await page.locator(".week-nav b").textContent())?.startsWith("12/14"); i++) await page.getByRole("button", { name: "前の週" }).click();
+  const cell = book.getByLabel("要件定義 の時間");
+  await cell.fill("たくさん");
+  await cell.press("Enter");
+  await expect(book.getByRole("alert")).toBeVisible();
+  await cell.fill("14");
+  await cell.press("Enter");
+  await expect(book.getByLabel("基本設計 の時間")).toBeFocused();
+  await page.keyboard.type("7");
+  // 打ったまま週を変えても残る
+  await page.getByRole("button", { name: "前の週" }).click();
+  await expect(cell).toHaveValue("");
+  await cell.fill("3.5");
+  await page.getByRole("button", { name: "次の週" }).click();
+  await expect(cell).toHaveValue("14");
+  await expect(page.locator(".timesheet-sum")).toContainText("21時間");
+
+  await book.getByRole("link", { name: title }).click();
+  await expect(actual).toHaveText("2.5");
+  await expect(actual).toHaveAttribute("title", /17\.5時間/);
+  await expect(page.locator(".cm-evm-notes")).toContainText("各人の実績表の合計を使っています");
+  expect(await saved(page)).toContain("| 10 | 11 | 100% |"); // 本文は変わらない
+
+  // 作業の名前を変えると行き先が無くなったと知らせ、付け直せる
+  await page.locator('.cm-table [data-r="2"][data-c="1"]').click();
+  await page.locator(".cm-cell-input").fill("要求定義");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".cm-evm-notes")).toContainText("要件定義 17.5時間");
+  await page.getByRole("button", { name: "自分の実績を入れる" }).click();
+  await page.locator(".timesheet-lost").getByRole("button", { name: "付け直す" }).click();
+  await expect(page.locator(".timesheet-lost")).toHaveCount(0);
+  await expect(book.getByLabel("要求定義 の時間")).toBeVisible();
+});
