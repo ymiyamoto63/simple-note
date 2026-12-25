@@ -1,6 +1,7 @@
 import * as idb from "../kit/idb";
 import { ancestors } from "../../shared/frontmatter";
 import { connected } from "./connection";
+import { followWs } from "./mine";
 import { ServerError } from "./remote/types";
 import { state, unsentWorkspaces, workspacesChanged } from "./state";
 
@@ -46,14 +47,16 @@ function mark(ws: string, on: boolean) {
   else state.notebooks.delete(ws);
 }
 
-/** サーバーの一覧に合わせる。まだ届いていない分は、こちらを優先する */
-export function takeKept(list: string[], order: [string, number][], notebooks: string[]) {
+/** サーバーの一覧に合わせる。まだ届いていない分は、こちらを優先する。moved は一緒に届いたページの [前, 今] の置き場所 */
+export function takeKept(list: string[], order: [string, number][], notebooks: string[], moved: [string, string][] = []) {
+  const before = state.workspaces;
   state.workspaces = new Set(list);
   state.workspaceOrder = new Map(order);
   state.notebooks = new Set(notebooks);
   for (const [ws, on] of state.workspaceChanges) keep(ws, on);
   for (const [ws, position] of state.workspaceMoves) place(ws, position);
   for (const [ws, on] of state.notebookChanges) mark(ws, on);
+  followWs(before, moved);
   saveLists();
   workspacesChanged();
 }
@@ -62,6 +65,7 @@ export function takeKept(list: string[], order: [string, number][], notebooks: s
 export function changeKept(add: Iterable<string>, remove: Iterable<string> = []) {
   const want = new Map<string, boolean>([...remove].map((ws) => [ws, false]));
   for (const path of add) for (const ws of ancestors(path)) want.set(ws, true);
+  const before = new Set(state.workspaces);
   let changed = false;
   for (const [ws, on] of want) {
     if (on && state.workspaces.has(ws)) continue;
@@ -73,7 +77,9 @@ export function changeKept(add: Iterable<string>, remove: Iterable<string> = [])
     }
     changed = true;
   }
-  if (changed) saveChanges();
+  if (!changed) return;
+  followWs(before);
+  saveChanges();
 }
 
 /** 並び順の位置を変える。null は名前の順。送るのは呼んだ側（scheduleFlush） */

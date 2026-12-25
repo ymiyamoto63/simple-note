@@ -14,6 +14,7 @@ import { type Decision, decisionsOf } from "../decisions/domain/decisions";
 import { newPage } from "../page/newPage";
 import { daysLeft, dueLabel, dueOf, withoutDue } from "../../../shared/due";
 import { openTasks } from "../tasks/Tasks";
+import { watchAction } from "../workspace/watch";
 import { TeamsTalks } from "../teams/TeamsTalks";
 
 const Digest = lazy(() => import("../copilot/Digest").then((m) => ({ default: m.Digest })));
@@ -66,6 +67,8 @@ export function Overview({ path }: { path: string }) {
   }, [tick, getWorkspaceTick(), path]);
   const [digest, setDigest] = useState(false);
   useEffect(() => addCommands(() => [{ label: "近況をまとめる", keys: "copilot digest きんきょう 週報 しゅうほう 引き継ぎ AI", hint: "Copilot", run: () => setDigest(true) }]), []);
+  const watch = watchAction(path);
+  useEffect(() => addCommands(() => [{ ...watchAction(path), keys: "watch みまもる 見守る 通知 お知らせ", hint: lastName(path) }]), [path]);
   const mark = ({ page, d }: { page: Page; d: Decision }) => (
     <button class="overview-row" title="書いてある場所を開く" onClick={() => openAt(page.id, { line: d.raw })}>
       <span class="overview-text">{d.text}</span>
@@ -87,6 +90,10 @@ export function Overview({ path }: { path: string }) {
       </nav>
       <div class="overview-head">
         <h1>{lastName(path)}</h1>
+        <button class={"ghost small watch" + (watch.on ? " is-on" : "")} title={watch.on ? watch.label : "中のページが増えたり更新されたりしたら、右上のベルでお知らせします（自分だけ）"} onClick={watch.run}>
+          <Icon name="bell" size={14} />
+          {watch.on ? "見守り中" : "見守る"}
+        </button>
         {pages.length > 0 && (
           <button class="ghost small" title="最近の更新・やること・未決を Copilot に渡して、週報や引き継ぎの文章にします" aria-expanded={digest} onClick={() => setDigest(!digest)}>
             <Icon name="sparkle" size={14} />

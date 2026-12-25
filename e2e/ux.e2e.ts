@@ -99,7 +99,7 @@ test("ワークスペースの操作は ⋯ から選べる", async ({ page }) =
   await row.hover();
   await row.getByRole("button", { name: /のメニュー$/ }).click();
   const menu = page.getByRole("menu");
-  await expect(menu.getByRole("menuitem")).toHaveText(["まとめを見る", "名前を変える", "この中にワークスペースを作る", "この中に Markdown を取り込む", "ノートブックにする", "ワークスペースを削除"]);
+  await expect(menu.getByRole("menuitem")).toHaveText(["まとめを見る", "このワークスペースを見守る", "名前を変える", "この中にワークスペースを作る", "この中に Markdown を取り込む", "ノートブックにする", "ワークスペースを削除"]);
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);
   await row.getByRole("button", { name: /のメニュー$/ }).click();

@@ -179,3 +179,35 @@ test("自分たちで作ったテンプレートから始めると、日付や�
   await expect(editor(page)).toContainText(/日付: \d{4}-\d{2}-\d{2}/);
   await expect(page.locator(".templates")).toHaveCount(0);
 });
+
+test("ワークスペースを見守ると、新しいページがお知らせに出て、名前を変えても続く", async ({ page, request }) => {
+  await signIn(request, "案件の人");
+  const ws = uniqueTitle("案件");
+  await putPage(request, uniqueTitle("前からある"), "はじめ", ws);
+  await login(page, uniqueTitle("案件を見守る人"));
+  const row = page.locator(".ws-row", { hasText: ws }).first();
+  const menu = page.getByRole("button", { name: `ワークスペース「${ws}」のメニュー` });
+  await row.hover();
+  await menu.click();
+  await page.getByRole("menuitem", { name: "このワークスペースを見守る" }).click();
+  await expect(row.getByTitle("見守っています")).toBeVisible();
+
+  const title = uniqueTitle("増えたページ");
+  await putPage(request, title, "本文", `${ws}/設計`);
+  await page.getByRole("button", { name: "お知らせ 1件" }).click();
+  await expect(page.locator(".notice-item", { hasText: title })).toContainText(`「${ws}/設計」に新しいページを作成`);
+  await page.locator(".notice-item", { hasText: title }).click();
+  await expect(page.getByRole("button", { name: "お知らせ 0件" })).toBeVisible();
+
+  const renamed = `${ws}改`;
+  await row.hover();
+  await menu.click();
+  await page.getByRole("menuitem", { name: "名前を変える" }).click();
+  await page.keyboard.press("ControlOrMeta+A");
+  await page.keyboard.type(renamed);
+  await page.keyboard.press("Enter");
+  await page.goto(`/w/${encodeURIComponent(renamed)}`);
+  await expect(page.getByRole("button", { name: "見守り中" })).toBeVisible();
+  await page.getByRole("button", { name: "見守り中" }).click();
+  await expect(page.getByRole("button", { name: "見守る", exact: true })).toBeVisible();
+});

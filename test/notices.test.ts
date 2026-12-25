@@ -13,7 +13,7 @@ vi.mock("../src/kit/idb", () => ({
 vi.mock("../src/store/search", () => ({ indexDocs: vi.fn(), removeDocs: vi.fn() }));
 vi.mock("../src/store/remote", () => ({ remoteP: Promise.resolve({ init: async () => ({ name: "宮本" }), pull: mocks.pull, live: { connect() {}, presence() {} } }) }));
 
-import { boot, isWatched, markNoticesRead, pins, pull, setViewing, setWatched, state, takeSeen } from "../src/store";
+import { boot, isWatched, markNoticesRead, pins, pull, setViewing, setWatched, state, takeSeen, watchedWs, watchWs } from "../src/store";
 
 const page = (id: string, body: string, etag = "1", updatedBy = "佐藤"): Page => ({ id, title: id, body, folder: null, pinned: id === "read", etag, updatedBy, createdAt: 1, updatedAt: 1 });
 let n = 1;
@@ -45,7 +45,7 @@ describe("お知らせと、前に見た時からの変更", () => {
     expect(list().map((x) => x[0]).sort()).toEqual(["mine", "other"]);
     markNoticesRead();
     setWatched("mine", false);
-    expect(isWatched("mine")).toBe(false);
+    expect(isWatched({ id: "mine", folder: null })).toBe(false);
     await arrive("mine", "c");
     expect(list()).toEqual([]);
   });
@@ -60,6 +60,55 @@ describe("お知らせと、前に見た時からの変更", () => {
     expect(list()).toEqual([]);
     await arrive("new2", "@宮本 自分で書いた", "宮本");
     expect(list()).toEqual([]);
+  });
+
+  describe("ワークスペースの見守り", () => {
+    const sync = async (workspaces: string[] | undefined, ...changed: Page[]) => {
+      mocks.pull.mockResolvedValueOnce({ changed, removed: [], workspaces });
+      await pull();
+    };
+    const at = (id: string, folder: string | null, body = "a", by = "佐藤") => ({ ...page(id, body, String(++n), by), folder });
+
+    it("新しいページ・移ってきたページ・更新を知らせ、自分の分と外の分は知らせない", async () => {
+      await sync(["案件", "案件/設計", "ほか"], at("w1", "案件/設計"), at("out", "ほか"));
+      watchWs("案件", true);
+      await sync(undefined, at("w2", "案件/設計"), at("w3", "ほか"), at("w4", "案件", "a", "宮本"));
+      expect(list()).toEqual([["w2", "new", undefined]]);
+      await sync(undefined, at("w2", "案件/設計", "書き足した"));
+      expect(list()).toEqual([["w2", "new", undefined]]);
+      markNoticesRead();
+      await sync(undefined, at("w1", "案件/設計", "b"), at("out", "案件"), at("w3", "ほか", "b"));
+      expect(list().sort()).toEqual([["out", "moved", undefined], ["w1", "update", undefined]]);
+      markNoticesRead();
+      setWatched("w1", false);
+      await sync(undefined, at("w1", "案件/設計", "c"));
+      expect(list()).toEqual([]);
+    });
+
+    it("名前が変わっても付いていき、その移動は知らせない", async () => {
+      await sync(["案件B", "案件B/設計", "ほか", "新しい所"], at("w1", "案件B/設計", "c"), at("w2", "案件B/設計", "書き足した"));
+      expect(watchedWs("案件B/設計")).toBe("案件B");
+      expect(watchedWs("案件")).toBeNull();
+      expect(list()).toEqual([]);
+      await sync(undefined, at("w5", "案件B"));
+      expect(list()).toEqual([["w5", "new", undefined]]);
+    });
+
+    it("ゴミ箱から戻ったページは、新しいページとして知らせない", async () => {
+      mocks.pull.mockResolvedValueOnce({ changed: [], removed: ["w5"] });
+      await pull();
+      markNoticesRead();
+      await sync(undefined, at("w5", "案件B"));
+      expect(list()).toEqual([]);
+    });
+
+    it("まとめて届いても、呼ばれた未読は押し出されない", async () => {
+      await sync(undefined, at("call", "ほか", "@宮本 確認"));
+      await sync(undefined, ...Array.from({ length: 60 }, (_, i) => at(`many${i}`, "案件B")));
+      expect(state.notices).toHaveLength(50);
+      expect(list().some(([id]) => id === "call")).toBe(true);
+      watchWs("案件B", false);
+    });
   });
 
   it("開いたことのあるページだけ、最後に見た時の本文を1つ控える", async () => {

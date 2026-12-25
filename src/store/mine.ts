@@ -1,4 +1,7 @@
 import * as idb from "../kit/idb";
+import { ancestors } from "../../shared/frontmatter";
+import type { Page } from "../../shared/types";
+import { renamedTo } from "../note/workspace";
 import { personalSet, personalValue } from "./personal";
 import { type Notice, notify, state } from "./state";
 
@@ -18,15 +21,30 @@ export const noticeList = personalValue<Notice[]>("notices", [], (v) => {
 
 export const pins = personalSet("pins", () => notify());
 const watching = personalSet("watching", () => notify());
+const watchingWs = personalSet("watching-ws", () => notify());
 
 /** 人ごとの記録の置き場所。別の人がログインしたら消す */
-export const PERSONAL_KEYS = ["mine", "opened", "recent", "notices", "pins", "watching", "muted", "hidden-totals", "notebook"];
+export const PERSONAL_KEYS = ["mine", "opened", "recent", "notices", "pins", "watching", "watching-ws", "muted", "hidden-totals", "notebook"];
 
-/** 自分が書いたページだが、お知らせを止めたもの */
+/** お知らせが届くページ（自分が書いた物・見守るワークスペースの中の物）だが、お知らせを止めたもの */
 const muted = personalSet("muted", () => notify());
 
-/** 更新のお知らせが届くページか。自分が書いたページと、見守ると決めたページ */
-export const isWatched = (id: string) => watching.has(id) || (state.mine.has(id) && !muted.has(id));
+/** この置き場所を見守っているワークスペース（自分か上の段）。無ければ null */
+export const watchedWs = (folder: string | null) => ancestors(folder).find((ws) => watchingWs.has(ws)) ?? null;
+export const watchWs = (ws: string, on: boolean) => watchingWs.set(ws, on);
+
+/** ワークスペースの名前や場所が変わったら、見守りも付いていく。消えた物の印は残し、同じ名前で戻ってきたらまた働く */
+export function followWs(before: ReadonlySet<string>, moved?: [string, string][]) {
+  for (const ws of watchingWs.ids()) {
+    const to = renamedTo(ws, before, state.workspaces, moved);
+    if (to === null) continue;
+    watchingWs.set(ws, false);
+    watchingWs.set(to, true);
+  }
+}
+
+/** 更新のお知らせが届くページか。自分が書いたページ・見守ると決めたページ・見守るワークスペースの中のページ */
+export const isWatched = (p: Pick<Page, "id" | "folder">) => watching.has(p.id) || (!muted.has(p.id) && (state.mine.has(p.id) || watchedWs(p.folder) !== null));
 
 export function setWatched(id: string, on: boolean) {
   watching.set(id, on);
