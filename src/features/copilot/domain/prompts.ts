@@ -30,7 +30,7 @@ export const DEFAULT_PROMPTS: CopilotPrompt[] = [
   { label: "文章を整える", template: `次の文章の誤字・言い回しを直し、読みやすく整えてください。直した文章だけを返してください。\n\n${Q}\n{選択}\n${Q}` },
   { label: "表にする", template: `次の内容を Markdown の表にしてください。\n\n${Q}\n{選択}\n${Q}` },
   { label: "図（Mermaid）にする", template: `次の内容を表す図を、Mermaid の記法で \`\`\`mermaid のコードブロック1つにして返してください。\n\n${Q}\n{選択}\n${Q}` },
-  { label: "画像にする", template: `次の内容を表すシンプルなイラストを作ってください。画像の中に文字は入れないでください。\n\n${Q}\n{選択}\n${Q}` },
+  { label: "画像にする", template: `次の内容を表すシンプルなイラストを作ってください。\n\n${Q}\n{選択}\n${Q}` },
   { label: "やることを抜き出す", template: `次のメモから、やること（担当者・期限が分かればそれも）を Markdown のチェックリスト（- [ ] ）で抜き出してください。\n\n${Q}\n{選択}\n${Q}` },
 ];
 
