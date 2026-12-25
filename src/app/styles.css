@@ -685,6 +685,8 @@ body.side-resizing, body.side-resizing * { cursor: col-resize !important; user-s
   .ws-row.is-loose .ws-count { display: inline !important; }
   .ws-row.is-menu .ws-act, .ws-row:focus-within .ws-act { opacity: 1; }
 }
+.ws-add { display: flex; align-items: center; gap: 6px; width: 100%; margin: 2px 0; padding: 5px 8px 5px 3px; border: 0; border-radius: 7px; background: none; color: var(--muted); font: inherit; font-size: 13px; text-align: left; cursor: pointer; transition: background .12s, color .12s; }
+.ws-add:hover { background: var(--soft); color: var(--fg); }
 .ws-children { margin: 2px 0 4px 10px; padding-left: 6px; border-left: 1px solid var(--line); }
 .ws-page-row { display: flex; align-items: center; padding-right: 3px; border-radius: 6px; }
 .ws-page-row:hover { background: var(--soft); }
@@ -725,6 +727,7 @@ body.side-resizing, body.side-resizing * { cursor: col-resize !important; user-s
   .ws-act { width: 38px; height: 38px; opacity: .8; }
   .ws-row:not(.is-loose) { padding-top: 0; padding-bottom: 0; }
   .ws-row .ws-select { min-height: 38px; }
+  .ws-add { min-height: 40px; }
   .ws-menu button { padding: 11px 12px; }
   .palette-item kbd { display: none; }
 }
