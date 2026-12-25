@@ -79,6 +79,10 @@ describe("用語集", () => {
     expect(termsOf(page("T", "冪等", "---\ntype: 用語\n---\n2026-12-24 10:00\n\n何度やっても同じ\n")).map((t) => t.meaning)).toEqual(["何度やっても同じ"]);
     expect(termsOf(page("N", "メモ", "- API：違う"))).toEqual([]);
   });
+  it("表の後ろに空白だけの行や、書きかけの空の行があっても、最後の用語を読む", () => {
+    const table = "| 用語 | 意味 |\n| --- | --- |\n| API | 呼び出し口 |\n";
+    for (const after of ["  \n続き", "|  |  |\n"]) expect(termsOf(page("G", "用語集", table + after)).map((t) => t.term)).toEqual(["API"]);
+  });
   it("別の言葉の一部には当てない", () => {
     const { pattern } = buildGlossary(termsOf(list));
     expect("RAPID APIを サーバー サーバの APIs".match(pattern!)).toEqual(["API", "サーバ"]);

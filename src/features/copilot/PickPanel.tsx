@@ -1,7 +1,8 @@
 import { useMemo, useState } from "preact/hooks";
 import { itemText, NONE } from "../decisions/domain/decisions";
 import { plainText } from "../tasks/domain/tasks";
-import { applyEntries, type Entry, hasSection, MINUTES, minutesPrompt, minutesSource, planMinutes, REVIEW, REVIEW_POINTS, reviewPrompt } from "./domain/minutes";
+import { sourceOf } from "./domain/material";
+import { applyEntries, type Entry, hasSection, MINUTES, minutesPrompt, planMinutes, REVIEW, REVIEW_POINTS, reviewPrompt } from "./domain/minutes";
 import type { PanelProps } from "./panelProps";
 import { Frame, Steps, useSource } from "./Steps";
 
@@ -10,7 +11,7 @@ const MAX_TERMS = 40;
 
 /** 議事録の仕上げと、設計書のレビュー。答えから項目を取り出し、入れる物を選ぶ */
 export function PickPanel({ page, part, people, glossary, onApply, onClose, review }: PanelProps & { review: boolean }) {
-  const { source, what, swap } = useSource(part, minutesSource(page.body));
+  const { source, what, swap } = useSource(part, sourceOf(page.body));
   const [answer, setAnswer] = useState<string | null>(null);
   const [off, setOff] = useState<ReadonlySet<string>>(new Set());
   const [points, setPoints] = useState(() => localStorage.getItem(POINTS_KEY) || REVIEW_POINTS);

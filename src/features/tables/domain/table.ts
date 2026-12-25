@@ -71,6 +71,9 @@ export function tsvToMarkdown(text: string): string {
   return formatRows(header, body, Array(cols).fill("---"));
 }
 
+/** 表の見出しの下の区切りの行（| --- | ---: |）か */
+export const isTableRule = (line: string) => /^(?=.*-)(?=.*\|)[\s:|-]+$/.test(line);
+
 /** GFM の表の行を、セルの配列に分ける（\| はセル区切りではない） */
 export function splitRow(line: string): string[] {
   let s = line.trim();

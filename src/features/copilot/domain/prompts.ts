@@ -1,7 +1,10 @@
+import { fenceScanner } from "../../../note/fence";
+
 /**
  * Microsoft 365 Copilot との連携（API は使えないので、クリップボード＋横に並べた Copilot の窓）。
  * - 右クリックのメニュー項目は「Copilotプロンプト」というページの `## 見出し` ごとに1つ。無ければ既定の項目
- * - 選ぶと、プロンプトに選択箇所を差し込んでクリップボードへ入れ、Copilot の窓を前に出す。利用者はそこで貼って送るだけ
+ * - 選ぶと、プロンプトに選択箇所を差し込んでクリップボードへ入れ、Copilot の窓を前に出す。利用者はそこで貼って送る
+ * - 答えは、ページの「答えを取り込む」（panels.ts）で違いを見て本文に入れる
  */
 
 export type CopilotPrompt = { label: string; template: string };
@@ -46,15 +49,14 @@ export function defaultPromptPage(): string {
 export function parsePrompts(body: string): CopilotPrompt[] {
   const out: CopilotPrompt[] = [];
   let cur: { label: string; lines: string[] } | null = null;
-  let fence = false;
+  const inFence = fenceScanner();
   const push = () => {
     if (!cur) return;
     const template = cur.lines.join("\n").trim();
     if (cur.label && template) out.push({ label: cur.label, template });
   };
   for (const line of body.split("\n")) {
-    if (/^\s*(```|~~~)/.test(line)) fence = !fence;
-    const m = !fence && /^##\s+(.+?)\s*#*\s*$/.exec(line);
+    const m = !inFence(line) && /^##\s+(.+?)\s*#*\s*$/.exec(line);
     if (m) {
       push();
       cur = { label: m[1] ?? "", lines: [] };

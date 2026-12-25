@@ -7,6 +7,9 @@ import { sectionOf } from "../../../note/section";
  * Copilot に渡す材料を選ぶ。一度に貼れる量には限りがあるので、質問の言葉のある所を優先して、決めた字数に収める。
  */
 
+/** Copilot に渡すページの本文（先頭のメタデータと作成日時は除く） */
+export const sourceOf = (body: string) => sectionOf(body) ?? "";
+
 export type Word = { text: string; weight: number };
 
 const WORD = /\p{sc=Han}[ちいけきりえせめみ]\p{sc=Han}[わいせりみけぎえしも]{0,2}(?!\p{sc=Han})|[\p{sc=Han}々]{2,}|[ァ-ヺー]{2,}|[A-Za-z0-9][\w.-]+/gu;
@@ -84,7 +87,7 @@ function chunksOf(text: string, words: Word[]): Chunk[] {
 const CUT = "（中略）";
 /** ページの中身を max 字までにする。言葉のある所を優先し、順番は変えない */
 export function excerpt(body: string, words: Word[], max: number): { text: string; whole: boolean } {
-  const text = sectionOf(body) ?? "";
+  const text = sourceOf(body);
   if (text.length <= max) return { text, whole: true };
   const chunks = chunksOf(text, words);
   const chosen = new Set<number>();
@@ -121,8 +124,8 @@ export function pack<P extends { body: string }>(pages: P[], words: Word[], budg
   return out;
 }
 
-type Source = { title: string; url: string; updated: string; text: string };
-export const materialText = (list: Source[]) => list.map((m, i) => `### 資料${i + 1}：${m.title}\nリンク：${m.url}\n更新：${m.updated}\n\n${m.text}`).join("\n\n");
+export type Source = { title: string; url: string; updated: string; text: string };
+const materialText = (list: Source[]) => list.map((m, i) => `### 資料${i + 1}：${m.title}\nリンク：${m.url}\n更新：${m.updated}\n\n${m.text}`).join("\n\n");
 
 export function askPrompt(question: string, materials: Source[]): string {
   return `次の質問に、下の資料だけを根拠にして答えてください。

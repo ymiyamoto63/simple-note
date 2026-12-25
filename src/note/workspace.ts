@@ -9,6 +9,9 @@ import type { Page } from "../../shared/types";
  */
 export type WsNode = { name: string; path: string; children: WsNode[]; pages: Page[]; total: number };
 
+/** 「開発/設計」→「設計」 */
+export const lastName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+
 export const isUnder = (folder: string | null, ws: string) => !!folder && (folder === ws || folder.startsWith(ws + "/"));
 
 /** 「開発/設計/API」→ ["開発", "開発/設計", "開発/設計/API"] */
@@ -81,7 +84,7 @@ export function folderAfterWorkspaceDeletion(folder: string | null, ws: string):
  */
 export function droppedInto(ws: string, into: string | null): string | null {
   if (into && isUnder(into, ws)) return into === ws ? ws : null;
-  const name = ws.slice(ws.lastIndexOf("/") + 1);
+  const name = lastName(ws);
   return into ? `${into}/${name}` : name;
 }
 

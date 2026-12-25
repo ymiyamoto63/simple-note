@@ -1,3 +1,4 @@
+import { dayKey } from "../../../note/calendar";
 import { dayOf, daysLeft } from "../../tasks/domain/due";
 import { parseNum, plain } from "../../tables/domain/tableView";
 
@@ -143,10 +144,7 @@ export function ticks(s: Pick<Schedule, "from" | "days">, px: number): { at: num
 
 /** 予定表にできる表のひな形。今日から始まる */
 export function scheduleTable(now = new Date()) {
-  const day = (n: number) => {
-    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + n);
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  };
+  const day = (n: number) => dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + n));
   const rows = [
     ["No", "作業", "担当", "開始", "終了", "進捗"],
     ["---", "---", "---", "---", "---", "---:"],

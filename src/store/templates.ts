@@ -1,4 +1,5 @@
 import { byText } from "../../shared/collate";
+import { stampOf } from "../note/newNote";
 import { state } from "./state";
 
 export const TEMPLATE_FOLDER = "テンプレート";
@@ -6,8 +7,6 @@ export const templates = () => [...state.pages.values()].filter((p) => p.folder 
 
 /** {{日付}} {{時刻}} {{名前}} {{タイトル}} を埋める */
 export function fillTemplate(body: string, title: string, now = new Date()) {
-  const p = (n: number) => String(n).padStart(2, "0");
-  const date = `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}`;
-  const time = `${p(now.getHours())}:${p(now.getMinutes())}`;
+  const [date = "", time = ""] = stampOf(now).split(" ");
   return body.replace(/\{\{\s*(日付|時刻|名前|タイトル)\s*\}\}/g, (_m, k: string) => (k === "日付" ? date : k === "時刻" ? time : k === "名前" ? state.me : title));
 }

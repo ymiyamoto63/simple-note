@@ -1,9 +1,9 @@
 import { useState } from "preact/hooks";
 import { navigate } from "../../kit/router";
-import { createPage, state } from "../../store";
+import { createPage } from "../../store";
 import { toast } from "../../kit/toast";
 import { newNoteBody } from "../../note/newNote";
-import { cleanAnswer, localLinks } from "./domain/answer";
+import { answerText } from "./pages";
 import { Steps } from "./Steps";
 
 const BUDGET_KEY = "copilot-budget";
@@ -39,7 +39,7 @@ export function useBudget() {
 /** 渡して、答えを新しいページに残す */
 export function AskAndSave({ prompt, title, folder }: { prompt: string | null; title: string; folder: string | null }) {
   const save = (texts: string[]) => {
-    const body = localLinks(cleanAnswer(texts[0] ?? ""), (id) => state.pages.get(id)?.title);
+    const body = answerText(texts[0] ?? "");
     if (!body) return "答えが空でした。もう一度コピーしてください。";
     const page = createPage({ title, folder, body: `${newNoteBody()}${body}\n` });
     navigate(`/p/${page.id}`);

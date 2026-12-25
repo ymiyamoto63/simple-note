@@ -1,9 +1,11 @@
 import { useMemo, useState } from "preact/hooks";
 import type { Page } from "../../../shared/types";
-import { pageUrl } from "../../kit/router";
+import { dayKey } from "../../note/calendar";
+import { lastName } from "../../note/workspace";
 import type { Decision } from "../decisions/domain/decisions";
 import { daysLeft } from "../tasks/domain/due";
 import { DIGEST_FORMS, type DigestForm, digestPrompt, pack } from "./domain/material";
+import { toSources } from "./pages";
 import { AskAndSave, useBudget } from "./SavePage";
 import { Frame } from "./Steps";
 
@@ -32,7 +34,7 @@ export function Digest({ workspace, pages, tasks, open, decided, onClose }: Prop
     const isRecent = new Set(recent.map((p) => p.id));
     const line = (page: Page, text: string) => ({ text, page: page.title || "無題" });
     const late = tasks.filter((t) => t.due && daysLeft(t.due) < 0);
-    const list = digestPrompt({
+    return digestPrompt({
       workspace,
       form,
       days,
@@ -41,9 +43,8 @@ export function Digest({ workspace, pages, tasks, open, decided, onClose }: Prop
       tasks: tasks.filter((t) => !late.includes(t)).map((t) => line(t.page, t.task.text)),
       open: open.map((x) => line(x.page, x.d.text)),
       decided: decided.filter((x) => isRecent.has(x.page.id)).map((x) => line(x.page, x.d.text)),
-      materials: pack(recent, [], budget).map(({ page, text }) => ({ title: page.title || "無題", url: pageUrl(page.id), updated: new Date(page.updatedAt).toLocaleDateString("ja-JP"), text })),
+      materials: toSources(pack(recent, [], budget)),
     });
-    return list;
   }, [workspace, form, days, recent, tasks, open, decided, budget]);
 
   return (
@@ -82,7 +83,7 @@ export function Digest({ workspace, pages, tasks, open, decided, onClose }: Prop
           更新 {recent.length}ページ・やること {tasks.length}件・未決 {open.length}件
         </span>
       </div>
-      <AskAndSave prompt={recent.length || tasks.length || open.length ? prompt : null} title={`${workspace.slice(workspace.lastIndexOf("/") + 1)} ${name} ${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`} folder={workspace} />
+      <AskAndSave prompt={recent.length || tasks.length || open.length ? prompt : null} title={`${lastName(workspace)} ${name} ${dayKey(today)}`} folder={workspace} />
     </Frame>
   );
 }

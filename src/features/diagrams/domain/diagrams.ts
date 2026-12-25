@@ -1,3 +1,4 @@
+import { dayKey } from "../../../note/calendar";
 import { fold, fuzzyScore } from "../../../note/normalize";
 
 /** Mermaid の図のひな形。word は Mermaid での図の種類の名前。「|」の位置にカーソルを置く */
@@ -93,8 +94,7 @@ export const DIAGRAMS: Diagram[] = [
 
 /** ひな形の中身と、その中でのカーソルの位置。ER図の「||--o{」と紛れないよう、最初の「|」だけを印とみなす */
 export function diagramCode(d: Diagram, now = new Date()) {
-  const p = (n: number) => String(n).padStart(2, "0");
-  const code = d.code.replace("{{今日}}", `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}`);
+  const code = d.code.replace("{{今日}}", dayKey(now));
   const cursor = code.indexOf("|");
   return { text: code.slice(0, cursor) + code.slice(cursor + 1), cursor };
 }

@@ -1,10 +1,9 @@
 import { useState } from "preact/hooks";
 import { useDismiss } from "../../kit/useDismiss";
+import { dayKey } from "../../note/calendar";
 import { daysLeft, dueChoices, dueLabel } from "./domain/due";
 
 const WEEK = "日月火水木金土";
-const two = (n: number) => String(n).padStart(2, "0");
-const forInput = (d: Date) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
 
 /** 期限。押すと、営業日の候補か日付から選び直せる */
 export function DueMenu({ due, what, onPick }: { due: Date | null; what: string; onPick: (at: Date | null) => void }) {
@@ -42,7 +41,7 @@ export function DueMenu({ due, what, onPick }: { due: Date | null; what: string;
             日付で選ぶ
             <input
               type="date"
-              value={due ? forInput(due) : ""}
+              value={due ? dayKey(due) : ""}
               onChange={(e) => {
                 const [y, m, d] = e.currentTarget.value.split("-").map(Number);
                 // キーで打っている途中（0002年など）は待つ

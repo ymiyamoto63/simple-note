@@ -3,7 +3,7 @@ import type { Page } from "../../../../shared/types";
 import { fenceScanner } from "../../../note/fence";
 import { escapeRe } from "../../../note/loose";
 import { isBlankNote } from "../../../note/newNote";
-import { splitRow } from "../../tables/domain/table";
+import { isTableRule, splitRow } from "../../tables/domain/table";
 import { plainText } from "../../tasks/domain/tasks";
 
 /**
@@ -35,8 +35,7 @@ export function termsOf(page: Pick<Page, "id" | "title" | "body">): Term[] {
   lines.forEach((l, i) => {
     if (inFence(l)) return;
     if (/^\s*\|/.test(l)) {
-      const rule = /^\s*\|?[\s:|-]+$/;
-      if (rule.test(l) || rule.test(lines[i + 1] ?? "")) return;
+      if (isTableRule(l) || isTableRule(lines[i + 1] ?? "")) return;
       const [name = "", ...rest] = splitRow(l);
       add(name, rest.filter(Boolean).join("　"));
       return;

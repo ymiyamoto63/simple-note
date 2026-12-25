@@ -1,6 +1,7 @@
 import { fenceScanner } from "../../../note/fence";
 import { lineDiff } from "../../../note/merge";
 import { labelOf, linkTo } from "../../../note/pasteUrl";
+import { isTableRule } from "../../tables/domain/table";
 
 /** Copilot の答えの整え方と、元の文章との比べ方 */
 
@@ -48,7 +49,7 @@ export function diagramOf(answer: string): string | null {
 /** 答えの中の最初の表。無ければ null */
 export function tableOf(answer: string): string | null {
   const lines = answer.replace(/\r\n?/g, "\n").split("\n");
-  const rule = lines.findIndex((l, i) => i > 0 && /^(?=.*-)(?=.*\|)[\s:|-]+$/.test(l) && /\|/.test(lines[i - 1] ?? ""));
+  const rule = lines.findIndex((l, i) => i > 0 && isTableRule(l) && /\|/.test(lines[i - 1] ?? ""));
   if (rule < 0) return null;
   let to = rule + 1;
   while (/\|/.test(lines[to] ?? "")) to++;
@@ -112,7 +113,7 @@ export const mergeParts = (parts: Part[], chosen: (id: number) => boolean) => pa
 // ---- 入れる場所 ----
 
 /** text のある所のうち、near に一番近い位置。無ければ -1 */
-export function locateText(body: string, text: string, near: number): number {
+function locateText(body: string, text: string, near: number): number {
   let best = -1;
   if (!text) return best;
   for (let at = body.indexOf(text); at >= 0; at = body.indexOf(text, at + 1)) if (best < 0 || Math.abs(at - near) < Math.abs(best - near)) best = at;
