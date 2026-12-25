@@ -20,7 +20,7 @@ export const pins = personalSet("pins", () => notify());
 const watching = personalSet("watching", () => notify());
 
 /** 人ごとの記録の置き場所。別の人がログインしたら消す */
-export const PERSONAL_KEYS = ["mine", "opened", "recent", "notices", "pins", "watching", "muted"];
+export const PERSONAL_KEYS = ["mine", "opened", "recent", "notices", "pins", "watching", "muted", "hidden-totals"];
 
 /** 自分が書いたページだが、お知らせを止めたもの */
 const muted = personalSet("muted", () => notify());
@@ -41,6 +41,9 @@ export function markMine(id: string) {
 export function touchRecent(id: string) {
   state.recent = recentList.update((now) => [{ id, at: Date.now() }, ...now.filter((r) => r.id !== id)].slice(0, 50));
 }
+
+/** 表の集計のうち、消した物。本文には書かない */
+export const hiddenTotals = personalSet("hidden-totals", () => {});
 
 /** キーは summary の文字＋何個目か。配列は以前の形式（通し番号）で、エディタが読み替える */
 type SavedToggles = Record<string, boolean> | (boolean | null)[];

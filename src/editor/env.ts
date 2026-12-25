@@ -43,8 +43,13 @@ export type EditorEnv = {
     /** ページの中の受け渡し（議事録の仕上げなど）を始める */
     start: (kind: PanelKind) => void;
   };
+  /** 消した集計（人ごと・端末ごと）。table は見出しと「同じ見出しの何個目か」 */
+  totals: { isHidden: (table: string, part: TotalPart) => boolean; setHidden: (table: string, part: TotalPart, on: boolean) => void };
   toggles: { get: () => SavedToggles; save: (v: ToggleOpenMap) => void };
 };
+
+/** 表の集計のうち、右端の列か、下の行か */
+export type TotalPart = "column" | "row";
 
 /** トグルの開閉（人ごと・端末ごと）。キーは summary の文字＋同じ文字の何個目か */
 export type ToggleOpenMap = Record<string, boolean>;
