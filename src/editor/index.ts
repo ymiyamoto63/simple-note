@@ -397,6 +397,7 @@ export { editOkf } from "./okf";
 export const canDraw = (code: string) => drawMermaid(getTheme(), code).then(() => true, () => false);
 export { renderRead } from "./readView";
 export { refreshTerms } from "../features/glossary/editor/terms";
+export { refreshEvm } from "../features/tables/editor/tableWidget";
 /** 本文の URL を差し替える（書き込みをした画像） */
 export function replaceUrl(view: EditorView, from: string, to: string) {
   const text = view.state.doc.toString();

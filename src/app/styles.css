@@ -973,6 +973,26 @@ body.side-resizing, body.side-resizing * { cursor: col-resize !important; user-s
 .is-evm .cm-table th[data-col] { position: relative; max-width: 6.5em; white-space: normal; }
 .is-evm .cm-table .cm-th-edit { position: absolute; right: 0; bottom: 0; margin: 0; }
 @media (pointer: coarse) { .cm-evm-head button, .cm-trend-box .seg button { min-height: 40px; } }
+.cm-table td.is-logged { color: var(--fg); }
+/* 実績の入力 */
+.week-nav { display: flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; }
+.week-nav .is-next svg { transform: scaleX(-1); }
+.timesheet-sum { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 16px 0 0; font-size: 14px; }
+.timesheet-sum a { margin-left: auto; }
+.timesheet h2 a { color: inherit; }
+.timesheet-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.timesheet h2 + .timesheet-row { border-top: 0; }
+.timesheet-name { flex: 1; min-width: 110px; overflow-wrap: anywhere; }
+.timesheet-name small { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; }
+.timesheet-total { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.timesheet-input { display: inline-flex; align-items: center; gap: 6px; }
+.timesheet-input input { width: 72px; height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); color: var(--fg); font: 14px var(--font); text-align: right; font-variant-numeric: tabular-nums; }
+.timesheet-input input:focus { border-color: var(--accent); outline: none; }
+.timesheet-row.is-bad input { border-color: var(--warn); }
+.timesheet-bad { flex-basis: 100%; color: var(--warn); font-size: 12px; text-align: right; }
+.timesheet-rest { display: flex; flex-wrap: wrap; gap: 6px; }
+.timesheet-lost select { max-width: 260px; height: 34px; padding: 0 8px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); color: var(--fg); font: 13px var(--font); }
+@media (pointer: coarse) { .timesheet-input input, .timesheet-lost select { height: 40px; font-size: 16px; } }
 .cm-trend-box { position: relative; margin: 0 0 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); font-size: 12px; cursor: default; }
 .cm-trend-box .seg { float: right; }
 .cm-trend.is-empty { color: var(--muted); font-size: 13px; }

@@ -3,7 +3,7 @@ import { dayOff } from "../../../../shared/holiday";
 import { dayKey } from "../../../note/calendar";
 import { addDays, clean, isUnder, numberDepth, readProgress, readSpan, scheduleColumns, type ScheduleColumns } from "../../schedule/domain/schedule";
 import { parseNum, plain } from "../../tables/domain/tableView";
-import { rateFor, type Rates, type Unit } from "./rates";
+import { daysIn, rateFor, type Rates, type Unit } from "./rates";
 
 /**
  * 工数管理表。予定表の列に「計画工数」「実績工数」「進捗」がそろった表から、EVM の指標を出す。本文は変えない。
@@ -53,7 +53,10 @@ export const round2 = (n: number) => Math.round(n * 100) / 100;
 /** SPI・CPI の良し悪し。画面に出す小数2桁の値で決める */
 export const levelOf = (index: number | null): "" | "warn" | "bad" => (index === null || round2(index) >= 1 ? "" : round2(index) >= 0.9 ? "warn" : "bad");
 
-export type Issue = "badEffort" | "badProgress" | "noDate" | "badDate" | "badActualDate" | "notDone" | "noPlan" | "both" | "noProgress" | "noRate" | "standard";
+/** 実績表に、その人が入れた時間 */
+export type Logged = { who: string; hours: number };
+
+export type Issue = "badEffort" | "badProgress" | "noDate" | "badDate" | "badActualDate" | "notDone" | "noPlan" | "both" | "noProgress" | "handActual" | "noRate" | "standard";
 export const ISSUE_TEXT: Record<Issue, string> = {
   badEffort: "工数を数として読めません（0 として計算）",
   badProgress: "進捗を読めません（0% として計算）",
@@ -64,6 +67,7 @@ export const ISSUE_TEXT: Record<Issue, string> = {
   noPlan: "計画工数が無いのに、実績工数があります",
   both: "下の作業にも工数があるので、この行の工数は数えていません",
   noProgress: "実績工数があるのに、進捗が空です（0% として計算）",
+  handActual: "各人の実績表の合計を使っています（この表に書いてある実績工数は使っていません）",
   noRate: "単価が分からないので、金額に入れていません（担当は1行に1人）",
   standard: "ランクが決まっていないので、標準単価で計算しています",
 };
@@ -78,6 +82,8 @@ export type EvmRow = {
   effort: Sums;
   /** 金額（円）。単価が分からなければ null。group は、分かった分の合計 */
   money: Sums | null;
+  /** 各人の実績表から集めた時間。入力した人がいなければ null */
+  logged: Logged[] | null;
   issues: Issue[];
 };
 
@@ -108,10 +114,40 @@ export function plannedShare(from: Date, to: Date, basis: Date): number {
 
 const SUFFIX: Record<Unit, RegExp> = { 人日: /^(人?日)?$/, 人時: /^(人時|時間?|h)?$/, 人月: /^(人月)?$/ };
 
-/** rows は表の中身の行。返す配列も同じ並び */
-export function readEvm(rows: string[][], col: EvmColumns, basis: Date, rates: Rates, now = new Date()): EvmRow[] {
-  const at = (row: string[], c: number) => (c < 0 ? "" : plain(row[c] ?? "").trim());
+const at = (row: string[], c: number) => (c < 0 ? "" : plain(row[c] ?? "").trim());
+
+/** 行の親子。under は、その行がまとめている行の番号 */
+function outline(rows: string[][], col: EvmColumns) {
   const read = rows.map((row) => {
+    const no = at(row, col.no).normalize("NFKC").replace(/\.$/, "");
+    const dated = [col.start, col.end, col.doneStart, col.doneEnd].some((c) => at(row, c));
+    return { no, dated, hasEffort: !!at(row, col.plan) || !!at(row, col.actual), name: at(row, col.name) || no };
+  });
+  const isHead = (i: number) => {
+    const r = read[i];
+    return !!r && !!r.name && !r.dated && !r.hasEffort;
+  };
+  // 番号（1 → 1.1）でまとめる。無ければ次の見出しまで
+  const under = read.map((r, i) => {
+    if (numberDepth(r.no) !== null) return read.flatMap((x, j) => (isUnder(r.no, x.no) ? [j] : []));
+    if (!isHead(i)) return [];
+    const out: number[] = [];
+    for (let j = i + 1; j < read.length && !isHead(j); j++) out.push(j);
+    return out;
+  });
+  return { read, under };
+}
+
+/** 時間を入れられる行（下の作業をまとめる行と、空の行を除く）。path は上の段からの名前 */
+export function leavesOf(rows: string[][], col: EvmColumns): { row: number; path: string[] }[] {
+  const { read, under } = outline(rows, col);
+  return read.flatMap((r, i) => (r.name && !under[i]?.length ? [{ row: i, path: [...read.flatMap((g, j) => (under[j]?.includes(i) ? [g.name] : [])), r.name] }] : []));
+}
+
+/** rows は表の中身の行。返す配列も同じ並び。logged は、行 → 各人の実績表の時間 */
+export function readEvm(rows: string[][], col: EvmColumns, basis: Date, rates: Rates, now = new Date(), logged: Map<number, Logged[]> = new Map()): EvmRow[] {
+  const { read: heads, under } = outline(rows, col);
+  const read = rows.map((row, i) => {
     const issues: Issue[] = [];
     const effort = (c: number) => {
       const text = at(row, c);
@@ -122,36 +158,25 @@ export function readEvm(rows: string[][], col: EvmColumns, basis: Date, rates: R
       return null;
     };
     const [plan, actual] = [effort(col.plan), effort(col.actual)];
-    const [a, b] = [at(row, col.start), at(row, col.end)];
-    const [doneA, doneB] = [at(row, col.doneStart), at(row, col.doneEnd)];
-    const no = at(row, col.no).normalize("NFKC").replace(/\.$/, "");
-    return { row, no, plan, actual, a, b, doneA, doneB, dated: !!(a || b || doneA || doneB), issues, hasEffort: plan !== null || actual !== null || issues.length > 0, name: at(row, col.name) || no };
-  });
-
-  const isHead = (i: number) => {
-    const r = read[i];
-    return !!r && !!r.name && !r.dated && !r.hasEffort;
-  };
-  /** その行がまとめている作業の番号。番号（1 → 1.1）か、無ければ次の見出しまで */
-  const under = read.map((r, i) => {
-    if (numberDepth(r.no) !== null) return read.flatMap((x, j) => (isUnder(r.no, x.no) ? [j] : []));
-    if (!isHead(i)) return [];
-    const out: number[] = [];
-    for (let j = i + 1; j < read.length && !isHead(j); j++) out.push(j);
-    return out;
+    const { dated = false, hasEffort = false, name = "" } = heads[i] ?? {};
+    return { row, plan, actual, issues, dated, hasEffort, name };
   });
 
   const out = read.map((r, i): EvmRow => {
     const { issues } = r;
-    const base = { name: r.name || "（名前なし）", issues };
+    const log = logged.get(i) ?? null;
+    const base = { name: r.name || "（名前なし）", issues, logged: log };
     if (under[i]?.length) {
       if (r.hasEffort) issues.splice(0, issues.length, "both");
       return { ...base, kind: "group", effort: ZERO, money: null };
     }
-    if (!r.dated && !r.hasEffort) return { ...base, kind: null, effort: ZERO, money: null };
-    const span = readSpan(r.a, r.b, now);
+    if (!r.dated && !r.hasEffort && !log) return { ...base, kind: null, effort: ZERO, money: null };
+    const span = readSpan(at(r.row, col.start), at(r.row, col.end), now);
     const plan = r.plan ?? 0;
-    const ac = r.actual ?? 0;
+    const hours = (log ?? []).reduce((n, x) => n + x.hours, 0);
+    const perHour = daysIn("人時", rates) / daysIn(col.unit, rates);
+    const ac = log ? hours * perHour : (r.actual ?? 0);
+    if (log && r.actual) issues.push("handActual");
     const cell = at(r.row, col.progress);
     const progress = readProgress(cell);
     if (cell && progress === null) issues.push("badProgress");
@@ -161,15 +186,23 @@ export function readEvm(rows: string[][], col: EvmColumns, basis: Date, rates: R
     const to = span.to ?? span.from;
     if (plan && span.bad) issues.push("badDate");
     else if (plan && !from) issues.push("noDate");
-    if (readSpan(r.doneA, r.doneB, now, false).bad) issues.push("badActualDate");
-    else if (r.doneB && (progress ?? 0) < 100) issues.push("notDone");
+    if (readSpan(at(r.row, col.doneStart), at(r.row, col.doneEnd), now, false).bad) issues.push("badActualDate");
+    else if (at(r.row, col.doneEnd) && (progress ?? 0) < 100) issues.push("notDone");
     const effort: Sums = { bac: plan, pv: !span.bad && from && to ? plan * plannedShare(from, to, basis) : 0, ev: (plan * (progress ?? 0)) / 100, ac };
     let money: Sums | null = ZERO;
     if (plan || ac) {
       const rate = rateFor(r.row[col.who] ?? "", col.unit, rates);
-      if (!rate) issues.push("noRate");
-      else if (rate.standard) issues.push("standard");
-      money = rate && scale(effort, rate.yen);
+      // 実績は、担当ではなく、時間を入れた人の単価で
+      const spent = log?.map((x) => ({ rate: rateFor(x.who, "人時", rates), hours: x.hours }));
+      const used = [...(plan || !spent ? [rate] : []), ...(spent ?? []).map((x) => x.rate)];
+      if (used.some((x) => !x)) {
+        issues.push("noRate");
+        money = null;
+      } else {
+        if (used.some((x) => x?.standard)) issues.push("standard");
+        money = scale(effort, rate?.yen ?? 0);
+        if (spent) money.ac = spent.reduce((n, x) => n + x.hours * (x.rate?.yen ?? 0), 0);
+      }
     }
     return { ...base, kind: "task", effort, money };
   });
