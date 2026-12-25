@@ -47,7 +47,7 @@ test("全角のままの記号で、見出し・リスト・メニュー・リ�
   await page.keyboard.press("Backspace");
   // 直したくなければ、1回で打ったままに戻せる
   await page.keyboard.type("・　");
-  await expect(lines(page).first()).toHaveText("- ");
+  await expect(lines(page).first()).toHaveText("•"); // 「- 」になり、記号は • で見せる
   await page.keyboard.press("Control+z");
   await expect(lines(page).first()).toHaveText("・　");
   await page.keyboard.press("Control+a");
