@@ -85,6 +85,8 @@ export type EvmRow = {
   effort: Sums;
   /** 金額（円）。単価が分からなければ null。group は、分かった分の合計 */
   money: Sums | null;
+  /** 作業の、計画の期間。無いか読めなければ null */
+  span: { from: Date; to: Date } | null;
   /** 各人の実績表から集めた時間。入力した人がいなければ null */
   logged: Logged[] | null;
   /** 担当。空なら、上のまとめの行から引き継ぐ */
@@ -109,7 +111,7 @@ type Group = {
 };
 
 const offCache = new Map<number, boolean>();
-function isOff(d: Date) {
+export function isOff(d: Date) {
   const key = +d;
   let off = offCache.get(key);
   if (off === undefined) offCache.set(key, (off = dayOff(d) !== null));
@@ -224,7 +226,7 @@ export function readEvm(rows: string[][], col: EvmColumns, basis: Date, rates: R
     const { issues } = r;
     const log = logged.get(i) ?? null;
     const { who, from: whoFrom } = owners[i] ?? { who: "", from: "" };
-    const base = { name: r.name || "（名前なし）", issues, logged: log, who, whoFrom, group: null, parents: parents[i] ?? [] };
+    const base = { name: r.name || "（名前なし）", issues, logged: log, who, whoFrom, span: null, group: null, parents: parents[i] ?? [] };
     if (under[i]?.length) {
       issues.splice(0, issues.length, ...(autoColumns(col).some((c) => c !== col.actual && at(r.row, c)) ? (["both"] as const) : []), ...(at(r.row, col.actual) ? (["handActual"] as const) : []));
       return { ...base, group: groupOf(i, rows, col, lines, now), kind: "group", effort: ZERO, money: null };
@@ -263,7 +265,7 @@ export function readEvm(rows: string[][], col: EvmColumns, basis: Date, rates: R
         if (spent) money.ac = spent.reduce((n, x) => n + x.hours * (x.rate?.yen ?? 0), 0);
       }
     }
-    return { ...base, kind: "task", effort, money };
+    return { ...base, kind: "task", span: !span.bad && from && to ? { from, to } : null, effort, money };
   });
   return out.map((r, i) => {
     if (r.kind !== "group") return r;

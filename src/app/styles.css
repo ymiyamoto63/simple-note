@@ -942,7 +942,7 @@ body.side-resizing, body.side-resizing * { cursor: col-resize !important; user-s
 /* ---- 印刷（題名と本文だけ） ---- */
 @page { margin: 16mm; }
 @media print {
-  .topbar, .sidebar, .format-bar, .ws-menu, .side-backdrop, .banner, .demo-bar, .toast, .page-meta, .last-edit, .toc, .toc.is-open, .changes, .conflict, .copilot-panel, .templates, .backlinks, .drawer-backdrop, .image-view, .diagram-view, .palette-backdrop, .cm-gutters, .cm-panels, .cm-table-tools, .cm-evm-head button, .cm-trend-box .seg, .cm-image-edit, .cm-image-tools, .cm-image-grip, .cm-code-copy, .link-preview, .cm-placeholder, .cm-cursorLayer, .cm-selectionLayer { display: none !important; }
+  .topbar, .sidebar, .format-bar, .ws-menu, .side-backdrop, .banner, .demo-bar, .toast, .page-meta, .last-edit, .toc, .toc.is-open, .changes, .conflict, .copilot-panel, .templates, .backlinks, .drawer-backdrop, .image-view, .diagram-view, .palette-backdrop, .cm-gutters, .cm-panels, .cm-table-tools, .cm-evm-head button, .cm-trend-box .seg, .cm-trend-ahead, .cm-image-edit, .cm-image-tools, .cm-image-grip, .cm-code-copy, .link-preview, .cm-placeholder, .cm-cursorLayer, .cm-selectionLayer { display: none !important; }
   .main, .main:has(> .page-layout > .toc) { max-width: none; margin: 0; padding: 0; }
   .main-wrap { container-type: normal; }
   .page-layout, .page-layout:has(> .toc) { display: block; }
@@ -1090,7 +1090,7 @@ body.side-resizing, body.side-resizing * { cursor: col-resize !important; user-s
 .is-evm .cm-table th, .is-evm .cm-table td { padding: 7px 8px; }
 .is-evm .cm-table th[data-col] { position: relative; max-width: 6.5em; white-space: normal; }
 .is-evm .cm-table .cm-th-edit { position: absolute; right: 0; bottom: 0; margin: 0; }
-@media (pointer: coarse) { .cm-evm-head button, .cm-trend-box .seg button { min-height: 40px; } }
+@media (pointer: coarse) { .cm-evm-head button, .cm-trend-box .seg button, .cm-trend-ahead { min-height: 40px; } }
 .cm-table td.is-logged { color: var(--fg); }
 /* 実績の入力 */
 .week-nav { display: flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; }
@@ -1121,6 +1121,7 @@ body.side-resizing, body.side-resizing * { cursor: col-resize !important; user-s
 .cm-trend .is-ev { --c: var(--evm-ev); }
 .cm-trend .is-ac { --c: var(--evm-ac); }
 .cm-trend-key .is-pv i { border-top-style: dashed; }
+.cm-trend-key .is-ahead i { border-top: 3px dotted var(--muted); }
 .cm-trend-plot { position: relative; clear: both; height: 230px; overflow: hidden; }
 .cm-trend svg { display: block; }
 .cm-trend text { fill: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -1129,6 +1130,12 @@ body.side-resizing, body.side-resizing * { cursor: col-resize !important; user-s
 .cm-trend-guide { stroke: var(--edge); }
 .cm-trend-line { fill: none; stroke: var(--c); stroke-width: 2; stroke-linejoin: round; }
 .cm-trend-line.is-pv { stroke-dasharray: 6 4; }
+.cm-trend-line.is-ahead { stroke-dasharray: 1 5; stroke-linecap: round; stroke-width: 2.5; }
+.cm-trend-goal { fill: var(--panel); stroke: var(--c); stroke-width: 2; }
+.cm-trend-ahead-area { fill: var(--soft); opacity: .6; }
+.cm-trend-note { margin: 6px 0 0; font-size: 13px; }
+.cm-trend-ahead { float: right; margin-left: 8px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); color: var(--muted); font: inherit; cursor: pointer; }
+.cm-trend-ahead.is-on { background: var(--soft); color: var(--fg); font-weight: 600; }
 .cm-trend-dot { fill: var(--c); stroke: var(--panel); stroke-width: 2; }
 .cm-trend-tip { position: absolute; top: 0; padding: 3px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); white-space: nowrap; font-variant-numeric: tabular-nums; pointer-events: none; }
 @media (max-width: 640px) { .cm-evm-tiles { grid-template-columns: repeat(3, 1fr); } }

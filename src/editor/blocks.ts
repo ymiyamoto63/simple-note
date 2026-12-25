@@ -4,6 +4,7 @@ import { Decoration, type DecorationSet, EditorView, keymap } from "@codemirror/
 import { MermaidWidget } from "../features/diagrams/editor/mermaidWidget";
 import { basisText, evmColumns } from "../features/evm/domain/evm";
 import { judgedBelow } from "../features/evm/domain/judge";
+import { recordColumns, recordedTable } from "../features/evm/domain/record";
 import { splitRow } from "../features/tables/domain/table";
 import { tableEditing } from "../features/tables/editor/tableEdit";
 import { tableTab } from "../features/tables/editor/tableTab";
@@ -84,7 +85,7 @@ function compute(state: EditorState): Blocks {
         const to = doc.lineAt(node.to).to;
         if (isCollapsed(from)) return false;
         const isEvm = !!evmColumns(heads);
-        if (!inside(from, to)) out.push(Decoration.replace({ widget: new TableWidget(doc.sliceString(from, to), from, to, marksIn(state, from, to), `${header}#${nth}`, isEvm ? basisAbove(doc, from) : null, isEvm ? judgedBelow(lines(), doc.lineAt(from).number - 1) : null), block: true }).range(from, to));
+        if (!inside(from, to)) out.push(Decoration.replace({ widget: new TableWidget(doc.sliceString(from, to), from, to, marksIn(state, from, to), `${header}#${nth}`, isEvm ? basisAbove(doc, from) : null, isEvm ? judgedBelow(lines(), doc.lineAt(from).number - 1) : null, recordColumns(heads) ? recordedTable(doc.toString(), doc.lineAt(from).number - 1) : null), block: true }).range(from, to));
         return false;
       }
       if (node.name === "Paragraph" && node.node.parent?.name === "Document") {
