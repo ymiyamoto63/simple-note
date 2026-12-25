@@ -424,6 +424,9 @@ input:focus-visible, .cm-content:focus-visible { outline: none; }
 .cm-link { color: var(--link); cursor: pointer; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--link) 35%, transparent); text-underline-offset: 3px; }
 .cm-quote { border-left: 3px solid var(--line); padding-left: 14px !important; color: color-mix(in srgb, var(--fg) 75%, var(--muted)); }
 .cm-bullet { display: inline-block; width: 1.1em; text-indent: 0; text-align: center; color: var(--accent); font-weight: 700; }
+/* カーソルが記号の中にある時だけ見せる「- 」。・と同じ幅にし、チェックの行では左の余白へはみ出させて、文字の位置を動かさない */
+.cm-raw-bullet { display: inline-block; width: 1.1em; text-indent: 0; text-align: center; white-space: pre; color: var(--muted); }
+.cm-raw-task { display: inline-flex; justify-content: flex-end; width: 0; text-indent: 0; white-space: pre; color: var(--muted); }
 .cm-task { display: inline-block; text-indent: 0; width: 17px; height: 17px; margin: 0 8px -3px 0; border: 1.6px solid color-mix(in srgb, var(--muted) 80%, transparent); border-radius: 5px; cursor: pointer; transition: background .12s var(--ease), border-color .12s, transform .12s var(--ease); vertical-align: baseline; }
 .cm-task:hover { border-color: var(--accent); }
 .cm-task:active { transform: scale(.85); }
