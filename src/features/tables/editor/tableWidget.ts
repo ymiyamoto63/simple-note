@@ -73,13 +73,13 @@ function inlineHtml(s: string) {
  * 表の見え方（並べ替え・絞り込み・集計の種類）。本文には書かず、開いている間だけ覚える。
  * 編集して描き直しても同じ見え方を保つよう、見出しと「同じ見出しの何個目か」で見分ける。
  */
-type TableViewState = { sort: { col: number; dir: 1 | -1 } | null; filter: string; agg: Record<number, AggKind>; rowAgg: AggKind; filterOpen: boolean; schedule: boolean; scroll: number | null; money: boolean; detail: boolean; /** 閉じているまとめの行 */ folded: Set<string> };
+type TableViewState = { sort: { col: number; dir: 1 | -1 } | null; filter: string; agg: Record<number, AggKind>; rowAgg: AggKind; filterOpen: boolean; schedule: boolean; scroll: number | null; money: boolean; detail: boolean; terms: boolean; /** 閉じているまとめの行 */ folded: Set<string> };
 const tableViews = new WeakMap<EditorView, Map<string, TableViewState>>();
 function viewStateFor(view: EditorView, key: string): TableViewState {
   let m = tableViews.get(view);
   if (!m) tableViews.set(view, (m = new Map()));
   let st = m.get(key);
-  if (!st) m.set(key, (st = { sort: null, filter: "", agg: {}, rowAgg: "sum", filterOpen: false, schedule: false, scroll: null, money: false, detail: false, folded: new Set() }));
+  if (!st) m.set(key, (st = { sort: null, filter: "", agg: {}, rowAgg: "sum", filterOpen: false, schedule: false, scroll: null, money: false, detail: false, terms: false, folded: new Set() }));
   return st;
 }
 
@@ -231,7 +231,7 @@ export class TableWidget extends WidgetType {
         };
         if (row.whoFrom) set(evm.who, row.who);
         if (row.logged) set(evm.actual, String(round2(row.effort.ac)));
-        if (row.group) for (const j of autoColumns(evm)) set(j, autoText(row, j, (d) => dayKey(d)));
+        if (row.group) for (const j of autoColumns(evm)) set(j, autoText(row, j));
       });
       infos[evm.actual] = columnInfo(body.map((r) => r.cells), evm.actual);
       const names = new Map<string, number>();
@@ -239,14 +239,14 @@ export class TableWidget extends WidgetType {
       return { rates, rows, lost: [...names].map(([label, hours]) => ({ label, hours })), unread: sheets.sheets.filter((s) => s.bad).map((s) => s.who) };
     };
     /** まとめの行に、下の作業から出す値。無ければ空 */
-    const autoText = (row: EvmRow, j: number, day: (d: Date) => string) => {
+    const autoText = (row: EvmRow, j: number) => {
       const { group: g, effort } = row;
       if (!evm || !g) return "";
       if (j === evm.plan) return String(round2(effort.bac));
       if (j === evm.actual) return String(round2(effort.ac));
       if (j === evm.progress) return effort.bac ? percent(effort) : "";
       const d = j === evm.start ? g.start : j === evm.end ? g.end : j === evm.doneStart ? g.doneStart : g.doneEnd;
-      return d ? day(d) : "";
+      return d ? dayKey(d) : "";
     };
     const percent = (s: { ev: number; bac: number }) => (s.bac ? `${Math.round((s.ev / s.bac) * 100)}%` : "—");
     let costs = readRows();
@@ -346,10 +346,9 @@ export class TableWidget extends WidgetType {
         td.classList.add("is-auto");
         td.title = `「${row.whoFrom}」の担当を引き継いでいます。入れると、この行だけ変わります`;
       } else if (row.group && auto.has(j)) {
-        td.textContent = j === evm.plan || j === evm.actual ? amount(j === evm.plan ? row.effort.bac : row.effort.ac, false) : autoText(row, j, (d) => `${d.getMonth() + 1}/${d.getDate()}`);
+        td.textContent = j === evm.plan || j === evm.actual ? amount(j === evm.plan ? row.effort.bac : row.effort.ac, false) : autoText(row, j);
         td.classList.add("is-auto");
-        const day = autoText(row, j, dayKey);
-        td.title = `下の作業から自動で出しています${day ? `（${day}）` : ""}`;
+        td.title = "下の作業から自動で出しています";
         if (written) {
           td.classList.add("is-unused");
           td.textContent ||= "—"; // 押す所が分かるように
@@ -480,7 +479,7 @@ export class TableWidget extends WidgetType {
       band = null;
       if (evm && costs) {
         const { list, effort, money } = shownCosts(shown);
-        const flags = { basis: basis.day, basisBad: basis.bad, mixed: evm.mixed, unit: evm.unit, money: st.money, detail: st.detail, priced: hasRates(costs.rates), filtered: !!st.filter, canRecord: editable, lost: costs.lost, unread: costs.unread };
+        const flags = { basis: basis.day, basisBad: basis.bad, mixed: evm.mixed, unit: evm.unit, money: st.money, detail: st.detail, terms: st.terms, priced: hasRates(costs.rates), filtered: !!st.filter, canRecord: editable, lost: costs.lost, unread: costs.unread };
         band = drawBand({ ...flags, rows: list, total: st.money ? money : effort }, (act) => {
           if (act === "record") return recordNow();
           if (act === "log") {
@@ -488,6 +487,7 @@ export class TableWidget extends WidgetType {
             return env?.navigate(`/timesheet#${env.pageId}`);
           }
           if (act === "detail") st.detail = !st.detail;
+          else if (act === "terms") st.terms = !st.terms;
           else st.money = act === "money";
           render();
           view.requestMeasure();

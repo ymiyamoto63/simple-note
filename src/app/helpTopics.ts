@@ -1,8 +1,10 @@
+import { TERM_EXAMPLE_TEXT, TERM_GROUPS, TERM_INTRO } from "../features/evm/domain/terms";
 import { isMac, modKey } from "../kit/util";
 
 /** `…` で囲んだ所はキーの見た目になる。keys は検索のための別の言い方 */
 export type Topic = { text: string; keys?: string };
-export type Scene = { name: string; topics: Topic[] };
+/** id があれば、/help#id でその場面を開ける */
+export type Scene = { name: string; id?: string; topics: Topic[] };
 
 /** 使い方を、したいことごとに分けたもの。1つの説明は1か所にだけ書く（細かい説明と管理者向けの手順は README） */
 export const SCENES: Scene[] = [
@@ -75,6 +77,14 @@ export const SCENES: Scene[] = [
       { text: "さらに「計画工数」「実績工数」「進捗」の列があると工数管理表になり、SPI・CPI・EAC などが表の上に出ます。ひな形は `/工数` で入ります。実績工数は、表の上の「自分の実績を入れる」から、各人が週ごと・作業ごとに時間を入れると、合計が出ます。「この時点を記録」を押すと、下の表に1行残り、推移のグラフになります。", keys: "EVM 工数管理 アーンドバリュー Sカーブ 実績表 週次 作業時間" },
       { text: "工数管理表で、番号 1 の下に 1.1 があると、1 はまとめの行（見出しの帯）になります。入れるのは名前と担当だけで、日付・工数・進捗は下の作業から自動で出ます。担当は、空の下の作業に引き継ぎます。左の印で折りたためて、「＋ …に作業を足す」で次の番号の行が入ります。", keys: "EVM 工数管理表 親 見出し 合計 小計 折りたたみ 階層" },
       { text: "題名が「単価表」で終わるページにランクと単価、名前とランクの表を書くと、工数管理表を「金額」でも見られます。ひな形は、空のページの「開発文書…」にあります。", keys: "EVM コスト 費用 ランク" },
+    ],
+  },
+  {
+    name: "EVM の用語",
+    id: "evm",
+    topics: [
+      { text: `${TERM_INTRO}工数管理表の上の「用語」を押すと、その表の今の値と並べて見られます。${TERM_EXAMPLE_TEXT}`, keys: "用語集 指標 アーンドバリュー 工数管理表" },
+      ...TERM_GROUPS.flatMap((g) => g.terms).map((t) => ({ text: `${t.key.toUpperCase()}（${t.name}）：${t.full}。${t.mean}。${t.hint && `${t.hint}。`}計算：${t.calc}（例：${t.example}）。`, keys: "EVM 用語 指標 工数管理表" })),
     ],
   },
   {

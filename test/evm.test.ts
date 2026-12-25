@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { Page } from "../shared/types";
-import { basisOf, basisText, evmColumns, evmTable, isMoneyIssue, levelOf, metrics, plannedShare, readEvm, totalOf } from "../src/features/evm/domain/evm";
+import { basisOf, basisText, evmColumns, evmTable, isMoneyIssue, levelOf, metrics, plannedShare, readEvm, round2, totalOf } from "../src/features/evm/domain/evm";
 import { buildRates, rateFor, ratesOf, readSheet, sameRank } from "../src/features/evm/domain/rates";
 import { pointsOf, recordChange, recordColumns } from "../src/features/evm/domain/record";
+import { TERM_EXAMPLE, TERM_GROUPS } from "../src/features/evm/domain/terms";
 import { splitRow } from "../src/features/tables/domain/table";
 
 const now = new Date(2026, 11, 25);
@@ -127,6 +128,16 @@ describe("工数管理表", () => {
     expect(metrics({ bac: 10, pv: 0, ev: 0, ac: 0 })).toMatchObject({ spi: null, cpi: null, eac: null, vac: null, tcpi: 1 });
     expect(metrics({ bac: 10, pv: 10, ev: 0, ac: 12 })).toMatchObject({ spi: 0, cpi: 0, eac: null, tcpi: null });
     expect([1, 0.996, 0.99, 0.9, 0.89, null].map(levelOf)).toEqual(["", "", "warn", "warn", "bad", ""]);
+  });
+
+  it("用語の説明は全部の指標にあり、例の答えが実際の計算と合う", () => {
+    const m = metrics(TERM_EXAMPLE);
+    const terms = TERM_GROUPS.flatMap((g) => g.terms);
+    expect(terms.map((t) => t.key).toSorted()).toEqual(Object.keys(m).filter((k) => k !== "done").toSorted());
+    for (const t of terms) {
+      const answer = Number(t.example.split("=").at(-1)?.replace("−", "-"));
+      expect([t.key, answer]).toEqual([t.key, round2(m[t.key] ?? NaN)]);
+    }
   });
 
   it("基準日の行を読む。読めなければ今日にして知らせる", () => {

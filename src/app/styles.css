@@ -950,7 +950,7 @@ body.side-resizing, body.side-resizing * { cursor: col-resize !important; user-s
 
 /* ---- 工数管理表（EVM） ---- */
 .cm-evm { margin: 0 0 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); font-size: 13px; line-height: 1.5; cursor: default; }
-.cm-evm-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; color: var(--muted); }
+.cm-evm-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; color: var(--muted); }
 .cm-evm-space { flex: 1; }
 .cm-evm-filtered { color: var(--accent); }
 .cm-evm-head > button { padding: 3px 10px; border: 1px solid var(--line); border-radius: 7px; background: none; color: var(--fg); font-size: 13px; }
@@ -963,6 +963,18 @@ body.side-resizing, body.side-resizing * { cursor: col-resize !important; user-s
 .cm-evm-tile b { font-size: 16px; font-variant-numeric: tabular-nums; }
 .cm-evm .is-minus, .cm-evm .is-bad, .cm-table .is-calc.is-bad { color: var(--warn); }
 .cm-evm .is-warn, .cm-table .is-calc.is-warn { color: var(--evm-warn); }
+.cm-evm-terms { margin-top: 10px; border-top: 1px solid var(--line); }
+.cm-evm-terms p { margin: 8px 0 0; color: var(--muted); }
+.cm-evm-terms h4 { margin: 14px 0 0; font-size: 13px; }
+.cm-evm-terms dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 0 24px; margin: 0; }
+.cm-evm-terms dl > div { padding: 8px 0; border-bottom: 1px solid var(--line); }
+.cm-evm-terms dt { display: flex; align-items: baseline; gap: 8px; }
+.cm-evm-terms dt > b { font-size: 14px; }
+.cm-evm-terms dd { margin: 0; white-space: normal; }
+.cm-evm-terms small, .cm-evm-now { color: var(--muted); font-size: 12px; }
+.cm-evm-now { margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cm-evm-now b { color: var(--fg); font-size: 13px; }
+.cm-evm-calc { font-variant-numeric: tabular-nums; }
 .cm-evm-notes { margin: 10px 0 0; padding: 8px 0 0 18px; border-top: 1px solid var(--line); }
 .cm-evm-empty { margin: 8px 0 0; color: var(--muted); }
 .cm-table th.is-calc, .cm-table td.is-calc { text-align: right; white-space: nowrap; }

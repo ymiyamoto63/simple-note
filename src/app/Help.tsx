@@ -1,4 +1,5 @@
-import { useMemo, useState } from "preact/hooks";
+import { useEffect, useMemo, useState } from "preact/hooks";
+import { useAnchor } from "../kit/router";
 import { modKey } from "../kit/util";
 import { searchFold } from "../../shared/normalize";
 import { SCENES, SHORTCUTS, type Topic } from "./helpTopics";
@@ -10,6 +11,11 @@ const Text = ({ text }: { text: string }) => <>{text.split("`").map((s, i) => (i
 export function Help() {
   const [scene, setScene] = useState<string | null>(null);
   const [q, setQ] = useState("");
+  const anchor = useAnchor();
+  useEffect(() => {
+    const at = SCENES.find((s) => s.id && s.id === anchor);
+    if (at) setScene(at.name);
+  }, [anchor]);
   const words = searchFold(q).split(/\s+/).filter(Boolean);
   const has = (s: string) => words.every((w) => searchFold(s).includes(w));
   const shown = useMemo(() => {
