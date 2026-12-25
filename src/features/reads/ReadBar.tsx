@@ -124,7 +124,7 @@ function AskForm({ id, names, onDone }: { id: string; names?: string[]; onDone: 
           足す
         </button>
       </form>
-      <p class="muted">名前は、その人がブラウザで入れた名前と同じにしてください。{names && "頼み直すと、「読みました」は全員分が数え直しになります。"}</p>
+      <p class="muted">名前は、その人のプロファイルの名前と同じにしてください。{names && "頼み直すと、「読みました」は全員分が数え直しになります。"}</p>
       <div class="read-bar-row">
         <button
           class="primary"

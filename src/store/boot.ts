@@ -1,6 +1,8 @@
-import type { Page } from "../../shared/types";
+import type { Member, Page } from "../../shared/types";
 import { errorText } from "../kit/errorText";
+import { carriedName } from "../kit/https";
 import * as idb from "../kit/idb";
+import { members, onOtherLogin, setAccount } from "./account";
 import { connect } from "./connection";
 import { toSearchDoc } from "./indexing";
 import { mineIds, noticeList, openedIds, pins, recentList } from "./mine";
@@ -17,10 +19,12 @@ let readsChanged = () => {};
 export const onReadsChanged = (fn: () => void) => void (readsChanged = fn);
 
 export async function boot() {
-  const [pages, outbox, me, recent, mine, notices, opened, unseen] = await Promise.all([
+  const [pages, outbox, account, names, me, recent, mine, notices, opened, unseen] = await Promise.all([
     idb.getAll<Page>("pages"),
     idb.getAll<OutboxItem>("outbox"),
-    idb.kvGet<string>("me"),
+    idb.kvGet<Member>("account"),
+    idb.kvGet<string[]>("members"),
+    idb.kvGet<string>("me"), // 名前だけで使っていた頃の記録。アカウントを作る時の名前に使う
     idb.kvGet<{ id: string; at: number }[]>("recent"),
     idb.kvGet<string[]>("mine"),
     idb.kvGet<Notice[]>("notices"),
@@ -35,7 +39,9 @@ export async function boot() {
     state.pages.set(p.id, p);
   }
   for (const o of outbox) state.outbox.set(o.id, o);
-  state.me = me ?? "";
+  state.members = names ?? [];
+  state.account = account ?? null;
+  state.me = account?.name || me || carriedName();
   state.recent = recentList.open(recent ?? []);
   state.opened = new Set(openedIds.open(opened ?? [...state.recent.map((r) => r.id), ...state.mine]));
   state.unseen = new Set(unseen ?? []);
@@ -49,24 +55,26 @@ export async function boot() {
   recoverUploads();
   indexDocs(pages.map(toSearchDoc));
 
+  onOtherLogin(() => location.reload());
   const remote = await connect();
-  let name: string | null = null;
+  let who: Member | null = null;
   try {
-    name = await remote.init();
+    who = await remote.init(() => {
+      state.needLogin = true;
+      notify();
+    });
   } catch (e) {
+    // つながらない間は、前にログインした人のまま手元のページで書ける
+    who = state.account;
     state.error = errorText(e);
-    notify();
   }
-  if (!name) {
-    state.needName = true;
+  if (!who) {
+    state.needLogin = true;
     notify();
     return;
   }
-  if (name !== state.me) {
-    state.me = name;
-    idb.kvSet("me", name);
-  }
-  notify();
+  setAccount(who);
+  members().catch(() => {}); // つながらなければ、前に控えた分を使う
   await pull();
   readsChanged();
   remote.live.connect({
@@ -91,8 +99,4 @@ export async function boot() {
     scheduleFlush(0);
   });
   setInterval(() => document.visibilityState === "visible" && void pull(), POLL_MS);
-}
-
-export async function saveMyName(name: string) {
-  await (await connect()).saveMyName(name);
 }

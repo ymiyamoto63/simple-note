@@ -18,7 +18,7 @@ export function SaveStatus() {
   const [reply, setReply] = useState<{ at: number; done: boolean } | null>(null);
   useEffect(() => {
     const ask = () => {
-      if (!state.ready || state.needName) return;
+      if (!state.ready || state.needLogin) return;
       saveNow();
       setReply({ at: Date.now(), done: state.saveState === "saved" });
     };

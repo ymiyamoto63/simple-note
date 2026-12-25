@@ -46,6 +46,7 @@ const pending = new Map<string, Op>();
 let timer: ReturnType<typeof setTimeout> | null = null;
 
 function schedule() {
+  if (closed) pending.clear();
   if (timer) return;
   timer = setTimeout(flush, 150);
 }
@@ -78,6 +79,21 @@ export function put(store: Store, key: string, value: unknown) {
 export function del(store: Store, key: string) {
   pending.set(`${store}:${key}`, { store, key, del: true });
   schedule();
+}
+
+/** この端末の控えをすべて消す。行き違いに届いた分がまた入らないよう、開き直すまで何も書かない */
+let closed = false;
+export async function clear() {
+  closed = true;
+  pending.clear();
+  const db = await open();
+  if (!db) return;
+  const tx = db.transaction(STORES, "readwrite");
+  for (const s of STORES) tx.objectStore(s).clear();
+  await new Promise<void>((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onerror = tx.onabort = () => reject(tx.error);
+  });
 }
 
 export const kvSet = (key: string, value: unknown) => put("kv", key, value);

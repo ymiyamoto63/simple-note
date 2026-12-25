@@ -3,7 +3,7 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { createFromPalette, editor, login, uniqueTitle, waitSaved } from "./helpers.ts";
+import { createFromPalette, editor, login, signIn, uniqueTitle, waitSaved } from "./helpers.ts";
 
 test("Excel などの添付は、リンクの名前で保存される", async ({ page, context }) => {
   await login(page);
@@ -35,10 +35,11 @@ test("タブを2つ開いて別々に作ったページの、どちらの更新�
   await b.close();
   await a.goto("/");
   await expect(a.locator(".home")).toBeVisible();
+  await signIn(request, "田中");
   const { pages } = await (await request.get("/api/pages?since=0")).json();
   for (const title of made) {
     const p = pages.find((x: { title: string }) => x.title === title);
-    await request.put(`/api/pages/${p.id}`, { headers: { "x-user": encodeURIComponent("田中") }, data: { ...p, body: `${p.body}\n追記`, baseEtag: p.etag } });
+    await request.put(`/api/pages/${p.id}`, { data: { ...p, body: `${p.body}\n追記`, baseEtag: p.etag } });
   }
   await a.getByRole("button", { name: /お知らせ/ }).click();
   for (const title of made) await expect(a.locator(".notice-item", { hasText: title })).toBeVisible();
@@ -64,8 +65,11 @@ test("更新の後に一度開いただけの端末でも、つながらない�
   try {
     await start();
     await page.goto(url);
-    await page.getByPlaceholder("例：宮本").fill("テスト");
-    await page.getByRole("button", { name: "はじめる" }).click();
+    await page.getByRole("button", { name: "はじめての方は" }).click();
+    await page.getByLabel("お名前").fill("テスト");
+    await page.getByLabel("メールアドレス").fill("test@example.com");
+    await page.getByLabel("パスワード").fill("e2e password");
+    await page.getByRole("button", { name: "アカウントを作って始める" }).click();
     await page.getByRole("button", { name: "最初のページを作る" }).click();
     await page.locator(".title-input").fill("つながらなくても読める");
     await waitSaved(page);

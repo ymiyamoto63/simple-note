@@ -43,7 +43,7 @@ export function dueNotifier(db: Db, cfg: DueConfig, send: SendMail, log = consol
     const connected = last()?.connected ?? false;
     try {
       const { pages } = db.changes(0);
-      const list = dueList(pages, peopleOf(pages), now);
+      const list = dueList(pages, peopleOf([...db.members().map((m) => ({ updatedBy: m.name })), ...pages]), now);
       const count = list.today.length + list.next.length + list.over.length;
       const needed = count > 0 || !connected;
       if (needed) {

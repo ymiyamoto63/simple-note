@@ -11,7 +11,6 @@ import { Decisions } from "../features/decisions/Decisions";
 import { Overview } from "../features/overview/Overview";
 import { Review } from "../features/review/Review";
 import { SaveStatus } from "./SaveStatus";
-import { NameForm } from "../features/settings/NameForm";
 import { Settings } from "../features/settings/Settings";
 import { CrashGuard } from "./Crash";
 import { isStale, onStale, switchVersion } from "../kit/version";
@@ -36,8 +35,10 @@ import { Icon } from "../kit/icons";
 const DemoBar = import.meta.env.VITE_DEMO === "1" ? lazy(() => import("../demo/DemoBar").then((m) => ({ default: m.DemoBar }))) : null;
 const Help = lazy(() => import("./Help").then((m) => ({ default: m.Help })));
 const Ask = lazy(() => import("../features/copilot/Ask").then((m) => ({ default: m.Ask })));
+const SignIn = lazy(() => import("../features/account/SignIn").then((m) => ({ default: m.SignIn })));
+const Members = lazy(() => import("../features/account/Members").then((m) => ({ default: m.Members })));
 const RecapPaste = lazy(() => import("../features/teams/RecapPaste").then((m) => ({ default: m.RecapPaste })));
-const SCREEN_TITLES: Record<string, string> = { "/ask": "ノートに質問する", "/minutes": "Teamsの要約から議事録を作る", "/tasks": "やること", "/decisions": "決定事項", "/review": "見直し", "/trash": "ゴミ箱", "/settings": "設定", "/help": "使い方" };
+const SCREEN_TITLES: Record<string, string> = { "/ask": "ノートに質問する", "/minutes": "Teamsの要約から議事録を作る", "/tasks": "やること", "/decisions": "決定事項", "/review": "見直し", "/trash": "ゴミ箱", "/settings": "設定", "/members": "メンバー", "/help": "使い方" };
 
 /** どの画面からでも、検索欄に名前を打って呼べる操作 */
 function commands(): Command[] {
@@ -50,7 +51,8 @@ function commands(): Command[] {
     to("決定事項", "decision けってい 未決 みけつ 決まったこと", "/decisions"),
     to("見直し", "review みなおし 古いページ", "/review"),
     to("使い方", "help つかいかた ヘルプ ショートカット", "/help"),
-    to("設定", "settings せってい 名前を変える バックアップ サーバーの状態", "/settings"),
+    to("メンバー", "members めんばー 部署 役職 ランク 内線 連絡先 名簿 プロファイル", "/members"),
+    to("設定", "settings せってい 名前を変える プロファイル プロフィール パスワード ログアウト logout バックアップ サーバーの状態", "/settings"),
     to("ゴミ箱", "trash ごみばこ 削除したページ", "/trash"),
     { label: "新しいページ", keys: "new しんき 新規作成", run: () => newPage("", currentFolder()) },
     { label: "Markdownを取り込む", keys: "import とりこみ 取り込み notion zip インポート", run: () => pickNotes(currentFolder()) },
@@ -65,6 +67,8 @@ function commands(): Command[] {
     }),
   ];
 }
+/** ログインが切れると、手元にページが残っていても、検索や新規作成は出さない */
+const inUse = () => state.ready && !state.needLogin;
 const MemoSidebar = memo(Sidebar);
 
 export function App() {
@@ -137,6 +141,7 @@ export function App() {
       }
       if (mod && e.key.toLowerCase() === "k") {
         e.preventDefault();
+        if (!inUse()) return;
         setPalette((v) => !v);
         return;
       }
@@ -152,6 +157,7 @@ export function App() {
       }
       // 画像・図・履歴などを上に重ねて見ている間は、後ろの画面を動かさない
       if (document.querySelector(".drawer-backdrop, .image-view, .diagram-view, .slides")) return;
+      if (!inUse()) return;
       // エディタの外で c 一打で新規作成（Cmd+N はブラウザに奪われるため）
       if (!mod && !e.altKey && e.key === "c" && !isTypingTarget(e.target) && !palette) {
         e.preventDefault();
@@ -173,8 +179,8 @@ export function App() {
   // タブ・ブックマーク・閲覧履歴で見分けられるように
   const title = pageId ? state.pages.get(pageId)?.title.trim() || "無題" : workspace ? `${workspace} のまとめ` : (SCREEN_TITLES[path] ?? "");
   useEffect(() => {
-    document.title = title && state.ready ? `${title} - ノート` : "ノート";
-  }, [title, state.ready]);
+    document.title = title && inUse() ? `${title} - ノート` : "ノート";
+  }, [title, inUse()]);
   // ページ以外の画面は中身がすぐ出るので、ここで位置を決める（ページは PageView が本文を出してから）
   const shown = state.ready && state.firstSyncDone;
   useLayoutEffect(() => {
@@ -198,12 +204,16 @@ export function App() {
           <span class="brand-mark" />
           <span class="brand-name">ノート</span>
         </a>
-        <button class="search-trigger" onClick={() => setPalette(true)}>
-          <Icon name="search" size={16} />
-          <span class="search-label">ページを開く・作る</span>
-          <kbd>{modKey}K</kbd>
-        </button>
-        {state.ready && !state.needName && (
+        {state.needLogin ? (
+          <span class="spacer" />
+        ) : (
+          <button class="search-trigger" onClick={() => setPalette(true)}>
+            <Icon name="search" size={16} />
+            <span class="search-label">ページを開く・作る</span>
+            <kbd>{modKey}K</kbd>
+          </button>
+        )}
+        {inUse() && (
           <button
             class="new-page"
             title="新しいページ（入力欄の外で C）。ページを見ている時は、同じワークスペースに作ります"
@@ -217,12 +227,14 @@ export function App() {
             <span class="new-label">新規</span>
           </button>
         )}
-        <button class="copilot-trigger" title="Copilot を画面の右に開く。本文の右クリックから、選んだ部分を Copilot に頼めます" onClick={() => openCopilot(copilotUrl())}>
-          <Icon name="sparkle" size={16} />
-          <span class="copilot-label">Copilot</span>
-        </button>
+        {!state.needLogin && (
+          <button class="copilot-trigger" title="Copilot を画面の右に開く。本文の右クリックから、選んだ部分を Copilot に頼めます" onClick={() => openCopilot(copilotUrl())}>
+            <Icon name="sparkle" size={16} />
+            <span class="copilot-label">Copilot</span>
+          </button>
+        )}
         <ThemeToggle />
-        <Notices />
+        {!state.needLogin && <Notices />}
         <SaveStatus />
       </header>
       {DemoBar && (
@@ -233,7 +245,7 @@ export function App() {
       <UpdateBar />
       {state.error && <div class="banner">{state.error}</div>}
       <div class="body">
-        {state.ready && !state.needName && (
+        {inUse() && (
           <>
             <CrashGuard>
               <MemoSidebar currentId={pageId} onNavigate={closeDrawer} onResize={resizeSide} />
@@ -245,8 +257,10 @@ export function App() {
           <main class="main">
             {/* key を変えて、別の画面へ移ればエラーの表示も消えるようにする */}
             <CrashGuard key={path} body={() => (pageId ? state.pages.get(pageId)?.body : undefined)}>
-            {!state.ready ? null : state.needName ? (
-              <Welcome />
+            {!state.ready ? null : state.needLogin ? (
+              <Suspense fallback={null}>
+                <SignIn />
+              </Suspense>
             ) : !state.firstSyncDone ? (
               <div class="notfound">
                 <p class="muted">ページを読み込んでいます…</p>
@@ -265,6 +279,10 @@ export function App() {
               <Review />
             ) : path === "/settings" ? (
               <Settings />
+            ) : path === "/members" ? (
+              <Suspense fallback={null}>
+                <Members />
+              </Suspense>
             ) : path === "/ask" ? (
               <Suspense fallback={null}>
                 <Ask />
@@ -284,7 +302,7 @@ export function App() {
           </main>
         </div>
       </div>
-      {palette && <Palette onClose={() => setPalette(false)} />}
+      {palette && !state.needLogin && <Palette onClose={() => setPalette(false)} />}
       {toast && (
         <div class="toast">
           {toast.text}
@@ -336,23 +354,5 @@ function ThemeToggle() {
     <button class="icon theme-toggle" title={label} aria-label={label} onClick={() => setTheme(next)}>
       <Icon name={next === "dark" ? "moon" : "sun"} />
     </button>
-  );
-}
-
-/** ログインは無い。誰が書いたかを表示するための名前を、最初に一度だけ入れてもらう */
-function Welcome() {
-  return (
-    <div class="welcome-page">
-      <div class="welcome-card">
-        <div class="welcome-brand" aria-hidden="true">
-          <span class="brand-mark" />
-        </div>
-        <h1>ノートへようこそ</h1>
-        <p class="welcome-lead">はじめに、お名前を教えてください。</p>
-        <p class="welcome-note">編集した人として表示されます。</p>
-        <NameForm submit="はじめる" autoFocus />
-        <p class="welcome-storage">このブラウザに保存されます。後から「設定」で変えられます</p>
-      </div>
-    </div>
   );
 }

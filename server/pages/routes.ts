@@ -1,16 +1,15 @@
-import type { Hono } from "hono";
 import { normalizeWorkspace } from "../../shared/frontmatter.ts";
 import type { Db } from "../db.ts";
 import { removeFile } from "../files/remove.ts";
 import { jsonFields } from "../http/json.ts";
 import { oldPage } from "../http/oldScreens.ts";
-import { who } from "../http/user.ts";
+import { type App, who } from "../http/user.ts";
 import type { Hub } from "../live.ts";
 
 const MAX_BODY = 2 * 1024 * 1024;
 
 /** ページの保存・削除・ゴミ箱・履歴 */
-export function pageRoutes(app: Hono, db: Db, hub: Hub, dataDir: string) {
+export function pageRoutes(app: App, db: Db, hub: Hub, dataDir: string) {
   app.put("/api/pages/:id", async (c) => {
     const id = c.req.param("id");
     const text = await c.req.text();
@@ -27,7 +26,7 @@ export function pageRoutes(app: Hono, db: Db, hub: Hub, dataDir: string) {
         createdAt: typeof b.createdAt === "number" ? b.createdAt : Date.now(),
       },
       typeof b.baseEtag === "string" ? b.baseEtag : null,
-      who(c.req.header("x-user")),
+      who(c),
       Date.now(),
       b.keep === true,
     );
@@ -38,7 +37,7 @@ export function pageRoutes(app: Hono, db: Db, hub: Hub, dataDir: string) {
 
   app.delete("/api/pages/:id", (c) => {
     const id = c.req.param("id");
-    if (db.trash(id, who(c.req.header("x-user")))) hub.broadcast({ type: "changed", pageId: id }, c.req.header("x-client"));
+    if (db.trash(id, who(c))) hub.broadcast({ type: "changed", pageId: id }, c.req.header("x-client"));
     return c.body(null, 204);
   });
 
@@ -56,7 +55,7 @@ export function pageRoutes(app: Hono, db: Db, hub: Hub, dataDir: string) {
     const files = db.purgeOne(id);
     if (!files) return c.json({ error: "not found" }, 404);
     for (const name of files) removeFile(db, dataDir, name);
-    console.info(`[purge] ${who(c.req.header("x-user"))} がゴミ箱のページ ${id} と添付 ${files.length} 件を完全に削除`);
+    console.info(`[purge] ${who(c)} がゴミ箱のページ ${id} と添付 ${files.length} 件を完全に削除`);
     return c.body(null, 204);
   });
 
@@ -66,7 +65,7 @@ export function pageRoutes(app: Hono, db: Db, hub: Hub, dataDir: string) {
     if (text.length > MAX_BODY) return c.json({ error: "too large" }, 413);
     const b = jsonFields(text);
     if (typeof b.title !== "string" || typeof b.body !== "string") return c.json({ error: "bad request" }, 400);
-    return db.addVersion(c.req.param("id"), b.title.slice(0, 300), b.body, who(c.req.header("x-user"))) ? c.body(null, 204) : c.json({ error: "not found" }, 404);
+    return db.addVersion(c.req.param("id"), b.title.slice(0, 300), b.body, who(c)) ? c.body(null, 204) : c.json({ error: "not found" }, 404);
   });
   app.get("/api/pages/:id/versions/:vid", (c) => {
     const v = db.version(c.req.param("id"), c.req.param("vid"));

@@ -11,7 +11,7 @@ vi.mock("../src/kit/idb", () => ({
   kvSet: vi.fn(),
 }));
 vi.mock("../src/store/search", () => ({ indexDocs: vi.fn(), removeDocs: vi.fn() }));
-vi.mock("../src/store/remote", () => ({ remoteP: Promise.resolve({ init: async () => "宮本", pull: mocks.pull, live: { connect() {}, presence() {} } }) }));
+vi.mock("../src/store/remote", () => ({ remoteP: Promise.resolve({ init: async () => ({ name: "宮本" }), pull: mocks.pull, live: { connect() {}, presence() {} } }) }));
 
 import { boot, isWatched, markNoticesRead, pins, pull, setViewing, setWatched, state, takeSeen } from "../src/store";
 

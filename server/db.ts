@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
-import type { Page, PageFile, ReadAsk, TrashItem, VersionMeta } from "../shared/types.ts";
+import type { Member, Page, PageFile, Profile, ReadAsk, TrashItem, VersionMeta } from "../shared/types.ts";
 
 /**
  * 正本はこの SQLite ファイル1つ（/data/notes.db）。
@@ -8,6 +8,9 @@ import type { Page, PageFile, ReadAsk, TrashItem, VersionMeta } from "../shared/
  */
 const SNAPSHOT_GAP_MS = 10 * 60_000;
 const TRASH_DAYS = 30;
+
+/** 画面へ渡す列。パスワードは含めない */
+const MEMBER = "id, email, name, department, title, rank, extension, about";
 
 type Row = {
   id: string;
@@ -75,6 +78,13 @@ export class Db {
       -- 読んだ確認。names は頼まれた人（JSON の配列）
       CREATE TABLE IF NOT EXISTS read_asks (page_id TEXT PRIMARY KEY, by_name TEXT NOT NULL, at INTEGER NOT NULL, names TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS read_marks (page_id TEXT NOT NULL, name TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (page_id, name));
+      -- アカウントとプロファイル。ページや確認の記録とは、これまでどおり名前でつながる
+      CREATE TABLE IF NOT EXISTS users (
+        id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, password TEXT NOT NULL, name TEXT NOT NULL, department TEXT NOT NULL DEFAULT '', title TEXT NOT NULL DEFAULT '',
+        rank TEXT NOT NULL DEFAULT '', extension TEXT NOT NULL DEFAULT '', about TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL
+      );
+      -- ログイン中のブラウザ。token は控えのハッシュだけで、このファイルを読まれてもなりすませない
+      CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user_id TEXT NOT NULL, seen_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS meetings (insight_id TEXT PRIMARY KEY, page_id TEXT, at INTEGER NOT NULL);
     `);
   }
@@ -283,9 +293,9 @@ export class Db {
     return !!this.sql.prepare("SELECT 1 FROM removed_files WHERE name = ?").get(name);
   }
 
-  /** 書いたことのある人の名前（履歴に残っている分も） */
+  /** 書いたことのある人（履歴に残っている分も）と、アカウントを作った人の名前 */
   names(): string[] {
-    return (this.sql.prepare("SELECT updated_by AS n FROM pages UNION SELECT author FROM versions").all() as { n: string }[]).map((r) => r.n);
+    return (this.sql.prepare("SELECT updated_by AS n FROM pages UNION SELECT author FROM versions UNION SELECT name FROM users").all() as { n: string }[]).map((r) => r.n);
   }
 
   /** ページは変えずに、使われなかった版を履歴に残す */
@@ -328,6 +338,51 @@ export class Db {
     if (on) this.sql.prepare("INSERT OR IGNORE INTO read_marks (page_id, name, at) VALUES (?, ?, ?)").run(id, name, now);
     else this.sql.prepare("DELETE FROM read_marks WHERE page_id = ? AND name = ?").run(id, name);
     return true;
+  }
+
+  members(): Member[] {
+    return this.sql.prepare(`SELECT ${MEMBER} FROM users ORDER BY created_at`).all() as Member[];
+  }
+  /** ログインする時に照らし合わせる */
+  login(email: string) {
+    return (this.sql.prepare("SELECT id, password FROM users WHERE email = ?").get(email) as { id: string; password: string } | undefined) ?? null;
+  }
+  addUser(u: Member & { password: string }, now = Date.now()) {
+    this.sql
+      .prepare("INSERT INTO users (id, email, password, name, department, title, rank, extension, about, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .run(u.id, u.email, u.password, u.name, u.department, u.title, u.rank, u.extension, u.about, now);
+  }
+  setProfile(id: string, p: Profile) {
+    this.sql.prepare("UPDATE users SET name = ?, department = ?, title = ?, rank = ?, extension = ?, about = ? WHERE id = ?").run(p.name, p.department, p.title, p.rank, p.extension, p.about, id);
+  }
+  /** パスワードを変える。keep のほかのブラウザは、ログインし直しになる */
+  setPassword(id: string, password: string, keep = "") {
+    this.sql.prepare("UPDATE users SET password = ? WHERE id = ?").run(password, id);
+    this.sql.prepare("DELETE FROM sessions WHERE user_id = ? AND token <> ?").run(id, keep);
+  }
+  /** アカウントを消す。書いたページと名前の記録は残る */
+  removeUser(id: string) {
+    this.sql.prepare("DELETE FROM sessions WHERE user_id = ?").run(id);
+    this.sql.prepare("DELETE FROM users WHERE id = ?").run(id);
+  }
+
+  addSession(token: string, userId: string, now = Date.now()) {
+    this.sql.prepare("INSERT INTO sessions (token, user_id, seen_at) VALUES (?, ?, ?)").run(token, userId, now);
+  }
+  /** after より後に使ったログインだけを認める */
+  session(token: string, after: number) {
+    const r = this.sql.prepare("SELECT user_id, seen_at FROM sessions WHERE token = ? AND seen_at > ?").get(token, after) as { user_id: string; seen_at: number } | undefined;
+    const user = r && (this.sql.prepare(`SELECT ${MEMBER} FROM users WHERE id = ?`).get(r.user_id) as Member | undefined);
+    return user ? { user, seenAt: r.seen_at } : null;
+  }
+  touchSession(token: string, now: number) {
+    this.sql.prepare("UPDATE sessions SET seen_at = ? WHERE token = ?").run(now, token);
+  }
+  removeSession(token: string) {
+    this.sql.prepare("DELETE FROM sessions WHERE token = ?").run(token);
+  }
+  dropSessions(before: number) {
+    this.sql.prepare("DELETE FROM sessions WHERE seen_at <= ?").run(before);
   }
 
   addFile(name: string, size: number) {

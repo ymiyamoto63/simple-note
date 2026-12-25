@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { createFromPalette, editor, login, uniqueTitle, waitSaved } from "./helpers.ts";
+import { createFromPalette, editor, login, signIn, uniqueTitle, waitSaved } from "./helpers.ts";
 
 async function write(page: Page, title: string, body: string) {
   await createFromPalette(page, title);
@@ -120,7 +120,7 @@ test("画像に書き込むと新しい画像に替わり、元の画像も消�
   expect((await color(380, 180))[2]).toBeGreaterThan(150);
 });
 
-test("ほかのページの一部を差し込み、元を直すと変わる", async ({ page }) => {
+test("ほかのページの一部を差し込み、元を直すと変わる", async ({ page, request }) => {
   await login(page);
   const title = uniqueTitle("接続先");
   const src = await write(page, title, "## 本番\n\n- host-a\n\n## 検証\n\n- host-b");
@@ -139,7 +139,8 @@ test("ほかのページの一部を差し込み、元を直すと変わる", as
   // ほかの人が元のページを直す
   const { pages } = (await (await page.request.get("/api/pages")).json()) as { pages: { id: string; title: string; body: string; etag: string }[] };
   const p = pages.find((x) => src.endsWith(x.id))!;
-  await page.request.put(`/api/pages/${p.id}`, { headers: { "x-user": "sato" }, data: { title: p.title, body: p.body.replace("host-a", "host-z"), baseEtag: p.etag } });
+  await signIn(request, "直す人");
+  await request.put(`/api/pages/${p.id}`, { data: { title: p.title, body: p.body.replace("host-a", "host-z"), baseEtag: p.etag } });
   await expect(embed).toContainText("host-z");
   await embed.locator(".embed-head").click();
   await expect(page.locator(".title-input")).toHaveValue(title);

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { createFromPalette, editor, login, uniqueTitle, waitSaved } from "./helpers.ts";
+import { createFromPalette, editor, login, signIn, uniqueTitle, waitSaved } from "./helpers.ts";
 
 const TABLE = "| 品目 | 担当 | 金額 |\n| --- | --- | ---: |\n| 書籍 | 鈴木 | 300 |\n| 備品 | 佐藤 | 100 |\n| 交通費 | 田中 | 200 |";
 
@@ -90,18 +90,15 @@ test("並べ替えと絞り込みの間も、見えている行に書き込む",
   await expect(foot).toContainText("合計 600");
 });
 
-test("編集中にほかの人が同じ表を変えても、書きかけを失わない", async ({ page }) => {
+test("編集中にほかの人が同じ表を変えても、書きかけを失わない", async ({ page, request }) => {
   await openTable(page);
   await waitSaved(page);
   await cell(page, 3, 0).click();
   await page.keyboard.type("書きかけ");
-  await page.evaluate(`(async () => {
-    const url = "/api/pages/" + location.pathname.split("/").pop();
-    const p = await ${SAVED};
-    const body = p.body.replace("| 書籍 | 鈴木 | 300 |", "| 追加 | 佐々木 | 50 |\\n| 書籍 | 鈴木 | 333 |");
-    const r = await fetch(url, { method: "PUT", headers: { "content-type": "application/json", "x-user": encodeURIComponent("別の人") }, body: JSON.stringify({ ...p, body, baseEtag: p.etag }) });
-    if (!r.ok) throw new Error(await r.text());
-  })()`);
+  await signIn(request, "別の人");
+  const p = await page.evaluate<{ id: string; title: string; body: string; etag: string }>(SAVED);
+  const theirs = p.body.replace("| 書籍 | 鈴木 | 300 |", "| 追加 | 佐々木 | 50 |\n| 書籍 | 鈴木 | 333 |");
+  expect((await request.put(`/api/pages/${p.id}`, { data: { ...p, body: theirs, baseEtag: p.etag } })).ok()).toBe(true);
   await expect(page.locator(".cm-table")).toContainText("佐々木");
   await expect(input(page)).toHaveValue("書きかけ");
   await expect(input(page)).toBeFocused();

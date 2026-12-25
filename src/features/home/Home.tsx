@@ -29,7 +29,7 @@ function Row({ p }: { p: Page }) {
 
 const WEEK = "日月火水木金土";
 
-/** 時間帯のあいさつと今日の日付。名前はブラウザで入れた編集者名 */
+/** 時間帯のあいさつと今日の日付。名前はプロファイルの物 */
 function Greeting() {
   const d = new Date();
   const h = d.getHours();
@@ -172,7 +172,7 @@ export function Home({ onOpenPalette }: { onOpenPalette: () => void }) {
         <button class="ghost small" title="Notion などから書き出した .md や .zip を選びます" onClick={() => pickNotes(null)}>
           Markdownを取り込む（.md・zip）
         </button>
-        <a class="muted" href="/settings" title="名前を変える・サーバーの状態を見る" onClick={(e) => go(e, "/settings")}>
+        <a class="muted" href="/settings" title="プロファイルを変える・ログアウト・サーバーの状態を見る" onClick={(e) => go(e, "/settings")}>
           {state.me}
         </a>
       </footer>

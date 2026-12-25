@@ -3,14 +3,15 @@ import type { DiskSpace, ServerStatus } from "../../../shared/types";
 import { errorText } from "../../kit/errorText";
 import { serverStatus, state } from "../../store";
 import { setTheme } from "../../kit/theme";
-import { NameForm } from "./NameForm";
+import { ProfileForm } from "../account/ProfileForm";
+import { SignedIn } from "../account/SignedIn";
 import { useTheme } from "../../kit/useTheme";
 import { fileSize as size, timeAgo } from "../../kit/util";
 
 const when = (t: number) => new Date(t).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
 const space = (d: DiskSpace) => (d ? `空き ${size(d.free)} / ${size(d.total)}` : "分かりません");
 
-/** 名前の変更と、サーバーの調子（バックアップ・ディスク） */
+/** プロファイルとログイン、サーバーの調子（バックアップ・ディスク） */
 export function Settings() {
   const [status, setStatus] = useState<ServerStatus | null | undefined>(undefined);
   const [err, setErr] = useState("");
@@ -23,10 +24,15 @@ export function Settings() {
     <div class="home settings">
       <h1>設定</h1>
       <section>
-        <h2>名前</h2>
-        <NameForm key={state.me} submit="変更する" />
-        <p class="muted">これから書く分に付きます。過去に書いたページの名前は変わりません。「@前の名前」と書かれたお知らせとやることは、新しい名前には届かなくなります。</p>
+        <h2>プロファイル</h2>
+        {state.account && <ProfileForm key={state.account.id} me={state.account} />}
       </section>
+      {state.account && import.meta.env.VITE_DEMO !== "1" && (
+        <section>
+          <h2>ログイン</h2>
+          <SignedIn me={state.account} />
+        </section>
+      )}
       <section>
         <h2>画面の明るさ</h2>
         <div class="seg">

@@ -5,6 +5,7 @@ import { afterAll, expect, it } from "vitest";
 import { createApp } from "../server/app.ts";
 import { backupJob } from "../server/ops/backup.ts";
 import { Db } from "../server/db.ts";
+import { signedIn } from "./signIn.ts";
 import { serverStatus } from "../server/ops/status.ts";
 
 const root = mkdtempSync(join(tmpdir(), "restore-"));
@@ -37,7 +38,7 @@ it("README の手順で戻すと、ページ・履歴・ゴミ箱・添付がバ
   copyFileSync(join(out, "files", file), join(data, "files", file));
 
   const back = new Db(join(data, "notes.db"));
-  const app = createApp(back, { broadcast() {} }, data, null);
+  const app = signedIn(createApp(back, { broadcast() {} }, data, null), back);
   const all = await (await app.request("/api/pages?since=0")).json();
   expect(all.pages.map((p: { body: string }) => p.body)).toEqual(["書き直し"]);
   expect(all.epoch).toEqual({ id: expect.any(String), at: NOW.getTime() });

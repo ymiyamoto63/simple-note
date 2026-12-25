@@ -1,11 +1,13 @@
 import { join } from "node:path";
 import { Hono } from "hono";
+import { accountRoutes } from "./accounts/routes.ts";
 import type { Db } from "./db.ts";
 import { fileRoutes } from "./files/routes.ts";
 import { compress } from "./http/compress.ts";
 import { allowedHost, hostName, ownOrigin } from "./http/hosts.ts";
 import { oldPage } from "./http/oldScreens.ts";
 import { appVersion, staticRoutes } from "./http/static.ts";
+import type { Env } from "./http/user.ts";
 import type { Hub } from "./live.ts";
 import { serverStatus, type StatusConfig } from "./ops/status.ts";
 import { pageRoutes } from "./pages/routes.ts";
@@ -15,7 +17,7 @@ import { readRoutes } from "./reads/routes.ts";
 export type TlsInfo = { httpsPort: number; caCert: string | null };
 
 export function createApp(db: Db, hub: Hub, dataDir: string, staticDir: string | null, tls: TlsInfo | null = null, status: StatusConfig | null = null, hosts: () => string[] = () => []) {
-  const app = new Hono();
+  const app = new Hono<Env>();
   app.use(async (c, next) => {
     const host = c.req.header("host") ?? new URL(c.req.url).host;
     if (!allowedHost(host, hosts())) {
@@ -41,14 +43,19 @@ export function createApp(db: Db, hub: Hub, dataDir: string, staticDir: string |
     return c.body(tls.caCert, 200, { "content-type": "application/x-x509-ca-cert", "content-disposition": 'attachment; filename="light-notes-ca.crt"', "cache-control": "no-cache" });
   });
 
-  // 同じ名前の人がいないか、名前を決める時に確かめる
+  // 配っている画面の版。開いたままの古い画面が、同期のついでに新しい版に気付けるようにする
+  const version = staticDir ? appVersion(join(staticDir, "index.html")) : null;
+  app.use("/api/pages", async (c, next) => {
+    if (version) c.header("x-app-version", version);
+    return next();
+  });
+
+  accountRoutes(app, db); // ここから下は、ログインした人だけ
+
   app.get("/api/names", (c) => c.json(db.names()));
   app.get("/api/status", (c) => (status ? c.json(serverStatus(db, status)) : c.notFound()));
 
-  // 配っている画面の版。開いたままの古い画面が、同期のついでに新しい版に気付けるようにする
-  const version = staticDir ? appVersion(join(staticDir, "index.html")) : null;
   app.get("/api/pages", (c) => {
-    if (version) c.header("x-app-version", version);
     const { pages, ...rest } = db.changes(Number(c.req.query("since") ?? 0) || 0);
     return c.json({ pages: pages.map(oldPage), ...rest });
   });

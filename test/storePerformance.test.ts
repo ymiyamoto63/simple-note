@@ -17,7 +17,7 @@ vi.mock("../src/kit/idb", () => ({
 }));
 vi.mock("../src/store/search", () => ({ indexDocs: vi.fn(), removeDocs: vi.fn() }));
 vi.mock("../src/store/remote", () => ({
-  remoteP: Promise.resolve({ init: async () => "利用者", pull: mocks.pull, restore: mocks.restore, live: { connect() {}, presence() {} } }),
+  remoteP: Promise.resolve({ init: async () => ({ name: "利用者" }), pull: mocks.pull, restore: mocks.restore, live: { connect() {}, presence() {} } }),
 }));
 
 import { backlinksOf, boot, createPage, deletePage, editPage, getReferenceTick, getWorkspaceTick, mentionsOf, pull, restorePage, state } from "../src/store";

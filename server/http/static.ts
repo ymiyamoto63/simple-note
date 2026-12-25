@@ -1,10 +1,10 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { extname, join, resolve, sep } from "node:path";
-import type { Hono } from "hono";
 import { MIME } from "./mime.ts";
+import type { App } from "./user.ts";
 
 /** ビルドした画面（dist/）を配る。ほかのどの経路にも当てはまらない時に使うので、最後に登録する */
-export function staticRoutes(app: Hono, staticDir: string) {
+export function staticRoutes(app: App, staticDir: string) {
   const root = resolve(staticDir);
   const index = () => readFileSync(join(root, "index.html"), "utf8");
   const isFile = (f: string) => f.startsWith(root + sep) && existsSync(f) && statSync(f).isFile();

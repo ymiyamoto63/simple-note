@@ -10,7 +10,7 @@ const body = async (page: Page) => {
 const id = () => "01" + Math.random().toString(36).slice(2, 12).toUpperCase() + "ABCDEFGH";
 async function make(page: Page, text: string, title = uniqueTitle("点検")) {
   const i = id();
-  const r = await page.request.put(`/api/pages/${i}`, { data: { title, body: text, folder: null, createdAt: Date.now(), baseEtag: null }, headers: { "x-user": "tester" } });
+  const r = await page.request.put(`/api/pages/${i}`, { data: { title, body: text, folder: null, createdAt: Date.now(), baseEtag: null } });
   expect(r.ok()).toBe(true);
   return i;
 }

@@ -19,6 +19,9 @@ export const noticeList = personalValue<Notice[]>("notices", [], (v) => {
 export const pins = personalSet("pins", () => notify());
 const watching = personalSet("watching", () => notify());
 
+/** 人ごとの記録の置き場所。別の人がログインしたら消す */
+export const PERSONAL_KEYS = ["mine", "opened", "recent", "notices", "pins", "watching", "muted"];
+
 /** 自分が書いたページだが、お知らせを止めたもの */
 const muted = personalSet("muted", () => notify());
 

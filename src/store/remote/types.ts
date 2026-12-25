@@ -1,4 +1,4 @@
-import type { Page, PageFile, ReadAsk, ServerStatus, TrashItem, VersionMeta } from "../../../shared/types";
+import type { Member, Page, PageFile, Profile, ReadAsk, ServerStatus, TrashItem, VersionMeta } from "../../../shared/types";
 
 export type SaveResult = { ok: true; etag: string; updatedAt: number } | { ok: false; current: Page | null };
 
@@ -23,14 +23,25 @@ export class ServerError extends Error {
     super(status === 413 ? "大きすぎて保存できません" : `サーバーエラー ${status}`);
     this.status = status;
   }
+  /** 中身を受け付けてもらえない。同じ物を送り直しても通らない（401 はログインし直せば通るので含めない） */
+  get refused() {
+    return this.status < 500 && this.status !== 401;
+  }
 }
 
 /** 保存先の差し替え口。本番は社内サーバー、デモはブラウザ内のモック */
 export interface Remote {
-  /** 自分の名前。まだ入れていなければ null */
-  init(): Promise<string | null>;
-  /** 名前を決めて（変えて）、画面を開き直す */
-  saveMyName(name: string): Promise<void>;
+  /** ログインしている人。いなければ null。後からログインが切れた時は onSignedOut を呼ぶ */
+  init(onSignedOut: () => void): Promise<Member | null>;
+  /** ログインと登録。断られたら、画面に出せる文のエラーになる。デモには無い */
+  signIn?(email: string, password: string): Promise<Member>;
+  register?(a: { email: string; password: string; name: string }): Promise<Member>;
+  signOut?(): Promise<void>;
+  changePassword?(current: string, next: string): Promise<void>;
+  /** 自分のプロファイルを書き換える */
+  saveProfile(p: Profile): Promise<Member>;
+  /** アカウントを作った全員 */
+  members(): Promise<Member[]>;
   /** 前回からの変更。初回は全件 */
   pull(): Promise<PullResult>;
   /** keep なら、置き換える前の版を必ず履歴に残す */

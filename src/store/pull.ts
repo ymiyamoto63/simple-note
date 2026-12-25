@@ -8,7 +8,7 @@ import { noticeChange } from "./notices";
 import { indexDocs, removeDocs } from "./search";
 import { dropSeen, keepSeen, watchingLive } from "./seen";
 import { savedMeanwhile, scheduleFlush } from "./send";
-import { appToast, emitPage, notify, pageChanged, putOutbox, putPage, state } from "./state";
+import { appToast, emitPage, notify, pageChanged, putOutbox, putPage, state, writers } from "./state";
 
 let pulling: Promise<void> | null = null;
 
@@ -22,7 +22,7 @@ export function pullChange() {
 
 export function pull(): Promise<void> {
   const from = remote;
-  if (!from || state.needName) return Promise.resolve();
+  if (!from || state.needLogin) return Promise.resolve();
   if (pulling) return pulling;
   savedMeanwhile.clear();
   pulling = (async () => {
@@ -32,7 +32,8 @@ export function pull(): Promise<void> {
       state.firstSyncDone = true;
       state.error = "";
     } catch (e) {
-      if (navigator.onLine) state.error = "サーバーと同期できません。" + errorText(e);
+      // ログインが切れた時は、ログインの画面が出る
+      if (navigator.onLine && !state.needLogin) state.error = "サーバーと同期できません。" + errorText(e);
     } finally {
       pulling = null;
       notify();
@@ -77,7 +78,7 @@ function reconcile(changed: Page[], at: number | null): string[] {
 
 export function applyRemote(changed: Page[], removed: string[], opts: { quiet?: boolean; reset?: boolean } = {}) {
   const indexed: Page[] = [];
-  const people = changed.length ? peopleOf([...state.pages.values(), ...changed], state.me) : [];
+  const people = changed.length ? peopleOf(writers(changed), state.me) : [];
   for (const p of changed) {
     const local = state.pages.get(p.id);
     // 版の番号が同じでも、サーバーのデータが入れ替わった時は中身が違うことがある

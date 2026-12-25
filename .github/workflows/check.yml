@@ -67,11 +67,15 @@ jobs:
           set -euo pipefail
           curl -fsS http://localhost:8080/ca.crt -o ca.crt
           curl -fsS --cacert ca.crt https://localhost:8443/ | grep -q app-version
-          curl -fsS --cacert ca.crt -X PUT https://localhost:8443/api/pages/01JCICHECK0000000000000000 \
+          test "$(curl -s -o /dev/null -w '%{http_code}' --cacert ca.crt 'https://localhost:8443/api/pages?since=0')" = 401
+          curl -fsS --cacert ca.crt -c cookies -X POST https://localhost:8443/api/accounts \
+            -H 'content-type: application/json' -d '{"email":"ci@example.com","password":"ci password","name":"CI"}'
+          docker compose exec -T notes node server/accounts/cli.ts list | grep -q ci@example.com
+          curl -fsS --cacert ca.crt -b cookies -X PUT https://localhost:8443/api/pages/01JCICHECK0000000000000000 \
             -H 'content-type: application/json' -d '{"title":"CI","body":"残る本文","baseEtag":null}'
           docker compose restart
           docker compose up -d --wait --wait-timeout 60
-          curl -fsS --cacert ca.crt 'https://localhost:8443/api/pages?since=0' | grep -q 残る本文
+          curl -fsS --cacert ca.crt -b cookies 'https://localhost:8443/api/pages?since=0' | grep -q 残る本文
       - name: サーバーのログ
         if: failure()
         run: docker compose logs

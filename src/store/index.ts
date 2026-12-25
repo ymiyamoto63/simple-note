@@ -20,4 +20,5 @@ export { TEMPLATE_FOLDER } from "../../shared/tasks";
 export { templates, fillTemplate } from "./templates";
 export { pageFiles, removeFile, uploadFile } from "./files";
 export { usedNames, serverStatus, listVersions, versionContent, fetchReads, sendAskRead, sendMarkRead } from "./server";
-export { onReadsChanged, boot, saveMyName } from "./boot";
+export { signIn, register, signOut, saveProfile, changePassword, members } from "./account";
+export { onReadsChanged, boot } from "./boot";
