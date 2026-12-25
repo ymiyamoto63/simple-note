@@ -3,16 +3,16 @@
  * 本番と同じ Remote の約束（版の番号での競合検知・版履歴・ゴミ箱・変更の合図）で動く。
  * データはこの端末の localStorage にだけ残る。
  */
-import type { Page, ReadAsk, TrashItem, VersionMeta } from "../../shared/types";
+import type { Member, Page, ReadAsk, TrashItem, VersionMeta } from "../../shared/types";
 import type { LiveHandlers, Remote, SaveResult } from "../store/remote/types";
 import { SAMPLE_PAGES } from "./samples";
 
-const ME = "you";
+const YOU: Member = { id: "you", email: "you@example.com", name: "you", department: "開発部", title: "", rank: "", extension: "", about: "" };
 const COLLEAGUE = "sato";
 const KEY = "light-notes-demo-v4";
 
 type File = { page: Page; trashed: number | null; versions: { id: string; title: string; body: string; author: string; at: number }[] };
-type Db = { files: Record<string, File>; n: number; reads?: ReadAsk[] };
+type Db = { files: Record<string, File>; n: number; reads?: ReadAsk[]; me?: Member };
 
 function seed(): Db {
   const now = Date.now();
@@ -43,6 +43,8 @@ const persist = () => {
     /* noop */
   }
 };
+
+const me = () => db.me ?? YOU;
 
 export function resetDemo() {
   try {
@@ -93,9 +95,16 @@ export function colleagueEdits(pageId: string, line: string) {
 
 export const mockRemote: Remote = {
   async init() {
-    return ME;
+    return me();
   },
-  async saveMyName() {},
+  async saveProfile(p) {
+    db.me = { ...me(), ...p };
+    persist();
+    return db.me;
+  },
+  async members() {
+    return [me(), { id: "sato", email: "sato@example.com", name: COLLEAGUE, department: "営業部", title: "課長", rank: "", extension: "1234", about: "お客さまとの窓口です" }];
+  },
   async pull() {
     await wait(40);
     let items: File[];
@@ -110,7 +119,7 @@ export const mockRemote: Remote = {
   },
   async save(p, baseEtag) {
     await wait(120);
-    return write(p, ME, baseEtag);
+    return write(p, me().name, baseEtag);
   },
   async trash(p) {
     const f = db.files[p.id];
@@ -127,7 +136,7 @@ export const mockRemote: Remote = {
     return f.page;
   },
   async listTrash(): Promise<TrashItem[]> {
-    return Object.entries(db.files).flatMap(([id, f]) => (f.trashed ? [{ id, title: f.page.title, deletedAt: f.trashed, deletedBy: ME }] : []));
+    return Object.entries(db.files).flatMap(([id, f]) => (f.trashed ? [{ id, title: f.page.title, deletedAt: f.trashed, deletedBy: me().name }] : []));
   },
   async purge(id) {
     delete db.files[id];
@@ -138,15 +147,15 @@ export const mockRemote: Remote = {
   },
   async askRead(pageId, names) {
     db.reads = (db.reads ?? []).filter((r) => r.pageId !== pageId);
-    if (names) db.reads.unshift({ pageId, by: ME, at: Date.now(), names, reads: [] });
+    if (names) db.reads.unshift({ pageId, by: me().name, at: Date.now(), names, reads: [] });
     persist();
     handlers?.onReads();
   },
   async markRead(pageId, on) {
     const ask = db.reads?.find((r) => r.pageId === pageId);
     if (!ask) return;
-    ask.reads = ask.reads.filter((r) => r.name !== ME);
-    if (on) ask.reads.push({ name: ME, at: Date.now() });
+    ask.reads = ask.reads.filter((r) => r.name !== me().name);
+    if (on) ask.reads.push({ name: me().name, at: Date.now() });
     persist();
     handlers?.onReads();
   },

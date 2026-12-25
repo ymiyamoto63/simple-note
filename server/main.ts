@@ -3,6 +3,7 @@ import { createServer as createHttpsServer, type Server as HttpsServer } from "n
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { serve } from "@hono/node-server";
+import { sessionOf } from "./accounts/session.ts";
 import { createApp } from "./app.ts";
 import { httpsRedirect } from "./http/redirect.ts";
 import { liveHub } from "./live.ts";
@@ -51,7 +52,7 @@ const keepDays = Number(env.BACKUP_KEEP_DAYS || 14);
 const BACKUP_DIR = env.BACKUP_DIR ?? "/backups";
 /** 利用者がこのサーバーを開く名前（TLS_HOSTS・この機械の名前・証明書にある名前） */
 const hostNames = () => [...defaultHosts(env.TLS_HOSTS), ...(tls?.hosts ?? [])];
-const { hub, onUpgrade } = liveHub(hostNames);
+const { hub, onUpgrade } = liveHub(hostNames, (cookie) => sessionOf(db, cookie)?.user.name ?? null);
 const app = createApp(db, hub, DATA_DIR, STATIC_DIR, tls ? { httpsPort: PUBLIC_HTTPS_PORT, caCert: tls.ca } : null, {
   dataDir: DATA_DIR,
   backupDir: keepDays > 0 ? BACKUP_DIR : null,

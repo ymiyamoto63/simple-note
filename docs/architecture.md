@@ -23,6 +23,7 @@ server/
   main.ts, app.ts       起動と組み立て
   db.ts, live.ts        土台（SQLite、WebSocket）
   http/                 土台（証明書・圧縮・開ける名前の確認・画面の配信）
+  accounts/             ログインとプロファイル。ほかの API と添付の手前に置く
   pages/ files/ reads/  機能ごとの API
   ops/ export/ m365/    運用（バックアップ・状態）、フォルダへの書き出し、Microsoft 365 連携
   due/                  やることの期限を、メールで Teams のチャネルへ知らせる
@@ -61,6 +62,7 @@ app → features（画面） → store ─┐
 | 手順書の実行 | `runs` | 手順書を写して、だれがいつチェックしたかを残す作業記録 |
 | 決定事項 | `decisions` | 本文から集めた決定・未決 |
 | Copilot との受け渡し | `copilot`（`PanelKind`） | 指示文と資料をコピーして Copilot に貼り、答えを貼り戻してもらう往復。通信はしない |
+| メンバー | `Member`・`Profile` | アカウントを作った人。ページ・担当・読んだ確認とは名前でつながる |
 | 読んだ確認 | `ReadAsk`（`reads`） | 読んでほしい人と、押した人。本文と分けて持つ |
 | ページ情報 | `Okf` | 本文の先頭の `---` に書くメタデータ（OKF v0.3） |
 

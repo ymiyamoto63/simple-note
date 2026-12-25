@@ -10,7 +10,7 @@ import { indexSoon, toSearchDoc } from "./indexing";
 import { markMine } from "./mine";
 import { indexDocs } from "./search";
 import { scheduleFlush } from "./send";
-import { appToast, emitPage, notify, putOutbox, putPage, state } from "./state";
+import { appToast, emitPage, notify, putOutbox, putPage, state, writers } from "./state";
 import { deletePage } from "./trash";
 import { recordUndo } from "./undo";
 
@@ -34,7 +34,7 @@ export function reviseBody(id: string, body: string, opts: { auto?: boolean } = 
   };
 }
 
-export const people = () => peopleOf(state.pages.values(), state.me);
+export const people = () => peopleOf(writers(), state.me);
 
 // リンクの中身は [表示名](/p/ID) で ID を指すので切れることはない。表示名が古いままになるのを直す。
 // 打っている途中で何度も書き換えないよう、名前の入力が1.5秒止まってから1回だけ行う。

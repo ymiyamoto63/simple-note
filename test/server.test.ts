@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { createApp } from "../server/app.ts";
 import { Db } from "../server/db.ts";
+import { signedIn } from "./signIn.ts";
 import { allowedHost } from "../server/http/hosts.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "notes-"));
@@ -12,10 +13,10 @@ afterAll(() => rmSync(dir, { recursive: true, force: true }));
 function setup() {
   const db = new Db(":memory:");
   const sent: unknown[] = [];
-  const app = createApp(db, { broadcast: (m) => sent.push(m) }, dir, null);
+  const server = createApp(db, { broadcast: (m) => sent.push(m) }, dir, null);
   const put = (id: string, body: object, user = "佐藤") =>
-    app.request(`/api/pages/${id}`, { method: "PUT", headers: { "content-type": "application/json", "x-user": encodeURIComponent(user) }, body: JSON.stringify(body) });
-  return { db, app, sent, put };
+    signedIn(server, db, user).request(`/api/pages/${id}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  return { db, app: signedIn(server, db), sent, put };
 }
 const upload = async (app: ReturnType<typeof setup>["app"], name: string, data = name) =>
   ((await (await app.request("/api/files", { method: "POST", headers: { "x-filename": encodeURIComponent(name) }, body: data })).json()) as { url: string }).url;
@@ -152,7 +153,7 @@ describe("社内サーバー API", () => {
     expect(await (await app.request(`/api/pages/${ID}/versions/${vs[0].id}`)).json()).toMatchObject({ body: "2" });
 
     const seq = db.seq;
-    await app.request(`/api/pages/${ID}`, { method: "DELETE", headers: { "x-user": "x" } });
+    await app.request(`/api/pages/${ID}`, { method: "DELETE" });
     expect((await (await app.request(`/api/pages?since=${seq}`)).json()).removed).toEqual([ID]);
     expect(await (await app.request("/api/trash")).json()).toHaveLength(1);
     expect((await app.request(`/api/trash/${ID}/restore`, { method: "POST" })).status).toBe(200);

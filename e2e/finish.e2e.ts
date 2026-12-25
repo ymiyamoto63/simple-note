@@ -50,29 +50,6 @@ test("ゴミ箱から戻せない時は、理由を知らせる", async ({ page 
   await expect(page.locator(".toast")).toContainText("元に戻せませんでした。サーバーにつながりません");
 });
 
-test("名前を後から変えられ、使われている名前なら確かめる", async ({ page, browser }) => {
-  const taken = uniqueTitle("田中");
-  await login(page, taken);
-  await createFromPalette(page, uniqueTitle("田中のページ"));
-  await waitSaved(page);
-
-  const other = await browser.newContext();
-  const p2 = await other.newPage();
-  await login(p2, uniqueTitle("別人"));
-  await p2.getByRole("link", { name: "設定" }).first().click();
-  const name = p2.getByLabel("お名前");
-  await name.fill(taken);
-  await p2.getByRole("button", { name: "変更する" }).click();
-  await expect(p2.getByRole("alert")).toContainText("すでに使っています");
-  const next = `${taken}（営業）`;
-  await name.fill(next);
-  await p2.getByRole("button", { name: "変更する" }).click();
-  await expect(p2.getByLabel("お名前")).toHaveValue(next);
-  await p2.getByRole("link", { name: "ノート" }).first().click();
-  await expect(p2.locator(".home-foot")).toContainText(next);
-  await other.close();
-});
-
 test("入力欄の外で ? を押すと使い方が開き、設定でサーバーの状態が見える", async ({ page }) => {
   await login(page);
   await page.keyboard.press("?");

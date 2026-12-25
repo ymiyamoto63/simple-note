@@ -18,16 +18,16 @@ describe("WebSocket の合図", () => {
 
   it("null や壊れた合図が届いても、サーバーは落ちずに答え続ける", async () => {
     server = createServer();
-    server.on("upgrade", liveHub(() => []).onUpgrade);
+    server.on("upgrade", liveHub(() => [], (cookie) => (cookie ? cookie : null)).onUpgrade);
     await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
     const { port } = server.address() as AddressInfo;
-    const ws = new WebSocket(`ws://127.0.0.1:${port}/api/ws?client=a&name=a`, { origin: `http://127.0.0.1:${port}` });
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/api/ws?client=a`, { headers: { cookie: "a" }, origin: `http://127.0.0.1:${port}` });
     await new Promise((resolve, reject) => ws.once("open", resolve).once("error", reject));
     for (const raw of ["null", "{", "[]"]) ws.send(raw);
     const answer = new Promise((r) => ws.once("message", (m) => r(String(m))));
     ws.send("ping");
     expect(await answer).toBe("pong");
-    const other = new WebSocket(`ws://127.0.0.1:${port}/api/ws?client=b&name=b`, { origin: `http://127.0.0.1:${port}` });
+    const other = new WebSocket(`ws://127.0.0.1:${port}/api/ws?client=b`, { headers: { cookie: "b" }, origin: `http://127.0.0.1:${port}` });
     await new Promise((resolve, reject) => other.once("open", resolve).once("error", reject));
     const ping = new Promise((r) => ws.once("message", (m) => r(JSON.parse(String(m)))));
     other.send(JSON.stringify({ type: "presence", pageId: "p", editing: true }));

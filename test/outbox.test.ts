@@ -6,7 +6,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 // 画面のストアを本物のサーバー（createApp）につなぎ、送信の失敗から立ち直れるかを確かめる
 const toasts = vi.hoisted(() => {
   const list: string[] = [];
-  const kv = new Map([["light-notes-name", "佐藤"]]);
+  const kv = new Map<string, string>();
   const g = globalThis as unknown as Record<string, unknown>;
   g.addEventListener = () => {};
   g.window = { dispatchEvent: (e: CustomEvent<{ text: string }>) => list.push(e.detail.text) };
@@ -23,6 +23,7 @@ vi.mock("../src/store/search", () => ({ indexDocs: vi.fn(), removeDocs: vi.fn() 
 
 import { createApp } from "../server/app.ts";
 import { Db } from "../server/db.ts";
+import { signedIn } from "./signIn.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "outbox-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -49,7 +50,7 @@ beforeEach(async () => {
   toasts.length = 0;
   down = mute = false;
   db = new Db(":memory:");
-  const app = createApp(db, { broadcast() {} }, dir, null);
+  const app = signedIn(createApp(db, { broadcast() {} }, dir, null), db);
   vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
     if (down) throw new TypeError("Failed to fetch");
     const res = await app.request(`http://x${path}`, init);

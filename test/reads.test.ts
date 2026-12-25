@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterAll, expect, it } from "vitest";
 import { createApp } from "../server/app.ts";
 import { Db } from "../server/db.ts";
+import { signedIn } from "./signIn.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "notes-reads-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -12,8 +13,8 @@ it("読んだ確認: 頼む・押す・取り消す・終える。ページの�
   const db = new Db(":memory:");
   const sent: unknown[] = [];
   const app = createApp(db, { broadcast: (m) => sent.push(m) }, dir, null);
-  const call = (method: string, path: string, user: string, body?: unknown) => app.request(path, { method, headers: { "x-user": encodeURIComponent(user) }, body: body ? JSON.stringify(body) : undefined });
-  const list = async () => (await (await app.request("/api/reads")).json()) as { names: string[]; reads: { name: string }[]; by: string }[];
+  const call = (method: string, path: string, user: string, body?: unknown) => signedIn(app, db, user).request(path, { method, body: body ? JSON.stringify(body) : undefined });
+  const list = async () => (await (await signedIn(app, db).request("/api/reads")).json()) as { names: string[]; reads: { name: string }[]; by: string }[];
   const id = "01ABCDEFGHJKMNPQRSTVWXYZ00";
   expect((await call("PUT", `/api/reads/${id}`, "佐藤", { names: ["田中"] })).status).toBe(404);
   db.save({ id, title: "規約", body: "本文", folder: null, pinned: false, createdAt: 1 }, null, "佐藤");

@@ -1,17 +1,20 @@
-import { expect, type Page } from "@playwright/test";
+import { createHash } from "node:crypto";
+import { type APIRequestContext, expect, type Page } from "@playwright/test";
 
-/** 名前を入れて使い始める（ブラウザごとに一度だけ聞かれる） */
+const PASSWORD = "e2e password";
+
+/** その名前の人としてログインする。テストどうしでデータを共有するので、アカウントがもうあればそれを使う */
+export async function signIn(request: APIRequestContext, name: string) {
+  const data = { email: `${createHash("sha256").update(name).digest("hex").slice(0, 24)}@example.com`, password: PASSWORD, name };
+  const made = await request.post("/api/accounts", { data });
+  if (!made.ok()) expect((await request.post("/api/session", { data })).ok()).toBe(true);
+}
+
+/** ログインして使い始める。画面からの登録とログインは account.e2e.ts で確かめる */
 export async function login(page: Page, name = "テスト") {
+  await signIn(page.request, name);
   await page.goto("/");
-  await page.getByPlaceholder("例：宮本").fill(name);
-  await page.getByRole("button", { name: "はじめる" }).click();
-  // テストどうしでデータを共有するので、同じ名前がすでに使われていることがある
-  const mine = page.getByRole("button", { name: /これは自分です/ });
-  const home = page.locator(".home, .page").first();
-  await expect(mine.or(home)).toBeVisible();
-  if (await mine.isVisible()) await mine.click();
-  // 名前を決めると読み込み直すので、入力欄が消えただけでは、まだ画面が動いていないことがある
-  await expect(home).toBeVisible();
+  await expect(page.locator(".home, .page").first()).toBeVisible();
 }
 
 /** 他のテストとサーバーのデータを共有するので、ページ名は毎回変える */

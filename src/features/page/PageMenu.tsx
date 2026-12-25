@@ -177,7 +177,7 @@ function moveToTrash({ id, title, etag }: Page) {
   shrinkPageRow(id);
   const done = deletePage(id);
   navigate("/", true);
-  // 認証が無く誰でも消せるので、消した直後に一手で戻せるようにする（30日間はゴミ箱からも戻せる）
+  // だれのページでも消せるので、消した直後に一手で戻せるようにする（30日間はゴミ箱からも戻せる）
   toast(
     `「${title || "無題"}」をゴミ箱に移しました`,
     etag !== null

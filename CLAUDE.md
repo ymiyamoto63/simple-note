@@ -7,7 +7,7 @@
 - 回答・コメント・コミットメッセージ・ドキュメントは日本語。
 - 一番の売りは**速度**。機能追加は「速さと単純さを損なわないか」で判断する。
 - 本文はただの Markdown。表示を変える機能（表の並べ替え・絞り込み、トグルの開閉状態など）は本文を書き換えない。
-- 社内サーバー1台・`docker compose up` だけで動くこと。認証なし（社内 LAN 前提）、編集者名はブラウザで入力した名前。
+- 社内サーバー1台・`docker compose up` だけで動くこと。社内 LAN 前提。メールアドレスとパスワードでログインし（登録は各自）、編集者名はプロファイルの名前。権限の区別は無い。
 - HTTPS が標準（:8443、http :8080 は画面を転送）。証明書は自動のローカル CA か会社の証明書（`TLS_CERT`/`TLS_KEY`）。マイク・クリップボード API など安全な接続が要る機能はこれを前提にしてよいが、http（`HTTPS=0`）でも壊れないようにする。
 - 外部サービスは任意。M365 連携（SharePoint への片方向コピー、Teams 会議要約の取り込み）と、期限の知らせ（社内のメールサーバーから Teams のチャネルへ）は `.env` が無くても本体が動くこと。
 
@@ -17,7 +17,7 @@
 
 - `server/` Node.js 24 が TypeScript をそのまま実行（ビルドなし）。Hono + `node:sqlite` + ws。DB は生 SQL（ORM なし）。
   - `main.ts` 起動（http/https）と定期処理、`app.ts` API の組み立て、`live.ts` WebSocket、`db.ts` SQLite
-  - `http/` 証明書（ローカル CA を node:crypto で発行）・開ける名前の確認・圧縮・画面の配信、`pages/` `files/` `reads/` 機能ごとの API、`ops/` バックアップと状態、`export/` フォルダへの書き出し、`m365/` M365 連携、`due/` 期限の知らせ
+  - `http/` 証明書（ローカル CA を node:crypto で発行）・開ける名前の確認・圧縮・画面の配信、`accounts/` ログインとプロファイル（管理者の道具は `cli.ts`）、`pages/` `files/` `reads/` 機能ごとの API、`ops/` バックアップと状態、`export/` フォルダへの書き出し、`m365/` M365 連携、`due/` 期限の知らせ
 - `shared/` サーバーと画面で共有する型・書き出すファイルの形式（`okf.ts`）・やることと期限の読み方（`tasks.ts`・`due.ts`・`holiday.ts`・`people.ts`）
 - `src/` 画面。Preact + CodeMirror 6、Vite でビルド
   - `note/` 本文（Markdown）の読み方・書き換え方。DOM もストアも使わない
@@ -51,6 +51,9 @@ Node.js 22.18 以上（TS 直接実行のため）。Docker イメージは Node
 
 ## 注意
 
+- `/api/` と `/f/` は、`accountRoutes`（`server/app.ts`）より後に登録した物がすべてログイン必須になる。だれが書いたかは `who(c)` で取り、ブラウザから届いた名前を信じない。
+- ページ・担当・読んだ確認と人とは、アカウントの id ではなく名前でつながる（`shared/people.ts`）。名前はアカウントどうしで重ならない。
+- ログインが切れても、手元のページと送り残しは消さない（消すのは「ログアウト」だけ）。401 は「受け付けられない」ではなく「ログインし直せば送れる」として扱う（`ServerError.refused`）。
 - `data/`・`backups/`・`.env` はコミットしない（.gitignore 済み）。
 - 変更したら `npm test`・`npm run typecheck`・`npm run lint` を通す。PR は CI がすべて通ってからマージする。画面の動きを変えたら `npm run test:e2e` も。
 - null かもしれない値を `!` や `as` で言い切らない（配列や辞書の取り出し・正規表現の組も対象。型チェックと oxlint が止める）。無い時の動きを書く。外から届いた JSON は `server/http/json.ts` で読む。

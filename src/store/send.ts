@@ -32,7 +32,7 @@ export function saveNow() {
 
 export async function flushOutbox() {
   flushTimer = null;
-  if (!remote || state.needName) return;
+  if (!remote || state.needLogin) return;
   if (flushing) return scheduleFlush();
   flushing = true;
   let retry = false;
@@ -56,7 +56,7 @@ export async function flushOutbox() {
         else if (page) await sendOne(item, page);
       } catch (e) {
         // 1ページの失敗で、後ろに並んでいる他のページまで止めない
-        if (e instanceof ServerError && e.status < 500) {
+        if (e instanceof ServerError && e.refused) {
           const now = state.outbox.get(id);
           // 送っている間に書き直していたら、その分でもう一度送る
           if (now && now.rev === item.rev) putOutbox({ ...now, error: rejected(e) });
@@ -65,7 +65,7 @@ export async function flushOutbox() {
         retry = failed = true;
         const now = state.outbox.get(id);
         if (now && page && !now.trash) putOutbox({ ...now, lost: [now.lost?.[0] ?? page, page].map(({ title, body }) => ({ title, body })) });
-        if (!(e instanceof ServerError)) break; // つながらない。残りも同じなので後でまとめて送る
+        if (!(e instanceof ServerError) || e.status === 401) break; // つながらない、ログインが切れた。残りも同じなので後でまとめて送る
       }
     }
   } finally {
@@ -132,7 +132,7 @@ async function sendTrash(item: OutboxItem, { page, edited }: { page: Page; edite
   // 競合や大きすぎて保存できない時は、サーバーにある版のまま消す
   if (edited && !page.body.includes("](blob:")) {
     await connected().save(page, item.baseEtag).catch((e) => {
-      if (!(e instanceof ServerError) || e.status >= 500) throw e;
+      if (!(e instanceof ServerError) || !e.refused) throw e;
     });
   }
   await connected().trash(page);
@@ -229,7 +229,7 @@ export async function chooseVersion(id: string, which: "mine" | "theirs") {
       }
     } catch (e) {
       // 自分の版を履歴に残せないうちは、捨てずに選び直してもらう（大きすぎて受け付けられない時だけは残せない）
-      if (!(e instanceof ServerError) || e.status >= 500) return appToast(`まだ選べませんでした。${errorText(e)}`);
+      if (!(e instanceof ServerError) || !e.refused) return appToast(`まだ選べませんでした。${errorText(e)}`);
     }
     const back: Page = { ...theirs, etag: r && r.ok ? r.etag : theirs.etag };
     putPage(back);

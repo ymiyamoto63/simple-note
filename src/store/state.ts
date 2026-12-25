@@ -1,4 +1,4 @@
-import type { Page } from "../../shared/types";
+import type { Member, Page } from "../../shared/types";
 import * as idb from "../kit/idb";
 
 export type OutboxItem = {
@@ -29,9 +29,14 @@ export type Notice = { pageId: string; by: string; at: number; read: boolean; ki
 
 export const state = {
   ready: false,
+  /** 自分の名前。ログインの前は、名前だけで使っていた頃の物か、空 */
   me: "",
-  /** 名前をまだ決めていない */
-  needName: false,
+  /** 最後にログインした人 */
+  account: null as Member | null,
+  /** アカウントを作った人の名前。まだ何も書いていない人も、@名前 や担当として読めるように */
+  members: [] as string[],
+  /** ログインしていない、または切れた。手元のページと送り残しは、ログインし直すまで残しておく */
+  needLogin: false,
   firstSyncDone: false,
   pages: new Map<string, Page>(),
   outbox: new Map<string, OutboxItem>(),
@@ -47,6 +52,9 @@ export const state = {
   presence: new Map<string, { name: string; at: number }[]>(),
   error: "",
 };
+
+/** @名前 や担当として読む名前の元。peopleOf に渡す */
+export const writers = (more: Page[] = []): { updatedBy: string }[] => [...state.members.map((updatedBy) => ({ updatedBy })), ...state.pages.values(), ...more];
 
 let tick = 0;
 const listeners = new Set<() => void>();

@@ -1,7 +1,7 @@
 import { byText } from "./collate.ts";
 import { fold } from "./normalize.ts";
 
-/** 本文の @名前。名前は各自がブラウザで入れたもの（空白の有無・全角半角の違いは区別しない） */
+/** 本文の @名前。名前はプロファイルにあるもの（空白の有無・全角半角の違いは区別しない） */
 const plain = (name: string) => name.replace(/@[\s\S]*/, "").trim();
 export const nameOnly = plain;
 const compact = (s: string) => fold(s).replace(/\s+/g, "");

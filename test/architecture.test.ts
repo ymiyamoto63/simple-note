@@ -47,6 +47,7 @@ const FEATURE_USES: Record<string, string[]> = {
   overview: ["copilot", "page", "tasks", "teams"],
   page: ["copilot", "diagrams", "files", "history", "reads", "slides", "teams", "transfer", "voice", "workspace"],
   search: ["copilot", "notices", "page"],
+  settings: ["account"],
   teams: ["copilot"],
   transfer: ["files"],
   workspace: ["page", "transfer"],
@@ -212,7 +213,7 @@ describe("アーキテクチャ", () => {
   });
 
   it("使われていないファイルが無い", () => {
-    const used = reach(["src/main.tsx", "server/main.ts"], ["static", "type", "dynamic"]);
+    const used = reach(["src/main.tsx", "server/main.ts", "server/accounts/cli.ts"], ["static", "type", "dynamic"]);
     expect(files.filter((f) => !used.has(f) && !f.endsWith(".d.ts"))).toEqual([]);
   });
 

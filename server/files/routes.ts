@@ -1,10 +1,9 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { extname, join } from "node:path";
-import type { Hono } from "hono";
 import type { Db } from "../db.ts";
 import { MIME } from "../http/mime.ts";
-import { decoded, who } from "../http/user.ts";
+import { type App, decoded, who } from "../http/user.ts";
 import { removeFile } from "./remove.ts";
 
 const MAX_FILE = 100 * 1024 * 1024;
@@ -12,7 +11,7 @@ const FILE_NAME = /^[0-9a-f]{32}(\.[a-z0-9]{1,8})?$/;
 const SAFE_EXT = /^\.[a-z0-9]{1,8}$/;
 
 /** 添付の保存・配信・削除 */
-export function fileRoutes(app: Hono, db: Db, dataDir: string) {
+export function fileRoutes(app: App, db: Db, dataDir: string) {
   const filesDir = join(dataDir, "files");
   mkdirSync(filesDir, { recursive: true });
 
@@ -47,7 +46,7 @@ export function fileRoutes(app: Hono, db: Db, dataDir: string) {
     const name = c.req.param("name");
     if (!FILE_NAME.test(name) || !existsSync(join(filesDir, name))) return c.json({ error: "not found" }, 404);
     removeFile(db, dataDir, name);
-    console.info(`[files] ${who(c.req.header("x-user"))} が添付 ${name} を完全に削除`);
+    console.info(`[files] ${who(c)} が添付 ${name} を完全に削除`);
     return c.body(null, 204);
   });
 
@@ -64,7 +63,8 @@ export function fileRoutes(app: Hono, db: Db, dataDir: string) {
     const attachment = `attachment${downloadName(c.req.query("name"), ext)}`;
     return c.body(readFileSync(path), 200, {
       "content-type": type,
-      "cache-control": "public, max-age=31536000, immutable",
+      "cache-control": "private, max-age=31536000, immutable",
+      vary: "Cookie", // ログアウトした後に、ブラウザの控えから開けないようにする
       "x-content-type-options": "nosniff",
       // 画像以外はその場で開かずダウンロードさせる（HTML などを貼られても実行させない）
       ...(view ? { "content-disposition": "inline" } : type.startsWith("image/") && ext !== ".svg" ? {} : { "content-disposition": attachment, "content-security-policy": "sandbox" }),
