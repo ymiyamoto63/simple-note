@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Page } from "../shared/types";
 import { evmColumns, readEvm, totalOf } from "../src/features/evm/domain/evm";
 import { buildRates, readSheet as readRates } from "../src/features/evm/domain/rates";
-import { evmTables, loggedRows, matcher, newSheetBody, parseHours, readSheet, relabel, setHours, sheetOwner, timesheetsOf, weekOf, workItems } from "../src/features/evm/domain/timesheet";
+import { evmTables, loggedRows, matcher, newSheetBody, parseHours, payOf, readSheet, relabel, setHours, sheetOwner, timesheetsOf, weekOf, workItems } from "../src/features/evm/domain/timesheet";
 
 const now = new Date(2026, 11, 25);
 const d = (day: number, month = 12) => new Date(2026, month - 1, day);
@@ -111,6 +111,16 @@ describe("工数管理表に集めた実績", () => {
     expect(rows[2].money).toMatchObject({ bac: 2_800_000, ac: 2 * 140_000 + 2 * 70_000 });
     expect(rows[2].issues).toEqual(["standard"]);
     expect(rows[0].effort.ac).toBe(15); // まとめる行は、手で書いた 11 と足す
+  });
+
+  it("実績表の行ごとの金額は、時間 × その人の単価", () => {
+    // 1時間あたり 佐藤 2万（A）、田中 1万（標準）
+    const body = `${put(put(newSheetBody(), d(14), 0, 12), d(21), 1, 3.5)}\n| いつか | | | 打合せ | 3 |`;
+    const source = body.slice(body.indexOf("| 週"));
+    expect(payOf(source, "佐藤", rates, now)).toEqual({ yen: 20_000, standard: false, rows: new Map([[0, 70_000], [1, 240_000]]) });
+    expect(payOf(source, "田中", rates, now)).toMatchObject({ yen: 10_000, standard: true, rows: new Map([[0, 35_000], [1, 120_000]]) });
+    expect(payOf(source, "佐藤", buildRates([]), now)).toEqual({ yen: null, standard: false, rows: new Map() });
+    expect(payOf(BOOK, "佐藤", rates, now)).toBeNull();
   });
 
   it("入力のある作業は実績表を使って知らせ、無い作業は手で書いた値を使う", () => {
