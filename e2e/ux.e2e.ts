@@ -152,10 +152,10 @@ test("ワークスペースを、一覧の下のボタン・行の ＋・検索�
   await waitSaved(page);
   await page.reload();
   await expect(row).toBeVisible();
-  page.on("dialog", (d) => void d.accept());
   const child = page.locator(`[data-ws="${top}/子"]`);
   await child.getByRole("button", { name: `ワークスペース「${top}/子」`, exact: true }).focus();
   await page.keyboard.press("Delete");
+  await page.getByRole("alertdialog").getByRole("button", { name: "削除" }).click();
   await expect(child).toHaveCount(0);
   await expect(row).toBeVisible();
 });

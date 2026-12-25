@@ -11,6 +11,7 @@ import { carry } from "./carry";
 import { useStore } from "../../store/useStore";
 import { currentFolder, newPage } from "../page/newPage";
 import { addCommands } from "../../kit/commands";
+import { confirmRemove } from "../../kit/confirmRemove";
 import { errorText } from "../../kit/errorText";
 import { toast } from "../../kit/toast";
 import { useDone } from "../../kit/useDone";
@@ -179,27 +180,32 @@ export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId
     if (name) move(from, join(parentOf(from), name));
   };
 
-  const removeWorkspace = (ws: string) => {
+  const removeWorkspace = async (ws: string) => {
     const empty = !workspaces().some((x) => x.startsWith(ws + "/")) && ![...state.pages.values()].some((p) => p.folder === ws);
-    if (!window.confirm(`「${ws}」を削除しますか？${empty ? "" : "\n中のページと子ワークスペースは残り、一段上へ移ります。"}`)) return;
+    const text = empty ? "中にページはありません。" : "中のページと子ワークスペースは残り、一段上へ移ります。";
+    if (!(await confirmRemove({ title: `ワークスペース「${ws}」を削除しますか？`, text, ok: "削除" }))) return;
     const n = deleteWorkspace(ws);
-    const next = new Set<string>();
-    for (const p of open) {
-      if (p === ws || p.startsWith(ws + "/")) continue;
-      next.add(p);
-    }
-    setOpen(next);
-    saveOpen(next);
+    setOpen((now) => {
+      const next = new Set([...now].filter((p) => p !== ws && !p.startsWith(ws + "/")));
+      saveOpen(next);
+      return next;
+    });
     toast(n ? `「${ws}」を削除し、${n}ページを移しました` : `「${ws}」を削除しました`);
   };
 
-  const removePage = (id: string) => {
+  const removePage = async (id: string) => {
+    const asked = state.pages.get(id);
+    if (!asked) return;
+    const title = asked.title || "無題";
+    const yes = await confirmRemove({
+      title: `「${title}」を削除しますか？`,
+      ...(asked.etag !== null ? { text: "ゴミ箱へ移動します。30日間は元に戻せます。" } : { final: "まだ保存されていないため、元に戻せません。" }),
+      ok: "削除",
+    });
+    // 答えを待つ間に、保存されたり、ほかの人が消したりしていることがある
     const page = state.pages.get(id);
-    if (!page) return;
-    const title = page.title || "無題";
+    if (!yes || !page) return;
     const saved = page.etag !== null;
-    const message = saved ? "ゴミ箱へ移動します。" : "まだ保存されていないため、元に戻せません。";
-    if (!window.confirm(`「${title}」を削除しますか？\n${message}`)) return;
     shrinkPageRow(page.id);
     const done = deletePage(page.id);
     if (saved) {
@@ -286,12 +292,21 @@ export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId
   };
 
   /** 選んだページをまとめてゴミ箱へ */
-  const removeSelected = () => {
-    const pages = [...selected].flatMap((id) => state.pages.get(id) ?? []);
-    if (pages.length < 2) return pages[0] && removePage(pages[0].id);
+  const removeSelected = async () => {
+    const chosen = () => [...selected].flatMap((id) => state.pages.get(id) ?? []);
+    const asked = chosen();
+    if (asked.length < 2) return asked[0] && removePage(asked[0].id);
+    const lost = asked.filter((p) => p.etag === null).length;
+    const yes = await confirmRemove({
+      title: `選んだ${asked.length}ページを削除しますか？`,
+      items: asked.map((p) => p.title || "無題"),
+      final: lost ? `まだ保存されていない${lost}ページは元に戻せません。` : undefined,
+      text: lost < asked.length ? "ゴミ箱へ移動します。30日間は元に戻せます。" : undefined,
+      ok: `${asked.length}ページを削除`,
+    });
+    const pages = chosen();
+    if (!yes || !pages.length) return;
     const saved = pages.filter((p) => p.etag !== null).map((p) => p.id);
-    const lost = pages.length - saved.length;
-    if (!window.confirm(`選んだ${pages.length}ページを削除しますか？\nゴミ箱へ移動します。${lost ? `まだ保存されていない${lost}ページは元に戻せません。` : ""}`)) return;
     setSelected(new Set());
     const removing = Promise.all(pages.map((p) => deletePage(p.id)));
     if (currentId && selected.has(currentId)) {
@@ -504,14 +519,13 @@ export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId
               onKeyDown={(e) => {
                 if (!isDeleteKey(e)) return;
                 e.preventDefault();
-                if (selected.has(p.id)) removeSelected();
-                else removePage(p.id);
+                void (selected.has(p.id) ? removeSelected() : removePage(p.id));
               }}
               title={`${isMac ? "⌘" : "Ctrl"}+クリックで複数選択、Delete キーで削除`}
             >
               {p.title || "無題"}
             </a>
-            <button class="ws-act" title="ページを削除" aria-label={`「${p.title || "無題"}」を削除`} onClick={() => removePage(p.id)}>
+            <button class="ws-act" title="ページを削除" aria-label={`「${p.title || "無題"}」を削除`} onClick={() => void removePage(p.id)}>
               <Icon name="trash" size={14} />
             </button>
           </div>
@@ -551,7 +565,7 @@ export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId
               onKeyDown={(e) => {
                 if (!isDeleteKey(e)) return;
                 e.preventDefault();
-                removeWorkspace(n.path);
+                void removeWorkspace(n.path);
               }}
             >
               <span class={"ws-caret" + (isOpen ? " is-open" : "")}><Icon name="chevron" size={12} /></span>
@@ -647,7 +661,7 @@ export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId
             移動
           </button>
           <button class="ws-text-act" title={`選択したページをコピー（${isMac ? "⌘" : "Ctrl"}+C）`} aria-label="選択したページをコピー" onClick={copySelected}>{copied === "selected" ? <Icon name="done" size={14} /> : "コピー"}</button>
-          <button class="ws-text-act danger" aria-label="選択したページを削除" onClick={removeSelected}>削除</button>
+          <button class="ws-text-act danger" aria-label="選択したページを削除" onClick={() => void removeSelected()}>削除</button>
           <button class="ws-text-act" aria-label="選択をやめる" onClick={() => setSelected(new Set())}>解除</button>
         </div>
       )}
@@ -732,7 +746,7 @@ export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId
             ...([...state.workspaceOrder.keys()].some((ws) => parentOf(ws) === parentOf(menu.path)) ? [{ label: "同じ段のワークスペースを名前の順に戻す", run: () => resetWorkspaceOrder(parentOf(menu.path)) }] : []),
             { label: "この中にワークスペースを作る", run: () => askChild(menu.path) },
             { label: "この中に Markdown を取り込む", run: () => pickNotes(menu.path) },
-            { label: "ワークスペースを削除", danger: true, run: () => removeWorkspace(menu.path) },
+            { label: "ワークスペースを削除", danger: true, run: () => (menu.from.focus(), void removeWorkspace(menu.path)) },
           ]}
         />
       )}

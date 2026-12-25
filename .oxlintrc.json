@@ -9,6 +9,8 @@
   "rules": {
     "typescript/no-misused-promises": ["error", { "checksVoidReturn": false }],
     "eqeqeq": ["error", "always", { "null": "ignore" }],
+    // ブラウザ標準の確認は使わない。消す前の確認は src/kit/confirmRemove.tsx
+    "eslint/no-alert": "error",
     // null かもしれない値を「!」で黙らせない。無い時にどうするかを書く
     "typescript/no-non-null-assertion": "error",
 

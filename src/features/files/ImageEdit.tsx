@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { confirmRemove, isAsking } from "../../kit/confirmRemove";
 import { errorText } from "../../kit/errorText";
 import { removeFile, state } from "../../store";
 import { uploadFile } from "./upload";
@@ -81,14 +82,20 @@ export function ImageEdit({ url, alt, src, pageId, onClose, onSave }: { url: str
   }, [ready, shapes, now]);
 
   const undo = () => setShapes((s) => s.slice(0, -1));
-  const close = () => {
-    if (busy || (shapes.length && !confirm("書き込みを捨てて閉じますか？"))) return;
+  const close = async () => {
+    if (busy) return;
+    if (shapes.length && !(await confirmRemove({ title: "書き込みを捨てて閉じますか？", final: "書き込んだ物は保存されません。", ok: "捨てて閉じる", cancel: "書き込みに戻る" }))) return;
     onClose();
   };
-  useEffect(() => {
+  // 描いた直後の Esc でも書き込みを見落とさないよう、表示と同時に付け直す
+  useLayoutEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") close();
-      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !busy) {
+      if (isAsking()) return;
+      if (e.key === "Escape") {
+        // 止めないと、同じ Esc で、開いたばかりの確認までブラウザが閉じる
+        e.preventDefault();
+        void close();
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !busy) {
         e.preventDefault();
         e.stopPropagation();
         undo();
@@ -173,7 +180,7 @@ export function ImageEdit({ url, alt, src, pageId, onClose, onSave }: { url: str
         <button class="primary" disabled={!shapes.length || busy} onClick={() => void save()}>
           {busy ? "保存しています…" : "保存"}
         </button>
-        <button class="icon" title="閉じる（Esc）" aria-label="閉じる" onClick={close}>
+        <button class="icon" title="閉じる（Esc）" aria-label="閉じる" onClick={() => void close()}>
           <Icon name="close" />
         </button>
       </div>
