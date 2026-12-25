@@ -1,8 +1,8 @@
 import type { Page } from "../../../../shared/types";
 import { dayKey } from "../../../note/calendar";
 import { LABEL } from "../../../note/nextPage";
-import { fold } from "../../../note/normalize";
-import { mentionText, sameName } from "../../../note/people";
+import { fold } from "../../../../shared/normalize";
+import { mentionText, sameName } from "../../../../shared/people";
 import { MINUTES_FOLDER } from "../../../note/workspace";
 import { isTaskHead } from "../../copilot/domain/minutes";
 import { bareHeading, HEADING, kindOf } from "../../decisions/domain/decisions";
