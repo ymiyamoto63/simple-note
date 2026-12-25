@@ -157,15 +157,15 @@ describe("操作の記録", () => {
     await app.request(`/api/pages/${id}`, { method: "DELETE" });
     await app.request(`/api/trash/${id}`, { method: "DELETE" });
     for (let i = 0; i < 25; i++) await app.request("/api/errors", { method: "POST", body: JSON.stringify({ message: `壊れた${i}`, stack: "at x" }) });
-    vi.spyOn(db, "names").mockImplementation(() => {
+    vi.spyOn(db, "listTrash").mockImplementation(() => {
       throw new Error("DB の故障");
     });
-    expect((await app.request("/api/names")).status).toBe(500);
+    expect((await app.request("/api/trash")).status).toBe(500);
     for (const s of spies) s.mockRestore();
     const all = lines.join("\n");
     expect(all).toMatch(/\[account\] 佐藤 がアカウントを作成[\s\S]*\[login\] 失敗　sato@example.com[\s\S]*形でない入力[\s\S]*\[login\] 佐藤 がログイン/);
     expect(all).toMatch(/鈴木 がページ「設計」（.*）を作成[\s\S]*ゴミ箱へ移動[\s\S]*完全に削除/);
-    expect(all).toContain("[error] GET /api/names");
+    expect(all).toContain("[error] GET /api/trash");
     expect(all).not.toMatch(/himitsu|本文は残さない/);
     expect(errors.filter((e) => e.startsWith("screen"))).toHaveLength(20);
     expect(errors.at(-1)).toContain("DB の故障");

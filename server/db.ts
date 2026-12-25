@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { ancestors } from "../shared/frontmatter.ts";
-import type { Member, Page, PageFile, Profile, ReadAsk, TrashItem, VersionMeta } from "../shared/types.ts";
+import type { Member, Page, PageFile, Profile, TrashItem, VersionMeta } from "../shared/types.ts";
 
 /**
  * 正本はこの SQLite ファイル1つ（/data/notes.db）。
@@ -78,15 +78,11 @@ export class Db {
       );
       CREATE INDEX IF NOT EXISTS versions_page ON versions(page_id, created_at);
       CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL);
-      CREATE TABLE IF NOT EXISTS files (name TEXT PRIMARY KEY, size INTEGER NOT NULL, created_at INTEGER NOT NULL, exported INTEGER NOT NULL DEFAULT 0);
-      CREATE TABLE IF NOT EXISTS exports (page_id TEXT PRIMARY KEY, path TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS files (name TEXT PRIMARY KEY, size INTEGER NOT NULL, created_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS purged (id TEXT PRIMARY KEY, seq INTEGER NOT NULL);
-      -- 完全に消した添付。バックアップと SharePoint からも消し終えたかを覚える（backup_after より後に消す）
-      CREATE TABLE IF NOT EXISTS removed_files (name TEXT PRIMARY KEY, backup_after INTEGER NOT NULL, in_backup INTEGER NOT NULL DEFAULT 1, in_sharepoint INTEGER NOT NULL DEFAULT 1);
-      -- 読んだ確認。names は頼まれた人（JSON の配列）
-      CREATE TABLE IF NOT EXISTS read_asks (page_id TEXT PRIMARY KEY, by_name TEXT NOT NULL, at INTEGER NOT NULL, names TEXT NOT NULL);
-      CREATE TABLE IF NOT EXISTS read_marks (page_id TEXT NOT NULL, name TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (page_id, name));
-      -- アカウントとプロファイル。ページや確認の記録とは、これまでどおり名前でつながる
+      -- 完全に消した添付。バックアップからも消し終えたかを覚える（backup_after より後に消す）
+      CREATE TABLE IF NOT EXISTS removed_files (name TEXT PRIMARY KEY, backup_after INTEGER NOT NULL, in_backup INTEGER NOT NULL DEFAULT 1);
+      -- アカウントとプロファイル。ページとは、これまでどおり名前でつながる
       CREATE TABLE IF NOT EXISTS users (
         id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, password TEXT NOT NULL, name TEXT NOT NULL, department TEXT NOT NULL DEFAULT '', title TEXT NOT NULL DEFAULT '',
         rank TEXT NOT NULL DEFAULT '', extension TEXT NOT NULL DEFAULT '', about TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL
@@ -97,7 +93,6 @@ export class Db {
       CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user_id TEXT NOT NULL, seen_at INTEGER NOT NULL);
       -- 残しておくワークスペース（途中の段も1行ずつ）。ページの置き場所は pages.folder が決め、ここは空になっても消さないための一覧
       CREATE TABLE IF NOT EXISTS workspaces (path TEXT PRIMARY KEY, position REAL, notebook INTEGER NOT NULL DEFAULT 0);
-      CREATE TABLE IF NOT EXISTS meetings (insight_id TEXT PRIMARY KEY, page_id TEXT, at INTEGER NOT NULL);
     `);
     // 並べ替えができる前に作られた DB（戻したバックアップも）には、位置の列が無い
     for (const table of ["pages", "workspaces"]) {
@@ -144,7 +139,7 @@ export class Db {
 
   /** 前のバックアップから、書いた物が増えたかを見分ける印（ログインの記録や設定だけの変化は含めない） */
   changeMark(): string {
-    const r = this.sql.prepare("SELECT (SELECT max(id) FROM versions) AS v, (SELECT count(*) FROM users) AS u, (SELECT count(*) || '/' || COALESCE(max(at), 0) FROM read_marks) AS m, (SELECT count(*) || '/' || COALESCE(max(at), 0) FROM read_asks) AS a").get() ?? {};
+    const r = this.sql.prepare("SELECT (SELECT max(id) FROM versions) AS v, (SELECT count(*) FROM users) AS u").get() ?? {};
     return [this.seq, ...Object.values(r)].join(" ");
   }
 
@@ -304,8 +299,6 @@ export class Db {
         for (const text of this.texts(id)) for (const f of filesIn(text)) files.add(f.name);
         this.sql.prepare("INSERT OR REPLACE INTO purged (id, seq) SELECT id, seq FROM pages WHERE id = ?").run(id);
         this.sql.prepare("DELETE FROM versions WHERE page_id = ?").run(id);
-        this.sql.prepare("DELETE FROM read_asks WHERE page_id = ?").run(id);
-        this.sql.prepare("DELETE FROM read_marks WHERE page_id = ?").run(id);
         this.sql.prepare("DELETE FROM pages WHERE id = ?").run(id);
       }
       this.sql.exec("COMMIT");
@@ -353,21 +346,15 @@ export class Db {
     this.sql.prepare("INSERT OR REPLACE INTO removed_files (name, backup_after) VALUES (?, ?)").run(name, backupAfter);
   }
 
-  /** 消した添付のうち、バックアップか SharePoint にまだ残っているもの */
-  removedFiles(where: "backup" | "sharepoint", now = Date.now()): string[] {
-    const sql = where === "backup" ? "SELECT name FROM removed_files WHERE in_backup = 1 AND backup_after <= ?" : "SELECT name FROM removed_files WHERE in_sharepoint = 1 AND ? > 0";
-    return (this.sql.prepare(sql).all(now) as { name: string }[]).map((r) => r.name);
+  /** 消した添付のうち、バックアップにまだ残っているもの */
+  removedFiles(now = Date.now()): string[] {
+    return (this.sql.prepare("SELECT name FROM removed_files WHERE in_backup = 1 AND backup_after <= ?").all(now) as { name: string }[]).map((r) => r.name);
   }
-  fileRemovedFrom(where: "backup" | "sharepoint", name: string) {
-    this.sql.prepare(`UPDATE removed_files SET ${where === "backup" ? "in_backup" : "in_sharepoint"} = 0 WHERE name = ?`).run(name);
+  fileRemoved(name: string) {
+    this.sql.prepare("UPDATE removed_files SET in_backup = 0 WHERE name = ?").run(name);
   }
   isRemovedFile(name: string) {
     return !!this.sql.prepare("SELECT 1 FROM removed_files WHERE name = ?").get(name);
-  }
-
-  /** 書いたことのある人（履歴に残っている分も）と、アカウントを作った人の名前 */
-  names(): string[] {
-    return (this.sql.prepare("SELECT updated_by AS n FROM pages UNION SELECT author FROM versions UNION SELECT name FROM users").all() as { n: string }[]).map((r) => r.n);
   }
 
   /** ページは変えずに、使われなかった版を履歴に残す */
@@ -383,33 +370,6 @@ export class Db {
   }
   version(id: string, vid: string) {
     return (this.sql.prepare("SELECT title, body FROM versions WHERE page_id = ? AND id = ?").get(id, Number(vid)) as { title: string; body: string } | undefined) ?? null;
-  }
-
-  /** 読んだ確認。ゴミ箱にあるページの分は除く */
-  readAsks(): ReadAsk[] {
-    const marks = new Map<string, ReadAsk["reads"]>();
-    for (const m of this.sql.prepare("SELECT page_id, name, at FROM read_marks ORDER BY at").all() as { page_id: string; name: string; at: number }[]) {
-      marks.set(m.page_id, [...(marks.get(m.page_id) ?? []), { name: m.name, at: m.at }]);
-    }
-    const asks = this.sql.prepare("SELECT a.* FROM read_asks a JOIN pages p ON p.id = a.page_id WHERE p.deleted_at IS NULL ORDER BY a.at DESC").all() as { page_id: string; by_name: string; at: number; names: string }[];
-    return asks.map((a) => ({ pageId: a.page_id, by: a.by_name, at: a.at, names: JSON.parse(a.names) as string[], reads: marks.get(a.page_id) ?? [] }));
-  }
-  /** 頼み直すと、前に押した分は数え直しになる */
-  askRead(id: string, by: string, names: string[], now = Date.now()) {
-    if (!this.page(id)) return false;
-    this.endRead(id);
-    this.sql.prepare("INSERT INTO read_asks (page_id, by_name, at, names) VALUES (?, ?, ?, ?)").run(id, by, now, JSON.stringify(names));
-    return true;
-  }
-  endRead(id: string) {
-    this.sql.prepare("DELETE FROM read_marks WHERE page_id = ?").run(id);
-    this.sql.prepare("DELETE FROM read_asks WHERE page_id = ?").run(id);
-  }
-  markRead(id: string, name: string, on: boolean, now = Date.now()) {
-    if (!this.sql.prepare("SELECT 1 FROM read_asks WHERE page_id = ?").get(id)) return false;
-    if (on) this.sql.prepare("INSERT OR IGNORE INTO read_marks (page_id, name, at) VALUES (?, ?, ?)").run(id, name, now);
-    else this.sql.prepare("DELETE FROM read_marks WHERE page_id = ? AND name = ?").run(id, name);
-    return true;
   }
 
   members(): Member[] {

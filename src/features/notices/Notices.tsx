@@ -1,11 +1,9 @@
 import { useState } from "preact/hooks";
 import { Icon } from "../../kit/icons";
-import { navigate } from "../../kit/router";
 import { useDismiss } from "../../kit/useDismiss";
-import { nameOf, timeAgo } from "../../kit/util";
+import { timeAgo } from "../../kit/util";
 import { isCall, markNoticesRead, state, unreadCount } from "../../store";
 import { openAt } from "../../store/jump";
-import { toRead } from "../reads/reads";
 import { plainText } from "../../../shared/tasks";
 import { noticeJump, noticeText } from "./notice";
 
@@ -13,9 +11,7 @@ import { noticeJump, noticeText } from "./notice";
 export function Notices() {
   const [open, setOpen] = useState(false);
   useDismiss(open, () => setOpen(false), ".notice-wrap");
-  // 読んだ確認は、押すまで残す
-  const asks = toRead();
-  const n = unreadCount() + asks.length;
+  const n = unreadCount();
   // 呼ばれた未読は、ほかのお知らせが多くても見えるよう先に出す
   const known = state.notices.filter((x) => state.pages.has(x.pageId));
   const list = [...known.filter(isCall), ...known.filter((x) => !isCall(x))].slice(0, 20);
@@ -29,21 +25,8 @@ export function Notices() {
         <div class="notice-pop">
           <h4>
             お知らせ
-            {n > asks.length && <button onClick={() => markNoticesRead()}>すべて既読</button>}
+            {n > 0 && <button onClick={() => markNoticesRead()}>すべて既読</button>}
           </h4>
-          {asks.map((a) => (
-            <button
-              key={`ask:${a.pageId}`}
-              class="notice-item is-unread"
-              onClick={() => {
-                setOpen(false);
-                navigate(`/p/${a.pageId}`);
-              }}
-            >
-              {state.pages.get(a.pageId)?.title || "無題"}
-              <small>{nameOf(a.by)}さんが、読んだ確認を頼んでいます・{timeAgo(a.at)}</small>
-            </button>
-          ))}
           {list.map((x) => (
             <button
               key={`${x.pageId}:${x.at}:${x.kind ?? ""}`}
@@ -60,7 +43,7 @@ export function Notices() {
               </small>
             </button>
           ))}
-          {!list.length && !asks.length && <div class="notice-empty">まだありません。自分が書いたページや、見守っているページ・ワークスペースの更新と、「@自分の名前」で呼ばれた時に、ここに出ます。</div>}
+          {!list.length && <div class="notice-empty">まだありません。自分が書いたページや、見守っているページ・ワークスペースの更新と、「@自分の名前」で呼ばれた時に、ここに出ます。</div>}
         </div>
       )}
     </div>

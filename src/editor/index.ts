@@ -26,12 +26,10 @@ import { changedSpots } from "../note/merge";
 import type { ScrollSpot } from "../kit/router";
 import { codeLangSource, codeLanguages } from "./codeLang";
 import { okfRange, okfSource } from "./okf";
-import { drawMermaid } from "../features/diagrams/editor/mermaid";
 import { diagramSource } from "../features/diagrams/editor/diagrams";
 import { embedSource } from "./embed";
 import { terms } from "../features/glossary/editor/terms";
 import { pasteHandlers } from "./paste";
-import { teamsPaste } from "../features/teams/editor/teamsPaste";
 import { cjkMarkdown } from "./cjk";
 import { fullwidthInput } from "./fullwidth";
 import { japaneseWords } from "./words";
@@ -130,7 +128,6 @@ function writing(opts: { env: EditorEnv; preview: Extension; undoKeys: readonly 
     slashKeys,
     fullwidthInput,
     japaneseWords,
-    teamsPaste, // 普通の貼り付けより先に見る
     pasteHandlers,
     linkPreview,
     moveLines,
@@ -394,7 +391,6 @@ export function restoreSpot(view: EditorView, s: ScrollSpot) {
 export { finishCell } from "../features/tables/editor/tableEdit";
 export { editOkf } from "./okf";
 /** 図として描けるか（書き方の誤りを、入れる前に見つける） */
-export const canDraw = (code: string) => drawMermaid(getTheme(), code).then(() => true, () => false);
 export { renderRead } from "./readView";
 export { refreshTerms } from "../features/glossary/editor/terms";
 export { refreshEvm } from "../features/tables/editor/tableWidget";

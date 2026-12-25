@@ -1,7 +1,7 @@
 import { syntaxTree } from "@codemirror/language";
 import { imageName, imageWidth, withWidth } from "../note/imageSize";
 import { WidgetType, type EditorView } from "@codemirror/view";
-import { breakCombo, cheer, strike } from "../kit/feel";
+import { cheer, strike } from "../kit/feel";
 import { isRun, listDone } from "../../shared/tasks";
 import { stampLine } from "../features/runs/domain/runs";
 import { envOf } from "./env";
@@ -31,12 +31,12 @@ export class CheckboxWidget extends WidgetType {
         const next = line.text.slice(0, at - line.from) + mark.insert + line.text.slice(at + 1 - line.from);
         view.dispatch({ changes: { from: line.from, to: line.to, insert: stampLine(next, envOf(view.state).me()) } });
       } else view.dispatch({ changes: mark });
-      if (this.checked) return breakCombo();
+      if (this.checked) return;
       // 押した時だけの手応え。描き直した後の行に付ける
       const { node } = view.domAtPos(at);
       const line = (node instanceof Element ? node : node.parentElement)?.closest(".cm-line");
       line?.querySelectorAll(".cm-task-done").forEach(strike);
-      cheer(rect, listDone(view.state.doc.toString(), view.state.doc.lineAt(at).number - 1));
+      if (listDone(view.state.doc.toString(), view.state.doc.lineAt(at).number - 1)) cheer(rect);
     };
     return box;
   }

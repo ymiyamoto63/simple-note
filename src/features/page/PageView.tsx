@@ -6,8 +6,6 @@ import { Backlinks } from "./Backlinks";
 import { ConflictPanel } from "./ConflictPanel";
 import { useEditor } from "./editorModule";
 import { PageMenu } from "./PageMenu";
-import { StaleBar } from "./StaleBar";
-import { withStale } from "../review/domain/stale";
 import { FIRST_TEMPLATES } from "../templates/domain/firstTemplates";
 import { summaryPath } from "../../note/workspace";
 import { useFileDrop } from "./useFileDrop";
@@ -65,7 +63,6 @@ import { PdfView } from "../files/PdfView";
 import type { DevTemplate } from "../templates/domain/devTemplates";
 import { ImageView } from "../files/ImageView";
 import { canDraw, ImageEdit } from "../files/ImageEdit";
-import { ReadBar } from "../reads/ReadBar";
 import { SlideView } from "../slides/SlideView";
 import { ratesOf } from "../evm/domain/rates";
 import { timesheetsOf } from "../evm/domain/timesheet";
@@ -73,7 +70,6 @@ import { glossaryOf } from "../glossary/domain/glossary";
 import { DiagramView } from "../diagrams/DiagramView";
 import { lightForNow } from "../../kit/theme";
 import { FormatBar } from "./FormatBar";
-import { TeamsTalks } from "../teams/TeamsTalks";
 import { useDismiss } from "../../kit/useDismiss";
 import { fitHeight, isTypingTarget, nameOf } from "../../kit/util";
 import { copilotPrompts, copilotUrl, openPromptPage } from "../copilot/promptPage";
@@ -100,10 +96,6 @@ export function PageView({ id }: { id: string }) {
   const [diagram, setDiagram] = useState<string | null>(null);
   const [image, setImage] = useState<{ url: string; alt: string; src: string; edit?: boolean } | null>(null);
   const [slides, setSlides] = useState(false);
-  /** 読んだ確認の相手を選んでいる */
-  const [asking, setAsking] = useState(false);
-  /** 見直す日を選んでいる */
-  const [staling, setStaling] = useState(false);
   /** 前に見た時からの変更。at は次に見せる場所の番号 */
   const [changes, setChanges] = useState<{ count: number; added: number; removed: number; at: number } | null>(null);
   /** Copilot との受け渡し。part は選んだ部分（選んでいなければ空）、from はその位置 */
@@ -494,8 +486,6 @@ export function PageView({ id }: { id: string }) {
           onHistory={() => setShowHistory(true)}
           onFiles={() => setShowFiles(true)}
           onSlides={() => setSlides(true)}
-          onAskRead={() => setAsking(true)}
-          onStale={() => setStaling(true)}
           onEditInfo={() => viewRef.current && mod?.editOkf(viewRef.current)}
           onPrint={() => void print()}
           onCopilot={(kind) => startCopilot(kind)}
@@ -533,21 +523,6 @@ export function PageView({ id }: { id: string }) {
         }}
       />
       <LastEdit page={page} onClick={() => setShowHistory(true)} />
-      <ReadBar id={id} asking={asking} onAsked={() => setAsking(false)} />
-      {staling && (
-        <StaleBar
-          body={page.body}
-          onClose={() => setStaling(false)}
-          onPick={(at) => {
-            const v = viewRef.current;
-            if (!v || !mod) return;
-            mod.finishCell(v);
-            mod.rewriteDoc(v, withStale(v.state.doc.toString(), at));
-            setStaling(false);
-            toast(at ? `見直す日を ${at.getFullYear()}/${at.getMonth() + 1}/${at.getDate()} にしました` : "見直す日をなくしました");
-          }}
-        />
-      )}
       {conflict && <ConflictPanel id={id} mine={page.body} theirs={conflict.body} who={conflict.updatedBy} />}
       {copilot && mod && (
         <Suspense fallback={null}>
@@ -558,7 +533,6 @@ export function PageView({ id }: { id: string }) {
             people={people()}
             glossary={glossary}
             render={(text, done) => mod.renderRead(text, { pages: () => state.pages.values(), navigate }, { done })}
-            canDraw={mod.canDraw}
             onApply={applyCopilot}
             onClose={() => setCopilot(null)}
           />
@@ -619,7 +593,6 @@ export function PageView({ id }: { id: string }) {
         <div class="editor-host" ref={host} />
       </div>
       {mod && <FormatBar view={() => (rawRef.current?.hasFocus ? rawRef.current : viewRef.current)} formats={mod.FORMATS} />}
-      {page && page.folder !== TEMPLATE_FOLDER && <TeamsTalks folder={page.folder} />}
       <Backlinks page={page} />
       {diagram && <DiagramView svg={diagram} onClose={() => setDiagram(null)} />}
       {image && !image.edit && <ImageView {...image} onClose={() => setImage(null)} onEdit={canDraw(image.src) ? () => setImage({ ...image, edit: true }) : undefined} />}

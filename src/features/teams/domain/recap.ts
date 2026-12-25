@@ -10,7 +10,6 @@ import { bareHeading, HEADING, kindOf } from "../../decisions/domain/decisions";
 /**
  * Teams の会議の要約（「メールで共有」の下書きなど）を貼ると、議事録ページにする。
  * 要約の書式は Microsoft の都合で変わるので、分かる見出しだけを仕分け、残りは落とさずに「要約」へ入れる。
- * できる形は、サーバーの自動取り込み（server/m365/meetings.ts）とそろえる。
  */
 
 export type Recap = {

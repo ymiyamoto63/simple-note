@@ -15,7 +15,6 @@ import { type ErrorKind, screenErrorRoute } from "./ops/screenErrors.ts";
 import { serverStatus, type StatusConfig } from "./ops/status.ts";
 import { allPages } from "./pages/all.ts";
 import { pageRoutes } from "./pages/routes.ts";
-import { readRoutes } from "./reads/routes.ts";
 
 /** HTTPS の情報。httpsPort は利用者がつなぐ番号（http の画面がここへ移る）、caCert はローカル CA の証明書（配布用） */
 export type TlsInfo = { httpsPort: number; caCert: string | null };
@@ -73,7 +72,6 @@ export function createApp(db: Db, hub: Hub, dataDir: string, staticDir: string |
 
   accountRoutes(app, db); // ここから下は、ログインした人だけ
 
-  app.get("/api/names", (c) => c.json(db.names()));
   app.get("/api/status", async (c) => (status ? c.json(await serverStatus(db, status)) : c.notFound()));
   screenErrorRoute(app, (message) => onError("screen", message));
 
@@ -88,7 +86,6 @@ export function createApp(db: Db, hub: Hub, dataDir: string, staticDir: string |
   });
 
   pageRoutes(app, db, hub, dataDir);
-  readRoutes(app, db, hub);
   fileRoutes(app, db, dataDir);
   if (staticDir) staticRoutes(app, staticDir);
   return app;

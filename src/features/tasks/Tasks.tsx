@@ -1,5 +1,5 @@
 import type * as preact from "preact";
-import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useEffect, useMemo, useState } from "preact/hooks";
 import type { Page } from "../../../shared/types";
 import { openAt } from "../../store/jump";
 import { checkTask, currentNotebook, getReferenceTick, people, reviseBody, state } from "../../store";
@@ -7,11 +7,10 @@ import { isUnder } from "../../note/workspace";
 import { byText } from "../../../shared/collate";
 import { ownerFinder, sameName } from "../../../shared/people";
 import { daysLeft, type Due, dueLabel, dueOf, withDue, withoutDue } from "../../../shared/due";
-import { breakCombo, canMove, cheer, strike } from "../../kit/feel";
+import { cheer, strike } from "../../kit/feel";
 import { isMyTask, listDone, pageOwners, replaceLine, type Task, taskPages, tasksOf } from "../../../shared/tasks";
 import { DueMenu } from "./DueMenu";
 import { TaskAdd } from "./TaskAdd";
-import { DayArt } from "./DayArt";
 import { TaskCalendar } from "./TaskCalendar";
 import { navigate } from "../../kit/router";
 import { toast } from "../../kit/toast";
@@ -65,12 +64,9 @@ export const countOver = (groups: Group[]) => groups.reduce((n, g) => n + g.task
 const isOver = (due: Due | null) => !!due && daysLeft(due.at) < 0;
 export const countTasks = (groups: Group[]) => groups.reduce((n, g) => n + g.tasks.length, 0);
 
-/** 自分の分を全部終えた日（この端末だけ）。同じ日に開き直しても、その日の一枚を見られる */
 /** 一覧とカレンダーのどちらで見るか（この端末だけ） */
 const VIEW_KEY = "tasks-view";
 const VIEW_EVENT = "tasks-view";
-const ZERO_KEY = "tasks-zero";
-const today = () => new Date().toDateString();
 
 /** 一度に並べる件数。会議の宿題がたまっていても描画を軽く保つ */
 const SHOW = 200;
@@ -142,8 +138,8 @@ export function Tasks() {
     if (!checkTask(page.id, task, !wasDone)) return gone(page);
     if (!wasDone) {
       strike(box.parentElement?.querySelector(".task-label"));
-      cheer(box.getBoundingClientRect(), listDone(state.pages.get(page.id)?.body ?? "", task.line));
-    } else breakCombo();
+      if (listDone(state.pages.get(page.id)?.body ?? "", task.line)) cheer(box.getBoundingClientRect());
+    }
     const next = new Map(done);
     if (wasDone) next.delete(key);
     else next.set(key, { pageId: page.id, task, mine: isMyTask(task.raw, state.me, people()), owners: pageOwners(page.body, ownerFinder(people()))(task.raw) });
@@ -180,29 +176,6 @@ export function Tasks() {
       byDue: false,
     })),
   ];
-
-  // 自分の分を全部終えたら、余韻と、押し間違いをその場で戻せる間を少し置いて一覧を片付け、今日の一枚を出す。終えた分はボタンで見直せる
-  const doneMine = [...done.values()].filter((d) => d.mine).length;
-  const mineZero = onlyMine && !countTasks(everyMine);
-  const finished = mineZero && doneMine > 0;
-  const [tidied, setTidied] = useState(false);
-  const list = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!finished) return setTidied(false);
-    localStorage.setItem(ZERO_KEY, today());
-    let gone: Animation | undefined;
-    const t = setTimeout(() => {
-      const end = () => setTidied(true);
-      if (!list.current || !canMove()) return end();
-      gone = list.current.animate([{ opacity: 1 }, { opacity: 0, transform: "translateY(-8px)" }], { duration: 250, easing: "ease-in", fill: "forwards" });
-      gone.onfinish = end;
-    }, 1200);
-    return () => {
-      clearTimeout(t);
-      gone?.cancel();
-    };
-  }, [finished]);
-  const art = mineZero && (finished ? tidied : localStorage.getItem(ZERO_KEY) === today());
 
   const row = ({ page, task: t, due }: (typeof items)[number], byDue: boolean) => {
     const checked = done.has(keyOf(page.id, t));
@@ -268,24 +241,8 @@ export function Tasks() {
         </div>
       </div>
       <TaskAdd owner={who === NOBODY ? "" : who === ME || who === ALL ? state.me : who} onAdded={(page) => only && !isUnder(page.folder, only) && setWideIn(only)} />
-      {art && (
-        <div class="tasks-zero" role="status">
-          <DayArt date={now} />
-          <p>
-            <b>自分の分は、全部終わりました</b>
-            <span class="muted">
-              {now.getMonth() + 1}月{now.getDate()}日の一枚
-            </span>
-          </p>
-          {finished && (
-            <button class="ghost small" onClick={() => setTidied(false)}>
-              終えた{doneMine}件を見る
-            </button>
-          )}
-        </div>
-      )}
-      {calendar && !art && <TaskCalendar items={dated.map((x) => ({ ...x, text: withoutDue(x.task.text, now) || x.task.text, done: done.has(keyOf(x.page.id, x.task)) }))} undated={items.length - dated.length} row={(x) => row(x, true)} />}
-      {!art && !calendar && <div ref={list}>{sections.map((sec) => {
+      {calendar && <TaskCalendar items={dated.map((x) => ({ ...x, text: withoutDue(x.task.text, now) || x.task.text, done: done.has(keyOf(x.page.id, x.task)) }))} undated={items.length - dated.length} row={(x) => row(x, true)} />}
+      {!calendar && sections.map((sec) => {
         const shown = sec.items.slice(0, Math.max(0, left));
         left -= shown.length;
         if (!shown.length) return null;
@@ -295,13 +252,13 @@ export function Tasks() {
             {shown.map((x) => row(x, sec.byDue))}
           </section>
         );
-      })}</div>}
-      {!art && !calendar && total > limit && (
+      })}
+      {!calendar && total > limit && (
         <button class="ghost small" onClick={() => setLimit(limit + SHOW)}>
           続きを表示（あと {total - limit} 件）
         </button>
       )}
-      {!art && !calendar && !total && (
+      {!calendar && !total && (
         <p class="muted tasks-empty">
           {only && countTasks(onlyMine ? everyMine : everyone) > 0
             ? `ノートブック「${only}」の中には、残っていません。「全部の場所」で、ほかの分も見られます。`

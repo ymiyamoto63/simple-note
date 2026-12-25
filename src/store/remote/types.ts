@@ -1,4 +1,4 @@
-import type { Member, Page, PageFile, Profile, ReadAsk, ServerStatus, TrashItem, VersionMeta } from "../../../shared/types";
+import type { Member, Page, PageFile, Profile, ServerStatus, TrashItem, VersionMeta } from "../../../shared/types";
 
 export type SaveResult = { ok: true; etag: string; updatedAt: number } | { ok: false; current: Page | null };
 
@@ -14,8 +14,6 @@ export type ScreenError = { message: string; stack: string; path: string; versio
 
 export type LiveHandlers = {
   onChanged: () => void;
-  /** 読んだ確認が変わった */
-  onReads: () => void;
   onPresence: (pageId: string, editors: { name: string; at: number }[]) => void;
   onPresencePing: (pageId: string, name: string, at: number) => void;
 };
@@ -63,20 +61,12 @@ export interface Remote {
   files?(p: Page): Promise<PageFile[]>;
   /** 添付を完全に消す。デモには無い */
   removeFile?(name: string): Promise<void>;
-  /** ページを書いたことのある人の名前。デモには無い */
-  names?(): Promise<string[]>;
   /** サーバーの調子。デモには無い */
   status?(): Promise<ServerStatus | null>;
   /** 画面で起きたエラーを、サーバーの記録に残す。デモには無い */
   sendError?(e: ScreenError): Promise<void>;
   /** ページは変えずに、使われなかった版を履歴に残す。デモには無い */
   keepVersion?(p: Page): Promise<void>;
-  /** 読んだ確認（全ページ分） */
-  reads(): Promise<ReadAsk[]>;
-  /** names の人に頼む。null なら確認を終える */
-  askRead(pageId: string, names: string[] | null): Promise<void>;
-  /** 自分が読んだことにする・取り消す */
-  markRead(pageId: string, on: boolean): Promise<void>;
   versions(p: Page): Promise<VersionMeta[]>;
   versionContent(p: Page, versionId: string): Promise<{ title: string; body: string }>;
   /** 添付を保存し、本文に書く URL を返す */

@@ -13,7 +13,6 @@ export type PanelProps = {
   glossary: Glossary;
   /** 答えを読むだけの形で描く */
   render: (text: string, done: () => void) => HTMLElement;
-  canDraw: (code: string) => Promise<boolean>;
   /** 本文を書き換える。rewrite は今の本文から新しい本文を作り、入れられなければ null。line は最初に見せる行 */
   onApply: (rewrite: (body: string) => string | null, message: string, line: string) => void;
   onClose: () => void;

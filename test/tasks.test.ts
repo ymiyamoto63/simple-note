@@ -1,6 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { countCombo, breakCombo } from "../src/kit/feel";
-import { artOf } from "../src/features/tasks/DayArt";
 import { changedSpots } from "../src/note/merge";
 import { mentions, mentionText, ownerFinder, peopleOf } from "../shared/people";
 import { isMyTask, listDone, listProgress, pageOwners, parseTasks, setTask } from "../shared/tasks";
@@ -88,21 +86,6 @@ describe("進み具合", () => {
   });
   it("項目の中のコードブロックの [ ] は数えない", () => {
     expect(of("- [x] 一\n  ```\n  - [ ] 例\n  ```\n- [ ] 二", 0)).toMatchObject({ done: 1, total: 2 });
-  });
-});
-
-describe("連続チェックと今日の一枚", () => {
-  it("間が空くか、外すと1から数え直す", () => {
-    breakCombo();
-    expect([countCombo(1000), countCombo(3000), countCombo(7000), countCombo(11001)]).toEqual([1, 2, 3, 1]);
-    breakCombo();
-    expect(countCombo(11002)).toBe(1);
-  });
-  it("同じ日は同じ絵で、30日の間は同じ組み合わせが出ない", () => {
-    const of = (d: number, h = 9) => artOf(new Date(2026, 11, d, h));
-    expect(of(24, 0)).toEqual(of(24, 23));
-    const seen = Array.from({ length: 30 }, (_, i) => of(1 + i)).map((a) => `${a.scene}/${a.sky}`);
-    expect(new Set(seen).size).toBe(30);
   });
 });
 

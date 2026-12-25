@@ -98,9 +98,9 @@ export function backupJob(db: Db, cfg: BackupConfig, log: Pick<Console, "info"> 
         }
       }
     }
-    for (const name of db.removedFiles("backup", now.getTime())) {
+    for (const name of db.removedFiles(now.getTime())) {
       rmSync(join(cfg.dir, "files", name), { force: true });
-      db.fileRemovedFrom("backup", name);
+      db.fileRemoved(name);
     }
     copySettings();
     // DB は最後に名前を付ける。ここまで来ていなければ due() が次の回でやり直す

@@ -51,7 +51,7 @@ test("直した文章を元の文章と比べ、選んだ所だけを直す", as
   await expect.poll(() => body(page)).toContain("残す行\n\n一つ目を直した文\n変わらない\n二つ目の文\n\n後の行");
 });
 
-test("設計書の指摘と、図・予定表の下書きをページに足す", async ({ page }) => {
+test("設計書の指摘をページに足す", async ({ page }) => {
   await write(page, uniqueTitle("設計書"), "## API\n\n注文を登録する");
   await start(page, "設計書をレビューする");
   expect(await send(page)).toContain("注文を登録する");
@@ -59,27 +59,6 @@ test("設計書の指摘と、図・予定表の下書きをページに足す",
   await page.getByRole("button", { name: "1件を取り込む" }).click();
   await waitSaved(page);
   await expect.poll(() => body(page)).toContain("## レビュー指摘\n\n- [ ] 【API】失敗時の扱いが無い → 書く");
-
-  const panel = page.getByRole("region", { name: "Copilotで図・WBSを下書きする" });
-  await start(page, "図・WBSを下書きする");
-  expect(await send(page)).toContain("「フローチャート」の図");
-  await answer(page, "```mermaid\nflowchart TD\n  A[ --> \n```");
-  await expect(panel.getByRole("alert")).toContainText("図として描けません");
-  await panel.getByRole("button", { name: "答えを貼り直す" }).click();
-  await answer(page, "こちらです。\n```mermaid\nflowchart TD\n  A[注文] --> B[登録]\n```");
-  await expect(panel.locator(".read-diagram svg")).toBeVisible();
-  await expect(panel.getByRole("alert")).toHaveCount(0);
-  await panel.getByRole("button", { name: "ページに足す" }).click();
-  await waitSaved(page);
-  await expect.poll(() => body(page)).toContain("書く\n\n```mermaid\nflowchart TD\n  A[注文] --> B[登録]\n```\n");
-
-  await start(page, "図・WBSを下書きする");
-  await panel.getByRole("combobox").selectOption("予定表（WBS）");
-  expect(await send(page)).toContain("作業の予定表（WBS）");
-  await answer(page, "| No | 作業 | 担当 | 開始 | 終了 | 進捗 |\n| --- | --- | --- | --- | --- | --- |\n| 1 | 実装 |  | 2027-01-12 | 2027-01-20 | 0% |");
-  await panel.getByRole("button", { name: "ページに足す" }).click();
-  await waitSaved(page);
-  await expect.poll(() => body(page)).toContain("| 1 | 実装 |");
 });
 
 test("検索欄から質問し、関係するページを添えて渡す。答えは新しいページになる", async ({ page }) => {

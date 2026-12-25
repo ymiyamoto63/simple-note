@@ -41,12 +41,12 @@ describe("毎晩のバックアップ", () => {
     writeFileSync(join(data, "tls", "ca.key"), "鍵");
     for (const f of ["now.png", "later.png", "keep.png"]) writeFileSync(join(data, "files", f), "x");
     const db = new Db(join(data, "notes.db"));
-    const settings = settingsText({ PORT: "8080", HOST_PORT: "80", TLS_HOSTS: "notes.example.co.jp", NOTE_EXPORT_DIR: "/note-export", HOST_NOTE_EXPORT_DIR: "", M365_CLIENT_SECRET: "himitsu" });
+    const settings = settingsText({ PORT: "8080", HOST_PORT: "80", TLS_HOSTS: "notes.example.co.jp", NOTE_EXPORT_DIR: "/note-export", HOST_NOTE_EXPORT_DIR: "", SMTP_PASSWORD: "himitsu" });
     const job = backupJob(db, { dir: out, dataDir: data, keepDays: 14, hour: 3, settings }, { info() {} } as unknown as Console);
     const day = (d: number) => new Date(2026, 11, d, 4, 0);
     job.run(day(19));
     const env = readFileSync(join(out, "settings", "env.txt"), "utf8");
-    expect(env).toContain("PORT=80\nTLS_HOSTS=notes.example.co.jp\n# M365_CLIENT_SECRET");
+    expect(env).toContain("PORT=80\nTLS_HOSTS=notes.example.co.jp\n# SMTP_PASSWORD");
     expect(env).not.toMatch(/himitsu|note-export/);
     expect(readFileSync(join(out, "settings", "tls", "ca.key"), "utf8")).toBe("鍵");
     expect(statSync(join(out, "settings", "tls", "ca.key")).mode & 0o077).toBe(0);

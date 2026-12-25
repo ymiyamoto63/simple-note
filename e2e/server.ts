@@ -14,6 +14,6 @@ Object.assign(process.env, {
   BACKUP_KEEP_DAYS: "0",
   STATIC_DIR: join(import.meta.dirname, "..", "dist"),
 });
-for (const k of ["NOTE_EXPORT_DIR", "M365_TENANT_ID", "M365_CLIENT_ID", "M365_CLIENT_SECRET"]) delete process.env[k];
+delete process.env.NOTE_EXPORT_DIR;
 
 await import("../server/main.ts");

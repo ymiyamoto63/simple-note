@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanAnswer, diagramOf, insertBelow, localLinks, losesLines, mergeParts, partsOf, replaceText, tableOf } from "../src/features/copilot/domain/answer";
-import { DRAFT_KINDS, draftPrompt, readDraft, WBS } from "../src/features/copilot/domain/draft";
+import { cleanAnswer, insertBelow, localLinks, losesLines, mergeParts, partsOf, replaceText } from "../src/features/copilot/domain/answer";
 import { askPrompt, digestPrompt, excerpt, isQuestion, pack, rank, wordsOf } from "../src/features/copilot/domain/material";
 import { applyEntries, planMinutes, REVIEW, reviewPrompt } from "../src/features/copilot/domain/minutes";
 
@@ -61,24 +60,6 @@ describe("設計書のレビュー", () => {
     // 見出しを変えて答えても読む
     expect(plan("いくつか気になります。\n\n### 1. 性能\n- 件数が増えた時が無い\n\n### 2. 運用\n- 監視が無い\n\n以上です。").entries.map((e) => e.lines[0])).toEqual(["- [ ] 件数が増えた時が無い", "- [ ] 監視が無い"]);
     expect(plan("## レビュー指摘\n- なし")).toEqual({ entries: [], same: 0 });
-  });
-});
-
-describe("図と予定表の下書き", () => {
-  it("どの種類でも、ノートで使える見本を添える", () => {
-    for (const kind of DRAFT_KINDS) {
-      const p = draftPrompt(kind, "本文", "題", "", now);
-      expect(readDraft(kind, p.slice(p.indexOf("見本")), now)).not.toBeNull();
-    }
-    expect(draftPrompt(WBS, "", "題", "移行の計画", now)).toContain("作りたい物：移行の計画");
-  });
-  it("前後に説明があっても、言葉の印が無くても、図と表を取り出す", () => {
-    expect(diagramOf("こちらです。\n```mermaid\nflowchart TD\n  A --> B\n```\n以上")).toBe("flowchart TD\n  A --> B");
-    expect(diagramOf("```\nsequenceDiagram\n  A->>B: x\n```")).toBe("sequenceDiagram\n  A->>B: x");
-    expect(diagramOf("図は作れません")).toBeNull();
-    expect(tableOf("表です\n\n| 作業 | 開始 | 終了 |\n|---|---|---|\n| 甲 | 2026-12-25 | 2026-12-28 |\n\n以上")).toBe("| 作業 | 開始 | 終了 |\n|---|---|---|\n| 甲 | 2026-12-25 | 2026-12-28 |");
-    expect(readDraft(WBS, "| 名前 | 値 |\n|---|---|\n| a | b |", now)).toBeNull();
-    expect(readDraft(WBS, "| 作業 | 開始 | 終了 |\n|---|---|---|\n| 甲 | 2026-12-25 | 2026-12-28 |\n| 乙 | 未定 | 2026-12-28 |", now)?.bad).toBe(1);
   });
 });
 

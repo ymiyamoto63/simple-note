@@ -9,10 +9,8 @@ import { nextBody, nextTitle } from "../../note/nextPage";
 import { isBlankNote } from "../../note/newNote";
 import { checkTask, createPage, isWatched, setWatched, state } from "../../store";
 import { type PanelKind, panelsFor } from "../copilot/domain/panels";
-import { pageStale } from "../review/domain/stale";
 import { pageKind } from "./domain/pageKind";
 import { removePage } from "./removePage";
-import { readAsk } from "../reads/reads";
 import { hasSteps, newRun } from "../runs/domain/runs";
 import { isRun, parseTasks } from "../../../shared/tasks";
 import { exportPage } from "../transfer/export";
@@ -25,8 +23,6 @@ type Props = {
   onHistory: () => void;
   onFiles: () => void;
   onSlides: () => void;
-  onAskRead: () => void;
-  onStale: () => void;
   onEditInfo: () => void;
   onPrint: () => void;
   onCopilot: (kind: PanelKind) => void;
@@ -115,10 +111,9 @@ export function PageMenu(props: Props) {
   );
 }
 
-function groupsOf({ page, onCopyLink, onHistory, onFiles, onSlides, onAskRead, onStale, onEditInfo, onPrint, onCopilot }: Props): Group[] {
+function groupsOf({ page, onCopyLink, onHistory, onFiles, onSlides, onEditInfo, onPrint, onCopilot }: Props): Group[] {
   const { id } = page;
   const kind = pageKind(page);
-  const stale = pageStale(page.body);
   const watched = isWatched(page);
   return [
     {
@@ -159,14 +154,12 @@ function groupsOf({ page, onCopyLink, onHistory, onFiles, onSlides, onAskRead, o
     },
     {
       name: COPILOT,
-      // 何も書いていないページから作れるのは、図だけ
-      actions: panelsFor(page.body).filter((p) => p.kind === "draft" || !isBlankNote(page.body)).map(({ kind: panel, ...p }) => ({ ...p, main: panel === (kind === "design" ? "review" : kind), run: () => onCopilot(panel) })),
+      actions: (isBlankNote(page.body) ? [] : panelsFor(page.body)).map(({ kind: panel, ...p }) => ({ ...p, main: panel === (kind === "design" ? "review" : kind), run: () => onCopilot(panel) })),
     },
     {
       name: "見せる・渡す",
       actions: [
         { main: true, label: "発表する", keys: "slide presentation はっぴょう スライド 全画面 プレゼン", run: onSlides },
-        { label: readAsk(id) ? "読んだ確認を頼み直す" : "読んだ確認を頼む", keys: "read 確認 かくにん 既読 回覧", run: onAskRead },
         { main: true, label: "印刷 / PDF に保存", keys: "print pdf いんさつ", run: onPrint },
         { label: "Markdownでダウンロード", keys: "download export 書き出し だうんろーど ダウンロード", run: () => exportPage(page) },
       ],
@@ -175,7 +168,6 @@ function groupsOf({ page, onCopyLink, onHistory, onFiles, onSlides, onAskRead, o
       name: MANAGE,
       actions: [
         ...(DEMO ? [] : [{ label: "添付ファイル", keys: "file attachment てんぷ ファイル", run: onFiles }]),
-        { label: stale ? "見直す日を変える" : "見直す日を決める", keys: "review stale みなおす 見直し 古い 期限", title: "その日になると、ホームの「見直し」に出ます", run: onStale },
         { label: "ページ情報（OKF）", keys: "okf metadata メタデータ 状態 種類", run: onEditInfo },
         // 消す操作は、早打ちの Enter で動かないように検索欄へ出さない
         { main: true, label: "ゴミ箱へ移動", keys: null, danger: true, run: () => void removePage(id, () => {}) },
