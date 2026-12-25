@@ -18,7 +18,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("../src/store", () => ({
-  state: { pages: mocks.pages },
+  state: { workspaceOrder: new Map<string, number>(), pages: mocks.pages },
   getWorkspaceTick: () => 0,
   subscribe: () => () => {},
   deletePage: mocks.deletePage,

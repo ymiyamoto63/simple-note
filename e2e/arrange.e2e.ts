@@ -92,3 +92,49 @@ test("閉じたワークスペースへもそのまま落とせ、上で止め�
   await page.mouse.up();
   await expect.poll(() => titles(page, to)).toEqual([a, x, b]);
 });
+
+test("ワークスペースも、名前の上下の端に落とすと並べ替わり、真ん中に落とすと中に入る", async ({ page }) => {
+  await login(page);
+  const top = uniqueTitle("段");
+  const [a, b, c] = ["あ", "い", "う"].map((n) => `${top}/${n}`) as [string, string, string];
+  await make(page, a, [uniqueTitle("一")]);
+  await make(page, b, [uniqueTitle("二")]);
+  await make(page, c, [uniqueTitle("三")]);
+  const names = () => page.locator(`.ws-row[data-ws^="${top}/"]`).evaluateAll((els) => els.map((el) => el.getAttribute("data-ws")));
+  const take = async (ws: string) => {
+    await wsOf(page, ws).locator(".ws-name").hover();
+    await page.mouse.down();
+    await page.mouse.move(600, 300, { steps: 4 });
+    await expect(wsOf(page, ws)).toHaveClass(/is-dragging/);
+  };
+  expect(await names()).toEqual([a, b, c]);
+
+  await take(c);
+  await over(page, wsOf(page, a), 0.15);
+  await expect(page.locator(".is-drop-before")).toHaveCount(1);
+  await page.mouse.up();
+  await expect.poll(names).toEqual([c, a, b]);
+
+  // 開いたワークスペースの中身の上では、そのすぐ下に入る
+  await take(a);
+  await over(page, page.locator(`.ws-node[data-node="${b}"] .ws-page-row`).first());
+  await expect(page.locator(".is-drop-after")).toHaveCount(1);
+  await page.mouse.up();
+  await expect.poll(names).toEqual([c, b, a]);
+  await waitSaved(page);
+  await page.reload();
+  await expect.poll(names).toEqual([c, b, a]);
+
+  await take(a);
+  await over(page, wsOf(page, c));
+  await expect(page.locator(".ws-node.is-drop")).toHaveCount(1);
+  await page.mouse.up();
+  await expect.poll(names).toEqual([c, `${c}/あ`, b]);
+  await page.getByRole("button", { name: "元に戻す" }).click();
+  await expect.poll(names).toEqual([c, b, a]);
+
+  await wsOf(page, b).hover();
+  await wsOf(page, b).getByRole("button", { name: /のメニュー/ }).click();
+  await page.getByRole("menuitem", { name: "同じ段のワークスペースを名前の順に戻す" }).click();
+  await expect.poll(names).toEqual([a, b, c]);
+});

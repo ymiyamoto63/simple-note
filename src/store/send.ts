@@ -10,7 +10,7 @@ import { sendKept } from "./kept";
 import { type SaveResult, ServerError } from "./remote/types";
 import { removeDocs } from "./search";
 import { dropSeen } from "./seen";
-import { type OutboxItem, appToast, dropOutbox, emitPage, hasUnsent, notify, pageChanged, putOutbox, putPage, state } from "./state";
+import { type OutboxItem, appToast, dropOutbox, emitPage, hasUnsent, notify, pageChanged, putOutbox, putPage, state, unsentWorkspaces } from "./state";
 
 // 打鍵が0.8秒止まったらサーバーへ送る（手元への保存は即時）。社内 LAN なら往復は数ミリ秒
 const SAVE_DELAY = 800;
@@ -28,7 +28,7 @@ export function scheduleFlush(delay = SAVE_DELAY) {
 
 /** Ctrl/Cmd+S。自動保存を待たずに今すぐ送る */
 export function saveNow() {
-  if (state.workspaceChanges.size || [...state.outbox.values()].some((o) => !o.conflict)) scheduleFlush(0);
+  if (unsentWorkspaces() || [...state.outbox.values()].some((o) => !o.conflict)) scheduleFlush(0);
 }
 
 export async function flushOutbox() {
@@ -84,7 +84,7 @@ export async function flushOutbox() {
   else if (items.some((o) => o.conflict || o.error)) state.saveState = "error";
   else if (failingSince && Date.now() - failingSince > 30_000) state.saveState = navigator.onLine ? "error" : "offline";
   notify();
-  if (retry || state.workspaceChanges.size || items.some((o) => !o.conflict && !o.error)) scheduleFlush(failingSince ? 5000 : SAVE_DELAY);
+  if (retry || unsentWorkspaces() || items.some((o) => !o.conflict && !o.error)) scheduleFlush(failingSince ? 5000 : SAVE_DELAY);
 }
 
 const rejected = (e: ServerError) => (e.status === 413 ? "ページが大きすぎて保存できません（約200万文字まで）。いくつかのページに分けてください" : `サーバーが受け付けませんでした（${e.status}）`);
@@ -173,8 +173,8 @@ export function unsavedPages(): Unsaved[] {
               : "送信中";
     return { id: o.id, title: page?.title.trim() || "無題", reason, canOpen: !o.trash, stuck: !!(o.conflict || o.error) };
   });
-  if (!state.workspaceChanges.size) return pages;
-  return [...pages, { id: "workspaces", title: "ワークスペースの追加・削除", reason: failingSince ? "サーバーにつながりません。つながると自動で送ります" : "送信中", canOpen: false, stuck: false }];
+  if (!unsentWorkspaces()) return pages;
+  return [...pages, { id: "workspaces", title: "ワークスペースの変更", reason: failingSince ? "サーバーにつながりません。つながると自動で送ります" : "送信中", canOpen: false, stuck: false }];
 }
 
 /** 受け付けられなかった分も含めて、今すぐ送り直す */

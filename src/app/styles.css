@@ -727,9 +727,10 @@ body.side-resizing, body.side-resizing * { cursor: col-resize !important; user-s
 .drag-card { position: fixed; left: 0; top: 0; z-index: -1; padding: 8px 0 0 14px; pointer-events: none; }
 .drag-card span { display: block; max-width: 220px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--fg); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ws-page-row.is-dragging, .ws-row.is-dragging { opacity: .4; }
-/* ページを落とす位置の線 */
-.ws-page-row.is-drop-before::before, .ws-page-row.is-drop-after::before { content: ""; position: absolute; left: 4px; right: 0; top: -1px; height: 2px; border-radius: 1px; background: var(--accent); pointer-events: none; }
-.ws-page-row.is-drop-after::before { top: auto; bottom: -1px; }
+.ws-node { position: relative; }
+/* ページやワークスペースを落とす位置の線 */
+.is-drop-before::before, .is-drop-after::before { content: ""; z-index: 1; position: absolute; left: 4px; right: 0; top: -1px; height: 2px; border-radius: 1px; background: var(--accent); pointer-events: none; }
+.is-drop-after::before { top: auto; bottom: -1px; }
 .ws-node.is-drop > .ws-row { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
 .ws-input { display: block; width: 100%; box-sizing: border-box; margin: 2px 0; padding: 4px 8px; border: 1px solid var(--accent); border-radius: 6px; background: var(--panel); color: var(--fg); font: inherit; outline: none; }
 .side-backdrop { display: none; }

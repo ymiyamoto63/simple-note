@@ -2,27 +2,47 @@ import * as idb from "../kit/idb";
 import { ancestors } from "../note/workspace";
 import { connected } from "./connection";
 import { ServerError } from "./remote/types";
-import { state, workspacesChanged } from "./state";
+import { state, unsentWorkspaces, workspacesChanged } from "./state";
 
-/** 空のワークスペースも残すための一覧と、まだサーバーに届いていない足し引き */
+/** 空のワークスペースも残すための一覧と並び順、まだサーバーに届いていない変更 */
 
 const LIST_KEY = "workspaces";
 const CHANGES_KEY = "workspaceChanges";
+const ORDER_KEY = "workspaceOrder";
+const MOVES_KEY = "workspaceMoves";
 
 export async function loadKept() {
-  const [list, changes] = await Promise.all([idb.kvGet<string[]>(LIST_KEY), idb.kvGet<[string, boolean][]>(CHANGES_KEY)]);
+  const [list, changes, order, moves] = await Promise.all([
+    idb.kvGet<string[]>(LIST_KEY),
+    idb.kvGet<[string, boolean][]>(CHANGES_KEY),
+    idb.kvGet<[string, number][]>(ORDER_KEY),
+    idb.kvGet<[string, number | null][]>(MOVES_KEY),
+  ]);
   state.workspaceChanges = new Map(changes ?? []);
-  takeKept(list ?? []);
+  state.workspaceMoves = new Map(moves ?? []);
+  takeKept(list ?? [], order ?? []);
+}
+
+/** 1件ずつ手元に反映する。外したワークスペースの位置は忘れる（サーバーと同じ） */
+function keep(ws: string, on: boolean) {
+  if (on) state.workspaces.add(ws);
+  else {
+    state.workspaces.delete(ws);
+    state.workspaceOrder.delete(ws);
+  }
+}
+function place(ws: string, position: number | null) {
+  if (position === null) state.workspaceOrder.delete(ws);
+  else state.workspaceOrder.set(ws, position);
 }
 
 /** サーバーの一覧に合わせる。まだ届いていない分は、こちらを優先する */
-export function takeKept(list: string[]) {
+export function takeKept(list: string[], order: [string, number][]) {
   state.workspaces = new Set(list);
-  for (const [ws, on] of state.workspaceChanges) {
-    if (on) state.workspaces.add(ws);
-    else state.workspaces.delete(ws);
-  }
-  idb.kvSet(LIST_KEY, [...state.workspaces]);
+  state.workspaceOrder = new Map(order);
+  for (const [ws, on] of state.workspaceChanges) keep(ws, on);
+  for (const [ws, position] of state.workspaceMoves) place(ws, position);
+  saveLists();
   workspacesChanged();
 }
 
@@ -33,29 +53,52 @@ export function changeKept(add: Iterable<string>, remove: Iterable<string> = [])
   let changed = false;
   for (const [ws, on] of want) {
     if (on && state.workspaces.has(ws)) continue;
-    if (on) state.workspaces.add(ws);
-    else state.workspaces.delete(ws);
+    keep(ws, on);
     state.workspaceChanges.set(ws, on);
+    if (!on) state.workspaceMoves.delete(ws);
     changed = true;
   }
-  if (!changed) return;
-  state.saveState = "pending";
+  if (changed) saveChanges();
+}
+
+/** 並び順の位置を変える。null は名前の順。送るのは呼んだ側（scheduleFlush） */
+export function placeKept(order: Iterable<[string, number | null]>) {
+  let changed = false;
+  for (const [ws, position] of order) {
+    if ((state.workspaceOrder.get(ws) ?? null) === position) continue;
+    place(ws, position);
+    state.workspaceMoves.set(ws, position);
+    changed = true;
+  }
+  if (changed) saveChanges();
+}
+
+function saveLists() {
   idb.kvSet(LIST_KEY, [...state.workspaces]);
-  saveChanges();
+  idb.kvSet(ORDER_KEY, [...state.workspaceOrder]);
+}
+function saveUnsent() {
+  idb.kvSet(CHANGES_KEY, [...state.workspaceChanges]);
+  idb.kvSet(MOVES_KEY, [...state.workspaceMoves]);
+}
+function saveChanges() {
+  state.saveState = "pending";
+  saveLists();
+  saveUnsent();
   workspacesChanged();
 }
 
-const saveChanges = () => idb.kvSet(CHANGES_KEY, [...state.workspaceChanges]);
-
 export async function sendKept() {
+  if (!unsentWorkspaces()) return;
   const sent = [...state.workspaceChanges];
-  if (!sent.length) return;
+  const moves = [...state.workspaceMoves];
   const pick = (on: boolean) => sent.filter((x) => x[1] === on).map(([ws]) => ws);
   try {
-    await connected().changeWorkspaces(pick(true), pick(false));
+    await connected().changeWorkspaces(pick(true), pick(false), moves);
   } catch (e) {
     if (!(e instanceof ServerError) || !e.refused) throw e; // 受け付けられない物は、送り直しても通らないので諦める
   }
   for (const [ws, on] of sent) if (state.workspaceChanges.get(ws) === on) state.workspaceChanges.delete(ws);
-  saveChanges();
+  for (const [ws, position] of moves) if (state.workspaceMoves.get(ws) === position) state.workspaceMoves.delete(ws);
+  saveUnsent();
 }
