@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Page } from "../shared/types";
-import { allWorkspaces, ancestors, buildTree, droppedInto, folderAfterWorkspaceDeletion, isUnder, movedFolder } from "../src/note/workspace";
+import { allWorkspaces, ancestors, buildTree, byPlace, reorder, droppedInto, folderAfterWorkspaceDeletion, isUnder, movedFolder } from "../src/note/workspace";
 
 const page = (id: string, title: string, folder: string | null): Page => ({
   id, title, body: "", folder, pinned: false, etag: null, updatedBy: "", createdAt: 0, updatedAt: 0,
@@ -58,4 +58,43 @@ it("数字は数の順に並べる（第2回は第10回より前）", () => {
   const titles = ["見積 11回", "見積 2回", "第10回", "第2回", "第１回"].map((t) => page(t));
   expect(buildTree(titles).loose.map((p) => p.title)).toEqual(["見積 2回", "見積 11回", "第１回", "第2回", "第10回"]);
   expect(allWorkspaces([page("a", "10月"), page("b", "9月")])).toEqual(["9月", "10月"]);
+});
+
+describe("ページの並べ替え", () => {
+  const pages = (spec: Record<string, number | null>): Page[] => Object.entries(spec).map(([id, position]) => ({ ...page(id, id, "開発"), position }));
+  /** 動かした後の並びと、位置を書き換えたページ */
+  const after = (all: Page[], ids: string[], at: string, below = false) => {
+    const sorted = [...all].sort(byPlace);
+    const changed = reorder(sorted.filter((p) => p.folder === "開発"), sorted.filter((p) => ids.includes(p.id)), { id: at, after: below });
+    const next = all.map((p) => ({ ...p, folder: ids.includes(p.id) ? "開発" : p.folder, position: changed.get(p.id) ?? p.position }));
+    return { order: next.sort(byPlace).map((p) => p.id).join(""), wrote: [...changed.keys()].sort().join("") };
+  };
+  const plain = pages({ a: null, b: null, c: null, d: null });
+
+  it("手で並べた物が先、残りは名前の順", () => {
+    expect(pages({ a: null, b: 2, c: 1, d: null }).sort(byPlace).map((p) => p.id).join("")).toBe("cbad");
+  });
+  it("落とした所に入り、それより下は名前の順のまま触らない", () => {
+    expect(after(plain, ["d"], "a")).toEqual({ order: "dabc", wrote: "d" });
+    expect(after(plain, ["d"], "b")).toEqual({ order: "adbc", wrote: "ad" });
+    expect(after(plain, ["a"], "d", true)).toEqual({ order: "bcda", wrote: "abcd" });
+    expect(after(plain, ["a", "b"], "c", true)).toEqual({ order: "cabd", wrote: "abc" });
+  });
+  it("並べた後は、動かしたページだけを書き換える", () => {
+    const placed = pages({ a: 1, b: 2, c: 3, d: 4 });
+    expect(after(placed, ["d"], "b")).toEqual({ order: "adbc", wrote: "d" });
+    expect(after(placed, ["d"], "a")).toEqual({ order: "dabc", wrote: "d" });
+    expect(after(placed, ["a"], "d", true)).toEqual({ order: "bcda", wrote: "a" });
+  });
+  it("並びが変わらない時は何も書き換えない", () => {
+    expect(after(plain, ["b"], "a", true).wrote).toBe("");
+    expect(after(plain, ["b"], "c").wrote).toBe("");
+    expect(after(plain, ["b"], "b").wrote).toBe("");
+  });
+  it("位置の間が詰まったら番号を振り直す", () => {
+    expect(after(pages({ a: 1, b: 1, c: 2, d: null }), ["c"], "b")).toEqual({ order: "acbd", wrote: "abc" });
+  });
+  it("ほかのワークスペースからも、好きな位置に入る", () => {
+    expect(after([...plain, page("x", "x", "総務")], ["x"], "b")).toEqual({ order: "axbcd", wrote: "ax" });
+  });
 });

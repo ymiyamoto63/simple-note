@@ -94,7 +94,7 @@ async function sendOne(item: OutboxItem, page: Page) {
     if (!latest && !now) putOutbox(trashItem({ ...page, etag: res.etag }));
     else if (now?.trash) putOutbox({ ...now, baseEtag: res.etag, trash: { page: { ...now.trash.page, etag: res.etag }, edited: now.rev !== sentRev } });
     else if (now && now.rev === sentRev) dropOutbox(item.id);
-    else if (now) putOutbox({ ...now, baseEtag: res.etag, baseTitle: page.title, baseBody: page.body, baseFolder: page.folder, lost: undefined, keep: item.keep ? undefined : now.keep });
+    else if (now) putOutbox({ ...now, baseEtag: res.etag, baseTitle: page.title, baseBody: page.body, baseFolder: page.folder, basePosition: page.position, lost: undefined, keep: item.keep ? undefined : now.keep });
     return;
   }
   if (!latest || !now || now.trash) return; // 送っている間にここでも消した
@@ -175,27 +175,34 @@ export function retrySave() {
   scheduleFlush(0);
 }
 
+/** 置き場所と並び順の統合。自分が動かした分だけを残す。相手が別の置き場所へ移していたら、前の置き場所での位置は意味が無いので使わない */
+function mergePlace(item: OutboxItem, page: Page, theirs: Page): Pick<Page, "folder" | "position"> {
+  if (item.baseFolder === undefined || page.folder !== item.baseFolder) return { folder: page.folder, position: page.position };
+  const kept = page.folder !== theirs.folder || (page.position ?? null) === (item.basePosition ?? null) ? theirs : page;
+  return { folder: theirs.folder, position: kept.position };
+}
+
 /** 版が違った時: まず行単位の 3-way merge。重ならなければ黙って統合して再送する */
 async function resolveConflict(item: OutboxItem, page: Page, theirs: Page) {
   // 返事が届かなかっただけで、サーバーにあるのは自分が送った版。そこからの続きとして扱う
   const arrived = item.lost?.some((l) => l.title === theirs.title && l.body === theirs.body);
   const body = arrived ? page.body : merge3(item.baseBody, page.body, theirs.body);
   const title = arrived || page.title !== item.baseTitle ? page.title : theirs.title;
-  const folder = item.baseFolder !== undefined && page.folder === item.baseFolder ? theirs.folder : page.folder;
+  const place = mergePlace(item, page, theirs);
   if (body !== null) {
-    const merged: Page = { ...page, title, body, folder, etag: theirs.etag };
+    const merged: Page = { ...page, title, body, ...place, etag: theirs.etag };
     putPage(merged);
-    putOutbox({ ...item, baseEtag: theirs.etag, baseTitle: theirs.title, baseBody: theirs.body, baseFolder: theirs.folder, lost: undefined, rev: item.rev + 1 });
+    putOutbox({ ...item, baseEtag: theirs.etag, baseTitle: theirs.title, baseBody: theirs.body, baseFolder: theirs.folder, basePosition: theirs.position, lost: undefined, rev: item.rev + 1 });
     emitPage(merged, true);
     indexSoon(merged);
   } else if (item.auto) {
     // 本人は書いていない（リンク名の追従・一覧でのチェックなど）ので、選ばせずに相手の版を使う。こちらの版は履歴に残す
     await connected().keepVersion?.(page);
     if (state.outbox.get(item.id)?.rev !== item.rev) return; // 待っている間に書き始めた。送り直して、改めて比べる
-    const back: Page = { ...theirs, folder };
+    const back: Page = { ...theirs, ...place };
     putPage(back);
-    if (folder === theirs.folder) dropOutbox(item.id);
-    else putOutbox({ id: item.id, baseEtag: theirs.etag, baseTitle: theirs.title, baseBody: theirs.body, baseFolder: theirs.folder, rev: item.rev + 1, auto: true });
+    if (place.folder === theirs.folder && (place.position ?? null) === (theirs.position ?? null)) dropOutbox(item.id);
+    else putOutbox({ id: item.id, baseEtag: theirs.etag, baseTitle: theirs.title, baseBody: theirs.body, baseFolder: theirs.folder, basePosition: theirs.position, rev: item.rev + 1, auto: true });
     emitPage(back, true);
     indexSoon(back);
     appToast(`「${theirs.title || "無題"}」は${nameOf(theirs.updatedBy)}さんが同じ行を書き換えたため、そちらを残しました（こちらの変更は履歴にあります）`);
@@ -215,8 +222,8 @@ export async function chooseVersion(id: string, which: "mine" | "theirs") {
   if (!item?.conflict || !page) return;
   let theirs = item.conflict;
   if (which === "mine") {
-    putOutbox({ id, baseEtag: theirs.etag, baseTitle: theirs.title, baseBody: theirs.body, baseFolder: theirs.folder, rev: item.rev + 1 });
-    putPage({ ...page, folder: item.baseFolder !== undefined && page.folder === item.baseFolder ? theirs.folder : page.folder, etag: theirs.etag });
+    putOutbox({ id, baseEtag: theirs.etag, baseTitle: theirs.title, baseBody: theirs.body, baseFolder: theirs.folder, basePosition: theirs.position, rev: item.rev + 1 });
+    putPage({ ...page, ...mergePlace(item, page, theirs), etag: theirs.etag });
     scheduleFlush(0);
   } else {
     let r: SaveResult | null = null;
@@ -233,7 +240,7 @@ export async function chooseVersion(id: string, which: "mine" | "theirs") {
     }
     const back: Page = { ...theirs, etag: r && r.ok ? r.etag : theirs.etag };
     putPage(back);
-    if (r && r.ok) putOutbox({ id, baseEtag: r.etag, baseTitle: page.title, baseBody: page.body, baseFolder: page.folder, rev: 1, keep: true });
+    if (r && r.ok) putOutbox({ id, baseEtag: r.etag, baseTitle: page.title, baseBody: page.body, baseFolder: page.folder, basePosition: page.position, rev: 1, keep: true });
     else dropOutbox(id);
     emitPage(back, true);
     indexSoon(back);
