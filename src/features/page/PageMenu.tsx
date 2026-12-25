@@ -119,7 +119,7 @@ function groupsOf({ page, onCopyLink, onHistory, onFiles, onSlides, onAskRead, o
   const { id } = page;
   const kind = pageKind(page);
   const stale = pageStale(page.body);
-  const watched = isWatched(id);
+  const watched = isWatched(page);
   return [
     {
       actions: [

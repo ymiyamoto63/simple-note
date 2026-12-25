@@ -123,6 +123,18 @@ export function movedFolder(folder: string | null, from: string, to: string): st
   return normalizeWorkspace(to + folder.slice(from.length));
 }
 
+/**
+ * 名前の一覧が before から after に変わった時、無くなった ws の新しい名前。改名と移動は「外して足す」で届くので、足された名前から見分ける。
+ * 中の段もそろって移った物だけを選び、いくつもある時は、ページの移り先（moved は [前, 今] の置き場所）で決める。消えただけなら null
+ */
+export function renamedTo(ws: string, before: ReadonlySet<string>, after: ReadonlySet<string>, moved: [string, string][] = []): string | null {
+  if (!before.has(ws) || after.has(ws)) return null;
+  const inside = [...before].filter((x) => isUnder(x, ws)).map((x) => x.slice(ws.length));
+  const fits = [...after].filter((x) => !before.has(x) && (lastName(x) === lastName(ws) || parentOf(x) === parentOf(ws)) && inside.every((rest) => after.has(x + rest)));
+  const only = (list: string[]) => (list.length === 1 ? (list[0] ?? null) : null);
+  return only(fits) ?? only(fits.filter((x) => moved.some(([from, to]) => isUnder(from, ws) && to === x + from.slice(ws.length)))) ?? only(fits.filter((x) => lastName(x) === lastName(ws)));
+}
+
 /** ワークスペースを削除した時、配下のページを置き場所の外へ出さず一段上へ移す。 */
 export function folderAfterWorkspaceDeletion(folder: string | null, ws: string): string | null | undefined {
   if (!folder || !isUnder(folder, ws)) return undefined;

@@ -29,7 +29,7 @@ export function pull(): Promise<void> {
   pulling = (async () => {
     try {
       const { changed, removed, workspaces, workspaceOrder, notebooks, reset } = await from.pull();
-      if (workspaces) takeKept(workspaces, workspaceOrder ?? [], notebooks ?? []);
+      if (workspaces) takeKept(workspaces, workspaceOrder ?? [], notebooks ?? [], movesOf(changed));
       applyRemote(changed, reset ? [...removed, ...reconcile(changed, reset.at)] : removed, { reset: !!reset });
       state.firstSyncDone = true;
       state.error = "";
@@ -47,6 +47,16 @@ export function pull(): Promise<void> {
   })();
   return pulling;
 }
+
+/** 届いたページのうち、置き場所が変わった物の [前, 今] */
+const movesOf = (changed: Page[]) =>
+  changed.flatMap((p): [string, string][] => {
+    const from = state.pages.get(p.id)?.folder;
+    return from && p.folder && from !== p.folder ? [[from, p.folder]] : [];
+  });
+
+/** 開いている間に消えたページ。ゴミ箱から戻った時に「新しいページ」と知らせない */
+const gone = new Set<string>();
 
 /**
  * サーバーのデータがバックアップから戻された時に、手元だけにあるページを片付ける。
@@ -88,10 +98,11 @@ export function applyRemote(changed: Page[], removed: string[], opts: { quiet?: 
     // 保存と行き違いに届いた、保存する前の版。後から来るもっと新しい版を待つ
     if (!opts.reset && savedMeanwhile.has(p.id) && Number(p.etag) < Number(local?.etag)) continue;
     if (state.outbox.has(p.id)) continue; // 自分の未送信の編集を優先。送信時に統合する
-    if (p.updatedBy && p.updatedBy !== state.me && local?.body !== p.body) {
+    const rewritten = local?.body !== p.body;
+    if (p.updatedBy && p.updatedBy !== state.me && (rewritten || local?.folder !== p.folder)) {
       // 初回の全件取得と、ゴミ箱から戻した時は知らせない
-      if (!opts.quiet && !opts.reset && (local || state.firstSyncDone)) noticeChange(local, p, people);
-      if (local && state.opened.has(p.id) && !watchingLive(p.id)) keepSeen(local);
+      if (!opts.quiet && !opts.reset && (local || state.firstSyncDone)) noticeChange(local, p, people, gone.has(p.id));
+      if (local && rewritten && state.opened.has(p.id) && !watchingLive(p.id)) keepSeen(local);
     }
     putPage(p);
     indexed.push(p);
@@ -102,6 +113,7 @@ export function applyRemote(changed: Page[], removed: string[], opts: { quiet?: 
     if (!local || state.outbox.has(id)) continue;
     pageChanged(local, undefined);
     state.pages.delete(id);
+    gone.add(id);
     idb.del("pages", id);
     dropSeen(id);
     emitPage(local, true);

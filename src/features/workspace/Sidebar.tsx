@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { Page } from "../../../shared/types";
 import { normalizeWorkspace } from "../../../shared/frontmatter";
 import { navigate } from "../../kit/router";
-import { addWorkspace, copyPages, currentNotebook, deletePage, deleteWorkspace, getWorkspaceTick, movePages, moveWorkspace, notebooks, recordUndo, renameWorkspace, resetOrder, resetWorkspaceOrder, restorePage, setNotebook, showNotebook, state, TEMPLATE_FOLDER, undo, workspaces } from "../../store";
+import { addWorkspace, copyPages, currentNotebook, deletePage, deleteWorkspace, getWorkspaceTick, movePages, moveWorkspace, notebooks, recordUndo, renameWorkspace, resetOrder, resetWorkspaceOrder, restorePage, setNotebook, showNotebook, state, TEMPLATE_FOLDER, undo, watchedWs, workspaces } from "../../store";
 import { importNotes, pickNotes } from "../transfer/importNotes";
 import { ancestors } from "../../../shared/frontmatter";
 import { type Spot, type WsNode, buildTree, droppedInto, isUnder, lastName, movedFolder, parentOf, summaryPath } from "../../note/workspace";
@@ -13,6 +13,7 @@ import { useStore } from "../../store/useStore";
 import { currentFolder, newPage } from "../page/newPage";
 import { removePage } from "../page/removePage";
 import { addCommands } from "../../kit/commands";
+import { watchAction } from "./watch";
 import { confirmRemove } from "../../kit/confirmRemove";
 import { toast } from "../../kit/toast";
 import { useDone } from "../../kit/useDone";
@@ -553,6 +554,7 @@ export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId
               <span class={"ws-caret" + (isOpen ? " is-open" : "")}><Icon name="chevron" size={12} /></span>
               {state.notebooks.has(n.path) && parentOf(n.path) === null && <Icon name="book" size={14} />}
               <span class="ws-name">{n.name}</span>
+              {watchedWs(n.path) === n.path && <span class="ws-watched" title="見守っています"><Icon name="bell" size={12} /></span>}
               <span class="ws-count">{n.total}</span>
             </button>
             <button
@@ -798,6 +800,7 @@ export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId
           onClose={() => setMenu(null)}
           items={menu.path === LOOSE ? [{ label: "名前の順に戻す", run: () => resetOrder(null) }] : [
             { label: "まとめを見る", run: () => (navigate(summaryPath(menu.path)), onNavigate()) },
+            watchAction(menu.path),
             { label: "名前を変える", run: () => setRenaming(menu.path) },
             ...([...state.pages.values()].some((p) => p.folder === menu.path && ordered([p])) ? [{ label: "ページを名前の順に戻す", run: () => resetOrder(menu.path) }] : []),
             ...([...state.workspaceOrder.keys()].some((ws) => parentOf(ws) === parentOf(menu.path)) ? [{ label: "同じ段のワークスペースを名前の順に戻す", run: () => resetWorkspaceOrder(parentOf(menu.path)) }] : []),

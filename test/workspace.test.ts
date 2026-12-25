@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Page } from "../shared/types";
 import { ancestors } from "../shared/frontmatter";
-import { allWorkspaces, buildTree, byPlace, reorder, droppedInto, folderAfterWorkspaceDeletion, isUnder, movedFolder } from "../src/note/workspace";
+import { allWorkspaces, buildTree, byPlace, reorder, droppedInto, folderAfterWorkspaceDeletion, isUnder, movedFolder, renamedTo } from "../src/note/workspace";
 
 const page = (id: string, title: string, folder: string | null): Page => ({
   id, title, body: "", folder, pinned: false, etag: null, updatedBy: "", createdAt: 0, updatedAt: 0,
@@ -97,5 +97,23 @@ describe("ページの並べ替え", () => {
   });
   it("ほかのワークスペースからも、好きな位置に入る", () => {
     expect(after([...plain, page("x", "x", "総務")], ["x"], "b")).toEqual({ order: "axbcd", wrote: "ax" });
+  });
+});
+
+describe("ワークスペースの新しい名前を見分ける", () => {
+  const to = (ws: string, before: string[], after: string[], moved?: [string, string][]) => renamedTo(ws, new Set(before), new Set(after), moved);
+  it("改名・移動・上の段の改名に付いていく", () => {
+    expect(to("A", ["A", "A/x"], ["B", "B/x"])).toBe("B");
+    expect(to("A", ["A", "N"], ["N", "N/A"])).toBe("N/A");
+    expect(to("A/x", ["A", "A/x"], ["B", "B/x"])).toBe("B/x");
+  });
+  it("削除された時は付いていかず、中の段は1つ上へ付いていく", () => {
+    expect(to("A/B", ["A", "A/B", "A/B/C"], ["A", "A/C"])).toBeNull();
+    expect(to("A/B/C", ["A", "A/B", "A/B/C"], ["A", "A/C"])).toBe("A/C");
+    expect(to("A", ["A", "Z"], ["Z"])).toBeNull();
+  });
+  it("ほかにも増えた時は、ページの移り先で決める。決められなければ動かさない", () => {
+    expect(to("A", ["A"], ["B", "C"])).toBeNull();
+    expect(to("A", ["A"], ["B", "C"], [["A", "C"]])).toBe("C");
   });
 });

@@ -26,8 +26,8 @@ export type OutboxItem = {
 
 export type SaveState = "saved" | "pending" | "error" | "offline";
 
-/** kind が mention なら @名前 で呼ばれたお知らせで、line がその行。無ければページの更新 */
-export type Notice = { pageId: string; by: string; at: number; read: boolean; kind?: "mention"; line?: string };
+/** kind が mention なら @名前 で呼ばれたお知らせで、line がその行。new と moved は、見守るワークスペースに作られた・移ってきたページ。無ければページの更新 */
+export type Notice = { pageId: string; by: string; at: number; read: boolean; kind?: "mention" | "new" | "moved"; line?: string };
 
 export const state = {
   ready: false,

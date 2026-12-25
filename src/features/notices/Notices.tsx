@@ -3,7 +3,7 @@ import { Icon } from "../../kit/icons";
 import { navigate } from "../../kit/router";
 import { useDismiss } from "../../kit/useDismiss";
 import { nameOf, timeAgo } from "../../kit/util";
-import { markNoticesRead, state, unreadCount } from "../../store";
+import { isCall, markNoticesRead, state, unreadCount } from "../../store";
 import { openAt } from "../../store/jump";
 import { toRead } from "../reads/reads";
 import { plainText } from "../../../shared/tasks";
@@ -16,7 +16,9 @@ export function Notices() {
   // 読んだ確認は、押すまで残す
   const asks = toRead();
   const n = unreadCount() + asks.length;
-  const list = state.notices.filter((x) => state.pages.has(x.pageId)).slice(0, 20);
+  // 呼ばれた未読は、ほかのお知らせが多くても見えるよう先に出す
+  const known = state.notices.filter((x) => state.pages.has(x.pageId));
+  const list = [...known.filter(isCall), ...known.filter((x) => !isCall(x))].slice(0, 20);
   return (
     <div class="notice-wrap">
       <button class="notice-btn" title="お知らせ" aria-label={`お知らせ ${n}件`} aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -58,7 +60,7 @@ export function Notices() {
               </small>
             </button>
           ))}
-          {!list.length && !asks.length && <div class="notice-empty">まだありません。自分が書いたページや見守っているページの更新と、「@自分の名前」で呼ばれた時に、ここに出ます。</div>}
+          {!list.length && !asks.length && <div class="notice-empty">まだありません。自分が書いたページや、見守っているページ・ワークスペースの更新と、「@自分の名前」で呼ばれた時に、ここに出ます。</div>}
         </div>
       )}
     </div>
