@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Page } from "../shared/types";
 import { basisOf, basisText, evmColumns, evmTable, isMoneyIssue, levelOf, metrics, plannedShare, readEvm, totalOf } from "../src/features/evm/domain/evm";
-import { buildRates, rateFor, ratesOf, readSheet } from "../src/features/evm/domain/rates";
+import { buildRates, rateFor, ratesOf, readSheet, sameRank } from "../src/features/evm/domain/rates";
 import { pointsOf, recordChange, recordColumns } from "../src/features/evm/domain/record";
 import { splitRow } from "../src/features/tables/domain/table";
 
@@ -129,6 +129,12 @@ describe("単価表", () => {
     expect(yen("田中")?.yen).toBe(800_000);
     for (const who of ["", "高橋", "知らない人"]) expect(yen(who)).toEqual({ yen: 1_000_000, standard: true });
     expect(yen("佐藤、鈴木")).toBeNull();
+  });
+  it("選べるランクの名前を、書いてある順に1つずつ出す。標準単価は入れない", () => {
+    expect(rates.rankNames).toEqual(["A1", "B1", "C"]);
+    const more = readSheet({ id: "S", body: "| ランク | 単価 |\n|---|---|\n| 標準 | 5 |\n| ａ１ | 5 |\n| D | 5 |\n| E | 未定 |" });
+    expect(buildRates([readSheet({ id: "R", body: SHEET }), more]).rankNames).toEqual(["A1", "B1", "C", "D"]);
+    expect(sameRank("ａ１", "A1")).toBe(true);
   });
   it("人日・人時へ換算する。換算の値はページに書ける", () => {
     expect(yen("田中", "人日")?.yen).toBe(40_000);

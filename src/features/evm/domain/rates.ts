@@ -15,8 +15,8 @@ import { parseNum, plain } from "../../tables/domain/tableView";
 export type Unit = "人日" | "人時" | "人月";
 type Price = { yen: number; per: Unit };
 type Person = { name: string; rank: string; own: Price | null };
-type Sheet = { pageId: string; ranks: [name: string, price: Price][]; people: Person[]; monthDays: number | null; dayHours: number | null };
-export type Rates = { pageIds: string[]; ranks: Map<string, Price>; people: Map<string, Person>; monthDays: number; dayHours: number };
+type Sheet = { pageId: string; ranks: [key: string, price: Price][]; /** ランクの名前（書いてあるとおり、上から順） */ rankNames: string[]; people: Person[]; monthDays: number | null; dayHours: number | null };
+export type Rates = { pageIds: string[]; ranks: Map<string, Price>; /** 選べるランクの名前。標準単価は、ランクではないので入れない */ rankNames: string[]; people: Map<string, Person>; monthDays: number; dayHours: number };
 
 export const isRatePage = (title: string) => title.trim().endsWith("単価表");
 
@@ -32,7 +32,7 @@ function priceReader(head: string) {
 }
 
 export function readSheet(page: Pick<Page, "id" | "body">): Sheet {
-  const out: Sheet = { pageId: page.id, ranks: [], people: [], monthDays: null, dayHours: null };
+  const out: Sheet = { pageId: page.id, ranks: [], rankNames: [], people: [], monthDays: null, dayHours: null };
   const lines = page.body.split("\n");
   const inFence = fenceScanner();
   let read: ((cells: string[]) => void) | null = null;
@@ -59,7 +59,10 @@ export function readSheet(page: Pick<Page, "id" | "body">): Sheet {
       read = (row) => {
         const value = priceOf(at(row, price));
         // 「G1/E1」は、G1 と E1 のどちらにも使う
-        if (value) for (const r of new Set([at(row, rank), ...at(row, rank).split(/[/／、,]/)])) if (r.trim()) out.ranks.push([rankKey(r), value]);
+        if (!value) return;
+        const names = at(row, rank).split(/[/／、,]/).map((r) => r.trim()).filter(Boolean);
+        for (const r of new Set([at(row, rank), ...names])) if (r) out.ranks.push([rankKey(r), value]);
+        out.rankNames.push(...names);
       };
     else read = null;
   });
@@ -69,6 +72,7 @@ export function readSheet(page: Pick<Page, "id" | "body">): Sheet {
 const compact = (s: string) => fold(s).replace(/\s+/g, "");
 const STANDARD = "標準";
 const rankKey = (s: string) => compact(s).replace(/^標準単価$/, STANDARD);
+export const sameRank = (a: string, b: string) => rankKey(a) === rankKey(b);
 const personKey = (s: string) => compact(s.replace(/^[@＠]/, "")).replace(/(?:さん|様)$/, "");
 
 /** 単価表に換算の行が無い時の値。会社の決まり */
@@ -76,11 +80,12 @@ const MONTH_DAYS = 20;
 const DAY_HOURS = 7;
 
 export function buildRates(sheets: Sheet[]): Rates {
-  const out: Rates = { pageIds: sheets.map((s) => s.pageId), ranks: new Map(), people: new Map(), monthDays: MONTH_DAYS, dayHours: DAY_HOURS };
+  const out: Rates = { pageIds: sheets.map((s) => s.pageId), ranks: new Map(), rankNames: [], people: new Map(), monthDays: MONTH_DAYS, dayHours: DAY_HOURS };
   out.monthDays = sheets.find((s) => s.monthDays)?.monthDays ?? MONTH_DAYS;
   out.dayHours = sheets.find((s) => s.dayHours)?.dayHours ?? DAY_HOURS;
   for (const s of sheets) {
     for (const [name, price] of s.ranks) if (!out.ranks.has(name)) out.ranks.set(name, price);
+    for (const name of s.rankNames) if (rankKey(name) !== STANDARD && !out.rankNames.some((n) => sameRank(n, name))) out.rankNames.push(name);
     for (const p of s.people) if (!out.people.has(personKey(p.name))) out.people.set(personKey(p.name), p);
   }
   return out;

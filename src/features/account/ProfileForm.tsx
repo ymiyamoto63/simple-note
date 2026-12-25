@@ -3,14 +3,14 @@ import type { Member } from "../../../shared/types";
 import { errorText } from "../../kit/errorText";
 import { navigate } from "../../kit/router";
 import { toast } from "../../kit/toast";
-import { members, saveProfile } from "../../store";
+import { members, saveProfile, state, TEMPLATE_FOLDER } from "../../store";
+import { ratesOf, sameRank } from "../evm/domain/rates";
 import { Field } from "./Field";
 
 /** 書き方がそろうよう、ほかの人が入れた値を候補に出す項目 */
 const SHARED = [
   ["department", "部署"],
   ["title", "役職"],
-  ["rank", "ランク"],
 ] as const;
 
 /** 自分のプロファイル。ログインした全員に見える */
@@ -53,6 +53,7 @@ export function ProfileForm({ me }: { me: Member }) {
           </datalist>
         </div>
       ))}
+      <RankField value={draft.rank} onValue={(rank) => setDraft({ ...draft, rank })} />
       <Field label="内線・連絡先" name="extension" autoComplete="off" maxLength={60} value={draft.extension} onValue={(extension) => setDraft({ ...draft, extension })} />
       <label class="field">
         <span>自己紹介</span>
@@ -79,5 +80,26 @@ export function ProfileForm({ me }: { me: Member }) {
       </div>
       <p class="muted">メールアドレスとプロファイルは、ログインした全員に見えます。</p>
     </form>
+  );
+}
+
+/** ランク。工数管理表の「単価表」にあるランクから選ぶ。単価表がまだ無ければ、選ぶ物が無いので書いてもらう */
+function RankField({ value, onValue }: { value: string; onValue: (v: string) => void }) {
+  const names = ratesOf(state.pages.values(), TEMPLATE_FOLDER).rankNames;
+  if (!names.length) return <Field label="ランク" name="rank" autoComplete="off" maxLength={60} value={value} onValue={onValue} note="題名が「単価表」のページを作ると、その表のランクから選べるようになります。" />;
+  const known = names.find((n) => sameRank(n, value));
+  return (
+    <label class="field">
+      <span>ランク</span>
+      <select class="name-input" name="rank" value={known ?? value} onChange={(e) => onValue(e.currentTarget.value)}>
+        <option value="">未設定</option>
+        {names.map((n) => (
+          <option key={n} value={n}>
+            {n}
+          </option>
+        ))}
+        {value && !known && <option value={value}>{value}（単価表に無いランク）</option>}
+      </select>
+    </label>
   );
 }
