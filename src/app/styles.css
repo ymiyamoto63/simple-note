@@ -984,6 +984,7 @@ body.side-resizing, body.side-resizing * { cursor: col-resize !important; user-s
 .cm-evm-now { margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .cm-evm-now b { color: var(--fg); font-size: 13px; }
 .cm-evm-calc { font-variant-numeric: tabular-nums; }
+.cm-pay-note { margin: 0 0 6px; color: var(--muted); font-size: 12px; line-height: 1.5; }
 .cm-evm-notes { margin: 10px 0 0; padding: 8px 0 0 18px; border-top: 1px solid var(--line); }
 .cm-evm-empty { margin: 8px 0 0; color: var(--muted); }
 .cm-table th.is-calc, .cm-table td.is-calc { text-align: right; white-space: nowrap; }

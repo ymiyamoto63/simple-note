@@ -10,9 +10,10 @@ import { isImeKey } from "../../../kit/ime";
 import { toast } from "../../../kit/toast";
 import { autoColumns, basisOf, evmColumns, type EvmRow, readEvm, round2, totalOf } from "../../evm/domain/evm";
 import { hasRates } from "../../evm/domain/rates";
-import { evmTables, loggedRows, workItems } from "../../evm/domain/timesheet";
+import { evmTables, loggedRows, payOf, sheetOwner, workItems } from "../../evm/domain/timesheet";
 import { pointsOf, recordChange, recordColumns } from "../../evm/domain/record";
 import { amount, calcCells, calcExport, calcExportHeads, calcHeads, drawBand, loggedText } from "../../evm/editor/evmView";
+import { payCell, payHead, payNote } from "../../evm/editor/payView";
 import { drawTrend } from "../../evm/editor/trendView";
 import { isNumberColumn, readSchedule, scheduleColumns } from "../../schedule/domain/schedule";
 import { drawSchedule } from "../../schedule/editor/scheduleView";
@@ -94,8 +95,8 @@ const EDIT_ACTIONS = [
 ] as const;
 /** 描いた工数管理表 → 数字を出し直す */
 const again = new WeakMap<Element, () => void>();
-/** 単価表や実績表が変わった時に、工数管理表の数字を出し直す */
-export const refreshEvm = (view: EditorView) => view.contentDOM.querySelectorAll(".cm-table-wrap.is-evm").forEach((e) => again.get(e)?.());
+/** 単価表や実績表が変わった時に、工数管理表の数字と、実績表の金額を出し直す */
+export const refreshEvm = (view: EditorView) => view.contentDOM.querySelectorAll(".cm-table-wrap.is-evm, .cm-table-wrap.is-pay").forEach((e) => again.get(e)?.());
 /** 描いた表 → 元のウィジェット */
 const drawn = new WeakMap<HTMLElement, TableWidget>();
 const CHEVRON = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>`;
@@ -128,8 +129,16 @@ export class TableWidget extends WidgetType {
     const aggOf = (j: number): AggKind => st.agg[j] ?? (j === plan?.progress ? "avg" : "sum");
     const evm = evmColumns(header.map((h) => h.text));
     const record = recordColumns(header.map((h) => h.text));
-    // 工数管理表と推移の記録では、計画と実績や、日ごとの累計を足しても意味が無い
-    const hasNumeric = numericCols.length > 0 && !evm && !record;
+    // 工数管理表と推移の記録では、計画と実績や、日ごとの累計を足しても意味が無い。実績表は数の列が時間だけ
+    const env = view.state.facet(editorEnv);
+    /** 実績表の、時間 × 単価の金額。本文には書かず、表の右に足して見せる */
+    const readPay = () => {
+      const who = env && sheetOwner(env.title());
+      const pay = who ? payOf(this.source, who, env.rates()) : null;
+      return who && pay ? { who, ...pay } : null;
+    };
+    let pay = readPay();
+    const hasNumeric = numericCols.length > 0 && !evm && !record && !pay;
     // 印の付いた行・セルを探す（位置は本文の文字位置）
     const found = readMarks(this.marks);
     const lineHas = (cells: Cell[], list: number[]) => {
@@ -144,7 +153,7 @@ export class TableWidget extends WidgetType {
     const looks = new Map(body.map((r) => [r, { row: rowClass(r.src), hits: r.src.map(isHit) }]));
 
     const wrap = document.createElement("div");
-    wrap.className = evm ? "cm-table-wrap is-evm" : "cm-table-wrap";
+    wrap.className = evm ? "cm-table-wrap is-evm" : pay ? "cm-table-wrap is-pay" : "cm-table-wrap";
     drawn.set(wrap, this);
     placeTable(wrap, this.from, this.source);
     // 引用（>）の中の表は、行の頭の記号ごと書き換えてしまうので、その場では編集しない
@@ -208,7 +217,6 @@ export class TableWidget extends WidgetType {
       return b;
     };
 
-    const env = view.state.facet(editorEnv);
     const basis = basisOf(this.basis);
     const readRows = () => {
       if (!evm || !env) return null;
@@ -403,6 +411,7 @@ export class TableWidget extends WidgetType {
           tr.appendChild(td);
         }
         if (costs) tr.append(...(cost ? calcCells(cost.sums, st.money) : calcHeads(st.money).map(() => document.createElement("td"))));
+        if (pay) tr.append(payCell(pay.rows.get(at), r.cells.some((c) => c.trim())));
         if (hasNumeric) {
           const td = document.createElement("td");
           const { value, info } = aggregateAcross(r.cells, numericCols, st.rowAgg);
@@ -426,6 +435,7 @@ export class TableWidget extends WidgetType {
       tfoot.textContent = "";
       htr.querySelectorAll(".is-calc").forEach((th) => th.remove());
       if (costs) htr.append(...calcHeads(st.money));
+      if (pay) htr.append(payHead());
       const total = costs && shownCosts(shown);
       if (record) {
         /* 日ごとの累計なので、足さない */
@@ -458,6 +468,7 @@ export class TableWidget extends WidgetType {
           tr.appendChild(td);
         }
         if (hasNumeric) tr.appendChild(document.createElement("td"));
+        if (pay) tr.append(payCell(pay.yen === null ? undefined : shown.reduce((sum, r) => sum + (pay?.rows.get(body.indexOf(r)) ?? 0), 0), true, "合計"));
         tfoot.appendChild(tr);
       }
       const active = !!st.filter || !!st.sort;
@@ -493,6 +504,7 @@ export class TableWidget extends WidgetType {
           view.requestMeasure();
         });
       } else if (record) band = drawTrendBox(record);
+      else if (pay) band = payNote(pay);
       old?.remove();
       if (band) (editable ? editTools : tools).after(band);
     };
@@ -576,9 +588,10 @@ export class TableWidget extends WidgetType {
       else requestAnimationFrame(scroll);
     };
     render();
-    if (costs)
+    if (costs || pay)
       again.set(wrap, () => {
         costs = readRows();
+        if (pay) pay = readPay();
         if (!isEditingCell(view)) render();
       });
 
@@ -679,6 +692,10 @@ export class TableWidget extends WidgetType {
           const wide = (cells: string[]) => Array.from({ length: ncol }, (_, j) => cells[j] ?? "");
           const extra = [calcExportHeads(st.money, evm.unit), ...visible().map((r) => { const c = costOf(r); return c ? calcExport(c.sums, st.money) : []; })];
           data.forEach((row, i) => (data[i] = [...wide(row), ...(extra[i] ?? [])]));
+        }
+        if (pay) {
+          const extra = visible().map((r) => pay?.rows.get(body.indexOf(r)));
+          data.forEach((row, i) => (data[i] = [...Array.from({ length: ncol }, (_, j) => row[j] ?? ""), i ? String(extra[i - 1] ?? "") : "金額(円)"]));
         }
         const base = (env?.title() || "表").replace(/[\\/:*?"<>|]/g, "_").slice(0, 60);
         void import("../domain/tableExport").then((m) => {
