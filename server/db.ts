@@ -96,11 +96,13 @@ export class Db {
       -- ログイン中のブラウザ。token は控えのハッシュだけで、このファイルを読まれてもなりすませない
       CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user_id TEXT NOT NULL, seen_at INTEGER NOT NULL);
       -- 残しておくワークスペース（途中の段も1行ずつ）。ページの置き場所は pages.folder が決め、ここは空になっても消さないための一覧
-      CREATE TABLE IF NOT EXISTS workspaces (path TEXT PRIMARY KEY);
+      CREATE TABLE IF NOT EXISTS workspaces (path TEXT PRIMARY KEY, position REAL);
       CREATE TABLE IF NOT EXISTS meetings (insight_id TEXT PRIMARY KEY, page_id TEXT, at INTEGER NOT NULL);
     `);
     // 並べ替えができる前に作られた DB（戻したバックアップも）には、位置の列が無い
-    if (!this.sql.prepare("SELECT 1 FROM pragma_table_info('pages') WHERE name = 'position'").get()) this.sql.exec("ALTER TABLE pages ADD COLUMN position REAL");
+    for (const table of ["pages", "workspaces"]) {
+      if (!this.sql.prepare("SELECT 1 FROM pragma_table_info(?) WHERE name = 'position'").get(table)) this.sql.exec(`ALTER TABLE ${table} ADD COLUMN position REAL`);
+    }
     // ワークスペースを覚え始める前の DB（戻したバックアップも）では、今ページのある所から始める
     if (this.get("workspacesSeq") === null) {
       this.set("workspacesSeq", 0);
@@ -161,14 +163,17 @@ export class Db {
     return n > 0;
   }
 
-  /** 残しておくワークスペースを変える。先に外してから足す。変わったら true */
-  changeWorkspaces(add: string[], remove: string[]): boolean {
+  /** 残しておくワークスペースと、その並び順を変える。先に外してから足す。もう無い物の並び順は捨てる。変わったら true */
+  changeWorkspaces(add: string[], remove: string[], order: [string, number | null][] = []): boolean {
     this.sql.exec("BEGIN IMMEDIATE");
     try {
       const drop = this.sql.prepare("DELETE FROM workspaces WHERE path = ?");
       let n = 0;
       for (const ws of remove) n += Number(drop.run(ws).changes);
-      const changed = this.keepWorkspaces(add) || n > 0;
+      const place = this.sql.prepare("UPDATE workspaces SET position = ?1 WHERE path = ?2 AND position IS NOT ?1");
+      const added = this.keepWorkspaces(add);
+      for (const [ws, position] of order) n += Number(place.run(position, ws).changes);
+      const changed = added || n > 0;
       if (changed) this.set("workspacesSeq", this.nextSeq());
       this.sql.exec("COMMIT");
       return changed;
@@ -190,9 +195,11 @@ export class Db {
     }
     // 30日より長く開いていなかった端末にも、完全に消したページを伝える
     if (since > 0) for (const r of this.sql.prepare("SELECT id FROM purged WHERE seq > ?").all(since) as { id: string }[]) removed.push(r.id);
-    const workspaces =
-      since === 0 || (this.get<number>("workspacesSeq") ?? 0) > since ? (this.sql.prepare("SELECT path FROM workspaces ORDER BY path").all() as { path: string }[]).map((r) => r.path) : undefined;
-    return { pages, removed, workspaces, seq: this.seq, epoch: this.epoch };
+    const kept =
+      since === 0 || (this.get<number>("workspacesSeq") ?? 0) > since ? (this.sql.prepare("SELECT path, position FROM workspaces ORDER BY path").all() as { path: string; position: number | null }[]) : undefined;
+    const workspaces = kept?.map((r) => r.path);
+    const workspaceOrder = kept?.flatMap((r): [string, number][] => (r.position === null ? [] : [[r.path, r.position]]));
+    return { pages, removed, workspaces, workspaceOrder, seq: this.seq, epoch: this.epoch };
   }
 
   /**

@@ -18,7 +18,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("../src/store", () => ({
-  state: { pages: mocks.pages },
+  state: { workspaceOrder: new Map<string, number>(), pages: mocks.pages },
   getWorkspaceTick: () => 0,
   subscribe: () => () => {},
   deletePage: mocks.deletePage,
@@ -165,6 +165,23 @@ describe("左メニューからの削除", () => {
     expect(pasteKey.defaultPrevented).toBe(true);
     expect(mocks.copyPages).toHaveBeenCalledWith(["表示中", "別ページ"], null);
     expect(mocks.toast).toHaveBeenCalledWith("2ページを未分類へペーストしました");
+  });
+
+  it("ふつうのクリックは1つだけの選択になり、Ctrl+クリックでそこへ足していく", () => {
+    const link = (title: string) => host.querySelector<HTMLAnchorElement>(`a[href="/p/${title}"]`)!;
+    const ctrl = (title: string) => act(() => void link(title).dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, ctrlKey: true })));
+    const chosen = () => [...host.querySelectorAll<HTMLElement>(".ws-page-row.is-selected")].map((el) => el.dataset.page).sort();
+    ctrl("別ページ"); // クリックで選んでいない表示中のページは、巻き込まない
+    expect(chosen()).toEqual(["別ページ"]);
+    act(() => link("表示中").click());
+    expect(chosen()).toEqual([]);
+    expect(mocks.navigate).toHaveBeenCalledWith("/p/表示中");
+    ctrl("別ページ");
+    expect(chosen()).toEqual(["別ページ", "表示中"].sort());
+    ctrl("表示中");
+    ctrl("別ページ");
+    ctrl("別ページ"); // 一度外したページは、勝手に戻らない
+    expect(chosen()).toEqual(["別ページ"]);
   });
 
   it("修飾キーなしのノート選択ではページへ移動する", () => {

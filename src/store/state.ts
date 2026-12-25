@@ -46,6 +46,10 @@ export const state = {
   workspaces: new Set<string>(),
   /** まだサーバーに届いていない、ワークスペースの追加（true）と削除（false） */
   workspaceChanges: new Map<string, boolean>(),
+  /** 手で並べたワークスペースの位置（同じ段の中で、小さいほど上）。変えるのは kept.ts だけ */
+  workspaceOrder: new Map<string, number>(),
+  /** まだサーバーに届いていない位置の変更。null は名前の順に戻した物 */
+  workspaceMoves: new Map<string, number | null>(),
   recent: [] as { id: string; at: number }[],
   /** 自分が書いたことのあるページ（更新のお知らせの対象）。この端末だけに覚える */
   mine: new Set<string>(),
@@ -78,8 +82,9 @@ const ownReferenceChanges = new Map<string, number>();
 export const getWorkspaceTick = () => workspaceTick;
 export const workspacesChanged = () => void workspaceTick++;
 
+export const unsentWorkspaces = () => state.workspaceChanges.size > 0 || state.workspaceMoves.size > 0;
 /** まだサーバーに届いていない変更があるか */
-export const hasUnsent = () => state.outbox.size > 0 || state.workspaceChanges.size > 0;
+export const hasUnsent = () => state.outbox.size > 0 || unsentWorkspaces();
 
 // 自ページの編集は、自ページ以外からの被リンク・言及に影響しない。
 export const getReferenceTick = (id: string) => referenceTick - (ownReferenceChanges.get(id) ?? 0);

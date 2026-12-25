@@ -7,7 +7,7 @@ import type { Page } from "../../shared/types";
  * どこに入っているかは各ページの folder（「開発/設計」のように / で入れ子）が決める。
  * ページが無くなっても残すため、名前の一覧だけを別に持つ（サーバーの workspaces 表、画面の state.workspaces）。kept はその一覧。
  */
-export type WsNode = { name: string; path: string; children: WsNode[]; pages: Page[]; total: number };
+export type WsNode = { name: string; path: string; children: WsNode[]; pages: Page[]; total: number; position: number | null };
 
 /** Teams の会議の議事録を入れる所（サーバーの MEETING_FOLDER の既定と同じ） */
 export const MINUTES_FOLDER = "議事録";
@@ -19,25 +19,30 @@ export const isUnder = (folder: string | null, ws: string) => !!folder && (folde
 
 export { ancestors };
 
-const byName = (a: { name: string }, b: { name: string }) => byText(a.name, b.name);
-
-/** ページの並び順。手で並べた物が先、残りは名前の順 */
-export function byPlace(a: Page, b: Page): number {
+type Placed = { position?: number | null };
+/** 手で並べた物が先。どちらも並べていないか同じ位置なら 0 */
+function byPosition(a: Placed, b: Placed): number {
   const [x, y] = [a.position ?? Infinity, b.position ?? Infinity];
-  return x === y ? byText(a.title || "無題", b.title || "無題") : x < y ? -1 : 1;
+  return x === y ? 0 : x < y ? -1 : 1;
 }
 
-/** 落とす位置。id のページのすぐ上か、すぐ下 */
+/** ワークスペースの並び順。手で並べた物が先、残りは名前の順 */
+export const byWsPlace = (a: Placed & { name: string }, b: Placed & { name: string }) => byPosition(a, b) || byText(a.name, b.name);
+
+/** ページの並び順。手で並べた物が先、残りは名前の順 */
+export const byPlace = (a: Page, b: Page) => byPosition(a, b) || byText(a.title || "無題", b.title || "無題");
+
+/** 落とす位置。id のページ（ワークスペースなら、その名前）のすぐ上か、すぐ下 */
 export type Spot = { id: string; after: boolean };
 
 /** 位置の間がこれより詰まったら、番号を振り直す */
 const MIN_GAP = 1e-6;
 
 /**
- * moved を at の所に入れた時に、位置を書き換えるページと新しい位置。pages は移す先の今の並び（byPlace の順）。
+ * moved を at の所に入れた時に、位置を書き換えるページと新しい位置。pages は移す先の今の並び。ワークスペースにも使う。
  * 書き換えは要る分だけにする。名前の順のままの所は、入れた所より上だけに位置を付け、下は名前の順のまま残す。
  */
-export function reorder(pages: Page[], moved: Page[], at: Spot): Map<string, number> {
+export function reorder<T extends Placed & { id: string }>(pages: T[], moved: T[], at: Spot): Map<string, number> {
   const out = new Map<string, number>();
   const moving = new Set(moved.map((p) => p.id));
   const rest = pages.filter((p) => !moving.has(p.id));
@@ -69,7 +74,7 @@ export function reorder(pages: Page[], moved: Page[], at: Spot): Map<string, num
 }
 
 /** ページと、残しておくワークスペースの一覧から木を作る。未分類のページは別に返す */
-export function buildTree(pages: Iterable<Page>, kept: Iterable<string> = []): { roots: WsNode[]; loose: Page[] } {
+export function buildTree(pages: Iterable<Page>, kept: Iterable<string> = [], order: ReadonlyMap<string, number> = new Map()): { roots: WsNode[]; loose: Page[] } {
   const nodes = new Map<string, WsNode>();
   const roots: WsNode[] = [];
   const loose: Page[] = [];
@@ -77,7 +82,7 @@ export function buildTree(pages: Iterable<Page>, kept: Iterable<string> = []): {
     let n = nodes.get(path);
     if (n) return n;
     const i = path.lastIndexOf("/");
-    n = { name: path.slice(i + 1), path, children: [], pages: [], total: 0 };
+    n = { name: path.slice(i + 1), path, children: [], pages: [], total: 0, position: order.get(path) ?? null };
     nodes.set(path, n);
     if (i < 0) roots.push(n);
     else nodeOf(path.slice(0, i)).children.push(n);
@@ -93,10 +98,10 @@ export function buildTree(pages: Iterable<Page>, kept: Iterable<string> = []): {
   }
   for (const ws of kept) nodeOf(ws);
   for (const n of nodes.values()) {
-    n.children.sort(byName);
+    n.children.sort(byWsPlace);
     n.pages.sort(byPlace);
   }
-  roots.sort(byName);
+  roots.sort(byWsPlace);
   loose.sort(byPlace);
   return { roots, loose };
 }
@@ -133,6 +138,9 @@ export function droppedInto(ws: string, into: string | null): string | null {
   const name = lastName(ws);
   return into ? `${into}/${name}` : name;
 }
+
+/** 「開発/設計」→「開発」。一番上の段なら null */
+export const parentOf = (path: string) => (path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : null);
 
 /** ワークスペースのまとめ画面の URL と、その逆 */
 export const summaryPath = (ws: string) => `/w/${ws.split("/").map(encodeURIComponent).join("/")}`;

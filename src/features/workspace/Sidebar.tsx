@@ -3,9 +3,9 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { Page } from "../../../shared/types";
 import { normalizeWorkspace } from "../../../shared/frontmatter";
 import { navigate } from "../../kit/router";
-import { addWorkspace, copyPages, deletePage, deleteWorkspace, getWorkspaceTick, movePages, recordUndo, renameWorkspace, resetOrder, restorePage, state, undo, workspaces } from "../../store";
+import { addWorkspace, copyPages, deletePage, deleteWorkspace, getWorkspaceTick, movePages, moveWorkspace, recordUndo, renameWorkspace, resetOrder, resetWorkspaceOrder, restorePage, state, undo, workspaces } from "../../store";
 import { importNotes, pickNotes } from "../transfer/importNotes";
-import { type Spot, type WsNode, ancestors, buildTree, droppedInto, movedFolder, summaryPath } from "../../note/workspace";
+import { type Spot, type WsNode, ancestors, buildTree, droppedInto, isUnder, lastName, movedFolder, parentOf, summaryPath } from "../../note/workspace";
 import { flashWorkspace, shrinkPageRow } from "../../kit/feel";
 import { carry } from "./carry";
 import { useStore } from "../../store/useStore";
@@ -26,10 +26,13 @@ const DRAG_TYPE = "application/x-note-page";
 const DRAG_WS = "application/x-note-workspace";
 /** 落とす所を閉じたワークスペースの上で止めた時に、開くまでの時間 */
 const PEEK_MS = 600;
-/** 落とす所。at があればページの間、無ければワークスペースの中（null は未分類。ワークスペースを落とす時は一番上の段） */
+/** 落とす所。at があればページの間かワークスペースの間、無ければワークスペースの中（null は未分類。ワークスペースを落とす時は一番上の段） */
 type Drop = { folder: string | null; at?: Spot };
 const sameDrop = (a: Drop | null, b: Drop | null) => a === b || (!!a && !!b && a.folder === b.folder && a.at?.id === b.at?.id && a.at?.after === b.at?.after);
-const parentOf = (path: string) => (path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : null);
+const find = (nodes: WsNode[], path: string): WsNode | undefined => {
+  const n = nodes.find((x) => isUnder(path, x.path));
+  return !n || n.path === path ? n : find(n.children, path);
+};
 /** 手で並べたページがあるか */
 const ordered = (pages: Page[]) => pages.some((p) => typeof p.position === "number");
 const join = (parent: string | null, name: string) => (parent ? `${parent}/${name}` : name);
@@ -53,7 +56,7 @@ const saveOpen = (s: Set<string>) => localStorage.setItem("ws-open", JSON.string
 export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId: string | null; onNavigate: () => void; onShow: () => void; onResize: (width: number) => void }) {
   useStore(getWorkspaceTick);
   const tick = getWorkspaceTick();
-  const tree = useMemo(() => buildTree(state.pages.values(), state.workspaces), [tick]);
+  const tree = useMemo(() => buildTree(state.pages.values(), state.workspaces, state.workspaceOrder), [tick]);
   const [open, setOpen] = useState(loadOpen);
   const [more, setMore] = useState(new Set<string>());
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -70,7 +73,10 @@ export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId
   const [drag, setDrag] = useState<{ ids: string[]; ws?: string } | null>(null);
   /** ドラッグの間だけ開いているワークスペース */
   const [peek, setPeek] = useState(new Set<string>());
+  /** まとめて動かすために選んだページ */
   const [selected, setSelected] = useState(new Set<string>());
+  /** ふつうのクリックで選んだ（開いた）1ページ */
+  const [picked, setPicked] = useState<string | null>(null);
   const [copied, markCopied] = useDone();
   const [clipboard, setClipboard] = useState(new Set<string>());
   const [pasteDestination, setPasteDestination] = useState<string | null>(null);
@@ -135,7 +141,26 @@ export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId
     onNavigate();
   };
 
-  /** ワークスペースを名前ごと移す（改名・入れ子への移動の両方） */
+  /** 開いている印を、新しい名前に付け替える */
+  const follow = (from: string, to: string) => {
+    const next = new Set([...open].map((p) => movedFolder(p, from, to) ?? p));
+    for (const a of ancestors(parentOf(to))) next.add(a);
+    if (open.has(from)) next.add(to);
+    setOpen(next);
+    saveOpen(next);
+  };
+
+  /** ドラッグした所へワークスペースを移すか、同じ段の中で並べ替える */
+  const dropWorkspace = (ws: string, parent: string | null, at?: Spot) => {
+    const to = moveWorkspace(ws, parent, at);
+    if (to === null) return toast(droppedInto(ws, parent) === null ? "自分の中には移せません" : `移す先に、同じ名前の「${lastName(ws)}」があります`);
+    if (to === ws) return; // 並べ替えは、見れば分かる
+    follow(ws, to);
+    flashWorkspace(to);
+    toast(`「${lastName(ws)}」を${parent ? `「${parent}」の中` : "一番上の段"}に移しました`, { label: "元に戻す", run: () => void undo() });
+  };
+
+  /** ワークスペースの名前を変える */
   const move = (from: string, to: string | null) => {
     if (!to || to === from) return;
     if (to.startsWith(from + "/")) {
@@ -143,11 +168,7 @@ export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId
       return;
     }
     const n = renameWorkspace(from, to);
-    const next = new Set<string>();
-    for (const p of open) next.add(movedFolder(p, from, to) ?? p);
-    for (const a of ancestors(to)) next.add(a);
-    setOpen(next);
-    saveOpen(next);
+    follow(from, to);
     toast(`「${from}」を「${to}」にしました${n ? `（${n}ページ）` : ""}`);
   };
 
@@ -239,8 +260,11 @@ export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId
   };
 
   const togglePageSelection = (id: string) => {
+    setPicked(null);
     setSelected((current) => {
       const next = new Set(current);
+      // ふつうに選んだページに、Ctrl+クリックで足していく
+      if (!next.size && picked && picked === currentId && picked !== id) next.add(picked);
       if (next.has(id)) next.delete(id);
       else next.add(id);
       return next;
@@ -321,6 +345,34 @@ export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId
     flashWorkspace(ws);
   };
 
+  /**
+   * ワークスペースを放すと入る所。名前の上下の端ならその間、真ん中ならその中。
+   * 開いたワークスペースの中身の上では、そのワークスペースのすぐ下（自分の親なら、その中の最後）
+   */
+  const wsDropOf = (el: Element, y: number): Drop | null => {
+    const moving = drag?.ws;
+    const allow = (d: Drop | null) => (d && moving && (droppedInto(moving, d.folder) === null || d.at?.id === moving || (!d.at && parentOf(moving) === d.folder)) ? null : d);
+    const last = (parent: string | null, nodes: WsNode[]): Drop | null => {
+      const n = nodes.filter((x) => x.path !== moving).at(-1);
+      return allow(n ? { folder: parent, at: { id: n.path, after: true } } : { folder: parent });
+    };
+    if (el.closest(".side-head")) return allow({ folder: null });
+    const path = el.closest<HTMLElement>("[data-node]")?.dataset.node;
+    if (path === undefined) return el.closest(".ws-add, .ws-node") ? last(null, tree.roots) : null; // 一覧の下は、一番上の段の最後
+    const node = find(tree.roots, path);
+    if (!node || (moving && isUnder(path, moving))) return null;
+    const row = el.closest("[data-ws]");
+    if (!row) return moving && parentOf(moving) === path ? last(path, node.children) : allow({ folder: parentOf(path), at: { id: path, after: true } });
+    const box = row.getBoundingClientRect();
+    const at = (y - box.top) / box.height;
+    if (at < 0.3) return allow({ folder: parentOf(path), at: { id: path, after: false } });
+    if (at <= 0.7) return allow({ folder: path });
+    // 開いている時は、名前のすぐ下は中身の一番上
+    if (!open.has(path) && !peek.has(path)) return allow({ folder: parentOf(path), at: { id: path, after: true } });
+    const first = node.children[0];
+    return allow(first ? { folder: path, at: { id: first.path, after: false } } : { folder: path });
+  };
+
   /** 今の場所で放すと入る所。受け取れない所や、放しても何も変わらない所なら null */
   const dropOf = (e: DragEvent): Drop | null => {
     const types = e.dataTransfer?.types ?? [];
@@ -335,13 +387,11 @@ export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId
       const box = row.getBoundingClientRect();
       return { folder: page.folder, at: { id: page.id, after: e.clientY > box.top + box.height / 2 } };
     }
+    if (ws) return el ? wsDropOf(el, e.clientY) : null;
     const name = el?.closest<HTMLElement>("[data-ws]")?.dataset.ws;
-    const top = ws && !!el?.closest(".side-head");
     // 行と行のすき間では、直前の所のままにする
-    if (!page && name === undefined && !top) return el?.closest(".ws-node") ? drop : null;
-    const folder = top ? null : page ? page.folder : name || null;
-    if (ws && !top && !folder) return null; // 未分類はワークスペースではない
-    if (drag?.ws && [null, drag.ws].includes(droppedInto(drag.ws, folder))) return null;
+    if (!page && name === undefined) return el?.closest(".ws-node") ? drop : null;
+    const folder = page ? page.folder : name || null;
     if (pages && drag?.ids.every((id) => state.pages.get(id)?.folder === folder)) return null;
     return { folder };
   };
@@ -364,11 +414,7 @@ export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId
     const { folder } = to;
     const ws = e.dataTransfer?.getData(DRAG_WS);
     if (ws) {
-      const name = droppedInto(ws, folder);
-      if (name === null) return toast("自分の中には移せません");
-      move(ws, name);
-      flashWorkspace(name);
-      return;
+      return dropWorkspace(ws, folder, to.at);
     }
     if (opened) expand(folder);
     const files = [...(e.dataTransfer?.files ?? [])];
@@ -413,13 +459,16 @@ export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId
     window.addEventListener("pointercancel", stop);
   };
 
+  /** 落とす位置の線を出す所の印 */
+  const lineAt = (id: string) => (drop?.at?.id === id ? (drop.at.after ? " is-drop-after" : " is-drop-before") : "");
+
   const pageLinks = (key: string, pages: Page[]) => {
     const shown = more.has(key) ? pages : pages.slice(0, SHOW);
     return (
       <>
         {shown.map((p) => (
           <div
-            class={"ws-page-row" + (p.id === currentId ? " is-current" : "") + (selected.has(p.id) ? " is-selected" : "") + (drag?.ids.includes(p.id) ? " is-dragging" : "") + (drop?.at?.id === p.id ? (drop.at.after ? " is-drop-after" : " is-drop-before") : "")}
+            class={"ws-page-row" + (p.id === currentId ? " is-current" : "") + (selected.has(p.id) ? " is-selected" : "") + (drag?.ids.includes(p.id) ? " is-dragging" : "") + lineAt(p.id)}
             key={p.id}
             data-page={p.id}
             draggable
@@ -428,6 +477,7 @@ export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId
               startDrag(e, DRAG_TYPE, ids.join("\n"), ids.length > 1 ? `${ids.length}ページ` : p.title || "無題", { ids });
             }}
           >
+            {/* Ctrl キーの無い、指で使う端末だけに出す */}
             <button
               class="ws-page-select"
               type="button"
@@ -447,6 +497,8 @@ export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId
                   e.currentTarget.focus();
                   return;
                 }
+                setSelected(new Set());
+                setPicked(p.id);
                 go(e, p.id);
               }}
               onKeyDown={(e) => {
@@ -455,7 +507,7 @@ export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId
                 if (selected.has(p.id)) removeSelected();
                 else removePage(p.id);
               }}
-              title={`${isMac ? "⌘" : "Ctrl"}+クリックで選択、Delete キーで削除`}
+              title={`${isMac ? "⌘" : "Ctrl"}+クリックで複数選択、Delete キーで削除`}
             >
               {p.title || "無題"}
             </a>
@@ -476,7 +528,7 @@ export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId
   const node = (n: WsNode) => {
     const isOpen = open.has(n.path) || peek.has(n.path);
     return (
-      <div class={"ws-node" + (drop && !drop.at && drop.folder === n.path ? " is-drop" : "") + (!drag && pasteDestination === n.path ? " is-paste-target" : "")} key={n.path}>
+      <div class={"ws-node" + (drop && !drop.at && drop.folder === n.path ? " is-drop" : "") + (!drag && pasteDestination === n.path ? " is-paste-target" : "") + lineAt(n.path)} key={n.path} data-node={n.path}>
         {renaming === n.path ? (
           <NameInput initial={n.name} onDone={(v) => (v === null ? setRenaming(null) : rename(n.path, v))} />
         ) : (
@@ -568,7 +620,7 @@ export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId
         <Icon name="list" size={16} />
         決定事項
       </a>
-      <div class={"side-head" + (drag?.ws && drop && !drop.folder ? " is-drop" : "")} title="ワークスペースをここへドラッグすると一番上の段に戻ります">
+      <div class={"side-head" + (drag?.ws && drop && !drop.at && !drop.folder ? " is-drop" : "")} title="ワークスペースをここへドラッグすると一番上の段に戻ります">
         <span>ワークスペース</span>
         <div class="side-head-actions">
           {clipboard.size > 0 && (
@@ -677,6 +729,7 @@ export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId
             { label: "まとめを見る", run: () => (navigate(summaryPath(menu.path)), onNavigate()) },
             { label: "名前を変える", run: () => setRenaming(menu.path) },
             ...([...state.pages.values()].some((p) => p.folder === menu.path && ordered([p])) ? [{ label: "ページを名前の順に戻す", run: () => resetOrder(menu.path) }] : []),
+            ...([...state.workspaceOrder.keys()].some((ws) => parentOf(ws) === parentOf(menu.path)) ? [{ label: "同じ段のワークスペースを名前の順に戻す", run: () => resetWorkspaceOrder(parentOf(menu.path)) }] : []),
             { label: "この中にワークスペースを作る", run: () => askChild(menu.path) },
             { label: "この中に Markdown を取り込む", run: () => pickNotes(menu.path) },
             { label: "ワークスペースを削除", danger: true, run: () => removeWorkspace(menu.path) },
