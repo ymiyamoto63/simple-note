@@ -1,10 +1,10 @@
 import { Compartment, EditorState, type StateEffect, Transaction, type Extension } from "@codemirror/state";
-import { EditorView, ViewPlugin, keymap, drawSelection, placeholder, dropCursor } from "@codemirror/view";
+import { type Command, EditorView, type KeyBinding, ViewPlugin, keymap, drawSelection, placeholder, dropCursor } from "@codemirror/view";
 import { defaultKeymap, history, historyField, historyKeymap, indentWithTab, isolateHistory, redo, undo } from "@codemirror/commands";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { languages } from "@codemirror/language-data";
 import { HighlightStyle, syntaxHighlighting, foldGutter, foldKeymap, indentOnInput, bracketMatching } from "@codemirror/language";
-import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } from "@codemirror/autocomplete";
+import { type CompletionSource, autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } from "@codemirror/autocomplete";
 import { closeSearchPanel, openSearchPanel, searchKeymap, highlightSelectionMatches } from "@codemirror/search";
 import { finishCell } from "../features/tables/editor/tableEdit";
 import { searchPanel } from "./searchPanel";
@@ -16,7 +16,8 @@ import { linkPreview } from "./linkPreview";
 import { livePreview } from "./livePreview";
 import { blocks } from "./blocks";
 import { hideRaw, loadToggleState, revealEffects } from "./toggles";
-import { dueSource, mentionSource, slashKeys, slashSource, wikiSource } from "./complete";
+import { dueSource, mentionSource, replaceText, slashKeys, slashSource, wikiSource } from "./complete";
+import { pair, partner } from "./split";
 import { marks, setHits, setSpots, spotStarts } from "./marks";
 import { onFontSwap } from "../kit/font";
 import { locate, type Jump } from "../note/find";
@@ -99,13 +100,21 @@ const followFont = ViewPlugin.define((view) => ({
   destroy: onFontSwap(() => view.dispatch({ effects: caret.reconfigure(drawSelection()) })),
 }));
 
-export function createEditor(opts: { parent: HTMLElement; doc: string; env: EditorEnv; /** saveState で控えた、前に開いていた時の状態 */ saved?: unknown; onChange: (doc: string) => void; onFocusTitle?: () => void }) {
-  const extensions: Extension[] = [
+/** 左右に並べた時、触っていない側の候補の一覧が開かないようにする */
+const whenFocused =
+  (source: CompletionSource): CompletionSource =>
+  (ctx) =>
+    ctx.view && !ctx.view.hasFocus ? null : source(ctx);
+const SOURCES = [okfSource, embedSource, slashSource, wikiSource, mentionSource, dueSource, codeLangSource, diagramSource].map(whenFocused);
+
+/** 書くための部品。preview は本文を整えて見せる部品、undoKeys は取り消しのキー */
+function writing(opts: { env: EditorEnv; preview: Extension; undoKeys: readonly KeyBinding[]; onFocusTitle?: () => void }): Extension[] {
+  return [
     editorEnv.of(opts.env),
+    partner.of([]),
     darkness.of(isDark()),
     followTheme,
     followFont,
-    history(),
     caret.of(drawSelection()),
     dropCursor(),
     indentOnInput(),
@@ -116,24 +125,13 @@ export function createEditor(opts: { parent: HTMLElement; doc: string; env: Edit
     EditorView.lineWrapping,
     markdown({ base: markdownLanguage, extensions: cjkMarkdown, codeLanguages: codeLanguages(import.meta.env.VITE_DEMO === "1" ? [] : languages) }),
     syntaxHighlighting(highlight),
-    foldGutter({
-      markerDOM: (open) => {
-        const s = document.createElement("span");
-        s.className = "cm-fold-marker" + (open ? " is-open" : "");
-        return s;
-      },
-    }),
-    livePreview,
-    terms,
-    marks,
-    blocks,
-    autocompletion({ override: [okfSource, embedSource, slashSource, wikiSource, mentionSource, dueSource, codeLangSource, diagramSource], icons: false, closeOnBlur: true, defaultKeymap: true, optionClass: (c) => (c.type === "slash" ? "cm-slash-item" : "") }),
+    opts.preview,
+    autocompletion({ override: SOURCES, icons: false, closeOnBlur: true, defaultKeymap: true, optionClass: (c) => (c.type === "slash" ? "cm-slash-item" : "") }),
     slashKeys,
     fullwidthInput,
     japaneseWords,
     teamsPaste, // 普通の貼り付けより先に見る
     pasteHandlers,
-    copyHtml,
     linkPreview,
     moveLines,
     copilotMenu,
@@ -148,7 +146,7 @@ export function createEditor(opts: { parent: HTMLElement; doc: string; env: Edit
       ...completionKeymap,
       ...foldKeymap,
       ...searchKeymap.filter((k) => k.key !== "Mod-Alt-g"), // 図の挿入（complete.ts）に使う
-      ...historyKeymap,
+      ...opts.undoKeys,
       {
         key: "ArrowUp",
         run: (view) => {
@@ -165,6 +163,29 @@ export function createEditor(opts: { parent: HTMLElement; doc: string; env: Edit
       ...defaultKeymap.filter((k) => k.key !== "Mod-[" && k.key !== "Mod-]"), // 戻る・進む（App）に使う。字下げは Tab
       indentWithTab,
     ]),
+  ];
+}
+
+/** 本文を整えて見せる部品。左右に並べた時の Markdown の側には入れない */
+const preview: Extension = [
+  foldGutter({
+    markerDOM: (open) => {
+      const s = document.createElement("span");
+      s.className = "cm-fold-marker" + (open ? " is-open" : "");
+      return s;
+    },
+  }),
+  livePreview,
+  terms,
+  marks,
+  blocks,
+  copyHtml,
+];
+
+export function createEditor(opts: { parent: HTMLElement; doc: string; env: EditorEnv; /** saveState で控えた、前に開いていた時の状態 */ saved?: unknown; onChange: (doc: string) => void; onFocusTitle?: () => void }) {
+  const extensions: Extension[] = [
+    history(),
+    writing({ env: opts.env, preview, undoKeys: historyKeymap, onFocusTitle: opts.onFocusTitle }),
     EditorView.updateListener.of((u) => {
       if (!u.docChanged) return;
       if (u.transactions.every((tr) => tr.annotation(Transaction.remote))) return;
@@ -180,6 +201,50 @@ export function createEditor(opts: { parent: HTMLElement; doc: string; env: Edit
   applyRemoteDoc(view, opts.doc);
   view.dispatch({ effects: loadToggleState.of(opts.env.toggles.get()) });
   return view;
+}
+
+/**
+ * 本文を記号のままの Markdown で見せるエディタを parent に作り、main とつなぐ。どちらに書いても、もう一方がすぐ変わる。
+ * 保存と取り消しの記録は main だけが持つ。
+ */
+export function openSplit(main: EditorView, parent: HTMLElement, onFocusTitle?: () => void): { raw: EditorView; close: () => void } {
+  const onMain = (run?: Command) => {
+    const done = run?.(main) ?? false;
+    main.dispatch({ effects: hideRaw.of(null) });
+    raw.dispatch({ effects: EditorView.scrollIntoView(raw.state.selection.main) });
+    return done;
+  };
+  const env: EditorEnv = { ...envOf(main.state), replaceInPage: (from, to) => replaceText(main, from, to) };
+  const raw: EditorView = new EditorView({
+    parent,
+    state: EditorState.create({
+      doc: main.state.doc,
+      selection: main.state.selection,
+      extensions: [
+        writing({ env, preview: [], undoKeys: historyKeymap.map((k) => ({ ...k, run: () => onMain(k.run) })), onFocusTitle }),
+        EditorView.contentAttributes.of({ "aria-label": "Markdown" }),
+        // 右も同じ高さに合わせるので、下の端ぎりぎりでは書かせない
+        EditorView.scrollMargins.of(() => ({ bottom: 48 })),
+        // ブラウザのメニューから取り消した時
+        EditorView.domEventHandlers({
+          beforeinput(e) {
+            const run = e.inputType === "historyUndo" ? undo : e.inputType === "historyRedo" ? redo : null;
+            if (!run) return false;
+            e.preventDefault();
+            return onMain(run);
+          },
+        }),
+      ],
+    }),
+  });
+  const unpair = pair(main, raw);
+  return {
+    raw,
+    close() {
+      unpair();
+      raw.destroy();
+    },
+  };
 }
 
 /** 閉じる前の本文と取り消しの記録。別のページから戻っても Ctrl+Z で戻せるように控える */
