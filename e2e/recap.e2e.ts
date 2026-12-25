@@ -37,3 +37,29 @@ test("Teams の要約を貼ると、議事録のページになり、次の回�
   await page.getByLabel("日付").fill("2026-12-11");
   await expect(page.getByRole("alert")).toContainText("もうあります");
 });
+
+test("何件もまとめた答えを貼ると、選んだ会議だけが会議ごとのページになり、元に戻せる", async ({ page }) => {
+  const [a, b] = [uniqueTitle("朝会"), uniqueTitle("設計レビュー")];
+  const text = `まとめました。\n\n\`\`\`markdown\n# 会議：${a}\n日時：2026-12-24 10:00〜10:15\n\n## 要約\n- 進み具合\n\n## 宿題\n- 下書き @田中 〆12/25\n\n# 会議：${b}\n日時：2026-12-24 15:00〜16:00\n\n## 決定事項\n- 案Aにする\n\n# 会議：佐藤 1on1\n日時：2026-12-24 17:00〜17:30\n\n## 要約\n- 相談\n\`\`\``;
+  const titles = () => page.evaluate<string[]>(`fetch("/api/pages").then((r) => r.json()).then((d) => d.pages.map((p) => p.title))`);
+  await open(page);
+  await page.getByText("毎朝まとめて作る").click();
+  await expect(page.getByRole("button", { name: "コピーして Copilot を開く" })).toBeVisible();
+  await page.getByRole("textbox", { name: "Teams の要約" }).fill(text);
+  await expect(page.getByText("会議が3件あります")).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "佐藤 1on1" })).not.toBeChecked();
+  await page.getByRole("button", { name: "2件の議事録を作る" }).click();
+  await expect(page).toHaveURL(/\/w\//);
+  await expect.poll(titles).toEqual(expect.arrayContaining([`${a} 2026-12-24`, `${b} 2026-12-24`]));
+  expect(await titles()).not.toContain("佐藤 1on1 2026-12-24");
+
+  await open(page);
+  await page.getByRole("textbox", { name: "Teams の要約" }).fill(text);
+  await expect(page.getByRole("button", { name: "もうあります（開く）" })).toHaveCount(2);
+  await expect(page.getByRole("button", { name: "0件の議事録を作る" })).toBeDisabled();
+  await page.getByRole("checkbox", { name: "佐藤 1on1" }).check();
+  await page.getByRole("button", { name: "1件の議事録を作る" }).click();
+  await expect.poll(titles).toContain("佐藤 1on1 2026-12-24");
+  await page.getByRole("button", { name: "元に戻す" }).click();
+  await expect.poll(titles).not.toContain("佐藤 1on1 2026-12-24");
+});

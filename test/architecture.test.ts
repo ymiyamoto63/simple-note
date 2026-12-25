@@ -37,7 +37,7 @@ const PACKAGES: Record<Layer, string[]> = {
   ui: ["preact", "fflate"],
   app: ["preact"],
   demo: ["preact"],
-  server: ["node:", "hono", "@hono/", "ws"],
+  server: ["node:", "hono", "@hono/", "nodemailer", "ws"],
 };
 
 /** 画面の機能どうしで使ってよい相手。domain は誰でも使ってよいので、ここには書かない */
@@ -47,6 +47,7 @@ const FEATURE_USES: Record<string, string[]> = {
   overview: ["copilot", "page", "tasks", "teams"],
   page: ["copilot", "diagrams", "files", "history", "reads", "slides", "teams", "transfer", "voice", "workspace"],
   search: ["copilot", "notices", "page"],
+  teams: ["copilot"],
   transfer: ["files"],
   workspace: ["page", "transfer"],
 };
@@ -55,7 +56,7 @@ const FEATURE_USES: Record<string, string[]> = {
 const STORE_DOORS = ["index", "jump", "search", "search.worker", "useStore", "remote/types"].map((f) => `src/store/${f}.ts`);
 
 /** サーバーの機能どうしで使ってよい相手。main・app は組み立て役、http・db・live は土台なので除く */
-const SERVER_USES: Record<string, string[]> = { ops: ["m365"], pages: ["files"] };
+const SERVER_USES: Record<string, string[]> = { ops: ["due", "m365"], pages: ["files"] };
 
 /** 起動の時に読み込むと遅くなるもの。使う時に import() で読む */
 const LAZY = ["@codemirror/", "@lezer/", "mermaid", "fflate"];

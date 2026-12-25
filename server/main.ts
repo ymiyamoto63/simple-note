@@ -8,8 +8,9 @@ import { httpsRedirect } from "./http/redirect.ts";
 import { liveHub } from "./live.ts";
 import { backupJob } from "./ops/backup.ts";
 import { Db } from "./db.ts";
+import { mailConfig, mailSender } from "./due/mail.ts";
+import { dueNotifier, publicOrigin } from "./due/notify.ts";
 import { folderCopy } from "./export/folder-copy.ts";
-import { dueNotifier, publicOrigin } from "./m365/due.ts";
 import { graphClient } from "./m365/graph.ts";
 import { meetingImporter } from "./m365/meetings.ts";
 import { removeFile } from "./files/remove.ts";
@@ -22,7 +23,8 @@ import { defaultHosts, ensureLocalCerts, loadCerts, type TlsFiles } from "./http
  *   - 画面（dist/）と API と WebSocket を https（HTTPS_PORT、既定 8443）で配る。
  *     http（PORT、既定 8080）は画面の表示を https へ転送し、API などは移行中の古い画面のために答え続ける。HTTPS=0 で http だけ
  *   - データは DATA_DIR（既定 /data）の notes.db と files/ だけ。バックアップはこのフォルダを丸ごと
- *   - Microsoft 365 の設定があれば、SharePoint へのコピー・Teams 議事録の取り込み・やることの期限の知らせを定期実行
+ *   - Microsoft 365 の設定があれば、SharePoint へのコピーと Teams 議事録の取り込みを定期実行
+ *   - チャネルのメールアドレスの設定があれば、やることの期限を営業日の朝にメールで知らせる
  */
 const env = process.env; // .env の「名前=」だけの行は空文字で届くので、既定の値は || で補う
 const PORT = Number(env.PORT || 8080);
@@ -55,7 +57,7 @@ const app = createApp(db, hub, DATA_DIR, STATIC_DIR, tls ? { httpsPort: PUBLIC_H
   backupDir: keepDays > 0 ? BACKUP_DIR : null,
   keepDays,
   startedAt: Date.now(),
-  teamsDue: !!env.TEAMS_WEBHOOK_URL,
+  teamsDue: !!env.TEAMS_CHANNEL_MAIL,
   sharepoint: !!(env.M365_TENANT_ID && env.M365_CLIENT_ID && env.M365_CLIENT_SECRET && env.SP_SITE),
 }, hostNames);
 const httpServer = serve(
@@ -133,17 +135,17 @@ if (m365 && env.MEETING_USERS) {
   console.info(`Teams 議事録の取り込み: ${users.length} 人（${env.MEETING_POLL_MINUTES || 15}分おき）`);
 }
 
-// Teams のワークフローの受信 URL があれば、営業日の朝にやることの期限を1通送る（Entra ID のアプリ登録は要らない）
-if (env.TEAMS_WEBHOOK_URL) {
-  if (URL.canParse(env.TEAMS_WEBHOOK_URL) && env.TEAMS_WEBHOOK_URL.startsWith("https://")) {
-    const hour = Number(env.TEAMS_DUE_HOUR || 9);
-    const origin = publicOrigin(env);
-    const notifier = dueNotifier(db, { webhook: env.TEAMS_WEBHOOK_URL, hour, origin });
-    every(10 * 60_000, "teams-due", async () => {
-      if (notifier.due()) await notifier.run();
-    });
-    console.info(`Teams への期限の知らせ: 営業日の ${hour} 時以降に1回（リンク先 ${origin ?? "なし。TLS_HOSTS か PUBLIC_URL を設定してください"}）`);
-  } else console.warn("TEAMS_WEBHOOK_URL は https:// で始まる URL にしてください。期限の知らせは送りません");
+// Teams のチャネルのメールアドレスがあれば、営業日の朝にやることの期限を1通送る
+const mail = mailConfig(env);
+if (mail && "missing" in mail) console.warn(`期限の知らせは送りません。.env の ${mail.missing} を書いてください`);
+else if (mail) {
+  const hour = Number(env.TEAMS_DUE_HOUR || 9);
+  const origin = publicOrigin(env);
+  const notifier = dueNotifier(db, { hour, origin }, mailSender(mail));
+  every(10 * 60_000, "teams-due", async () => {
+    if (notifier.due()) await notifier.run();
+  });
+  console.info(`Teams への期限の知らせ: 営業日の ${hour} 時以降に1回、${mail.host}:${mail.port} から（リンク先 ${origin ?? "なし。TLS_HOSTS か PUBLIC_URL を設定してください"}）`);
 }
 
 const stop = () => {
