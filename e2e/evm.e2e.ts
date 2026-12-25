@@ -105,6 +105,18 @@ test("工数管理表に EVM の指標が出て、金額に切り替え、推移
   await band.getByRole("button", { name: "この時点を記録" }).click();
   await expect(page.locator(".cm-trend-line")).toHaveCount(3);
 
+  // 人日の表は、推移の記録ごと人時に直せて、戻せる
+  await band.getByRole("button", { name: "工数", exact: true }).click();
+  await band.getByRole("button", { name: "人時に直す" }).click();
+  await expect(cell(2, 5)).toHaveText("70");
+  await expect(page.locator(".is-evm th").nth(5)).toContainText("計画工数(人時)");
+  await expect(band).toContainText("単位：人時");
+  await expect(page.locator(".cm-trend-line")).toHaveCount(3);
+  await waitSaved(page);
+  expect(await saved(page)).toMatch(/BAC\(人時\)[^]*\| 2026-12-25 \| 490 \|/);
+  await page.locator(".toast").getByRole("button", { name: "元に戻す" }).click();
+  await expect(cell(2, 5)).toHaveText("10");
+
   // 手で書いてある実績工数は、まとめて消せて、戻せる
   await expect(band.locator(".cm-evm-notes")).toContainText("手で書いてある実績工数で計算しています：要件定義、基本設計、実装");
   await band.getByRole("button", { name: "手で書いた値を消す" }).click();
@@ -335,4 +347,48 @@ test("実績表に、時間 × 単価の金額と合計が出る", async ({ page
   await page.keyboard.press("Enter");
   await page.keyboard.press("Escape");
   await expect(page.locator(".cm-table tbody td.is-calc").first()).toHaveText("40,000");
+});
+
+test("Copilot の評価を貼り戻すと、表の下に残り、指標に青・黄・赤が付く", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.addInitScript("window.open = () => null");
+  await login(page);
+  await write(page, uniqueTitle("評価"), TABLE.replaceAll("人日", "人時"));
+  await page.getByRole("button", { name: "Copilotで評価" }).click();
+  await page.getByRole("button", { name: "コピーして Copilot を開く" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "コピーしました" })).toBeVisible();
+  const prompt = await page.evaluate<string>("navigator.clipboard.readText()");
+  expect(prompt).toContain("| 基本設計 |");
+  expect(prompt).not.toContain("佐藤");
+
+  const paste = async (text: string) => {
+    await page.evaluate(`navigator.clipboard.writeText(${JSON.stringify(text)})`);
+    await page.getByRole("textbox", { name: "Copilot の答え" }).focus();
+    await page.keyboard.press("Control+v");
+  };
+  await paste("| 指標 | 評価 | 理由 |\n| --- | --- | --- |\n| 総合 | 黄 | 基本設計の遅れを取り戻す。次に担当を足す |\n| SPI | 赤 | 実装が遅れている |\n| CPI | 黄 | 要件定義が超過 |");
+  await expect(page.getByText("答えに評価の無い指標があります")).toContainText("TCPI");
+  await page.getByRole("button", { name: "ページに足す" }).click();
+  await expect(page.locator(".cm-evm-tile .judge-level")).toHaveText(["赤", "黄"]);
+  await expect(page.locator(".cm-evm-tile .judge-level.is-old")).toHaveCount(0);
+  await expect(page.locator(".cm-evm-judged")).toContainText("基本設計の遅れを取り戻す");
+  await waitSaved(page);
+  expect(await saved(page)).toMatch(/\*\*Copilot の評価\*\*\n\n\| 指標 \| 評価（2026-12-25） \| 値\(人時\) \| 理由 \|/);
+
+  // 進捗を直すと、評価は今の値と合わないと分かる
+  await page.locator(".cm-table").first().locator('[data-r="5"][data-c="7"]').click();
+  await page.locator(".cm-cell-input").fill("60%");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".cm-evm-tile .judge-level.is-old")).toHaveCount(2);
+  await expect(page.locator(".cm-evm-judged")).toContainText("その後に数字が変わった");
+
+  // 評価し直すと入れ替わる
+  await page.getByRole("button", { name: "Copilotで評価" }).click();
+  await paste("- **SPI**：青。追い付いた");
+  await expect(page.getByRole("checkbox", { name: /前の評価/ })).toBeChecked();
+  await page.getByRole("button", { name: "ページに足す" }).click();
+  await expect(page.locator(".cm-evm-tile .judge-level")).toHaveText(["青"]);
+  await waitSaved(page);
+  expect((await saved(page)).match(/評価（/g)).toHaveLength(1);
 });

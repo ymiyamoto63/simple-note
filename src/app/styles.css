@@ -19,6 +19,9 @@
   --evm-pv: #2a78d6;
   --evm-ev: #1f9d6b;
   --evm-ac: #d97706;
+  --judge-blue: #2a78d6;
+  --judge-yellow: #e0a800;
+  --judge-red: #d9534f;
   --banner-fg: #76501d;
   --field-line: #d6d9de;
   --field-line-hover: #c3c7ce;
@@ -1053,6 +1056,21 @@ body.side-resizing, body.side-resizing * { cursor: col-resize !important; user-s
 .cm-evm-now { margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .cm-evm-now b { color: var(--fg); font-size: 13px; }
 .cm-evm-calc { font-variant-numeric: tabular-nums; }
+/* Copilot の評価。色だけに頼らず、字も出す */
+.judge-level { display: inline-flex; align-items: center; gap: 5px; color: var(--fg); font-size: 13px; font-weight: 600; }
+.judge-level::before { content: ""; width: 11px; height: 11px; border-radius: 50%; background: var(--c); }
+.judge-level.is-blue { --c: var(--judge-blue); }
+.judge-level.is-yellow { --c: var(--judge-yellow); }
+.judge-level.is-red { --c: var(--judge-red); }
+.judge-level.is-old { opacity: .45; }
+.cm-evm-tile > .judge-level { display: flex; width: fit-content; }
+.cm-evm-judged { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin: 10px 0 0; padding-top: 8px; border-top: 1px solid var(--line); }
+.cm-evm-judged small { width: 100%; color: var(--muted); font-size: 12px; }
+.judge-list { margin: 8px 0; }
+.judge-list > div { padding: 7px 0; border-top: 1px solid var(--line); }
+.judge-list dt { display: flex; align-items: center; gap: 10px; }
+.judge-list dt > b { min-width: 40px; }
+.judge-list dd { margin: 2px 0 0; line-height: 1.6; }
 .cm-pay-note { margin: 0 0 6px; color: var(--muted); font-size: 12px; line-height: 1.5; }
 .cm-evm-notes { margin: 10px 0 0; padding: 8px 0 0 18px; border-top: 1px solid var(--line); }
 .cm-evm-empty { margin: 8px 0 0; color: var(--muted); }

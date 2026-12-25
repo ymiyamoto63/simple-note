@@ -1,4 +1,5 @@
 import type { Page } from "../../../shared/types";
+import type { EvmTarget } from "./domain/panels";
 import type { Glossary } from "../glossary/domain/glossary";
 
 export type PanelProps = {
@@ -6,6 +7,8 @@ export type PanelProps = {
   /** 選んでいた部分（空ならページ全体）と、その位置 */
   part: string;
   from: number;
+  /** 表の上のボタンから始めた、工数管理表の評価 */
+  evm?: EvmTarget;
   people: string[];
   glossary: Glossary;
   /** 答えを読むだけの形で描く */

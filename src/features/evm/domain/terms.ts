@@ -18,7 +18,7 @@ export type Term = {
 export const TERM_INTRO = "EVM（Earned Value Management）は、計画・進み・かかった工数を同じ単位でくらべて、遅れと超過に早く気付くための方法です。「金額」で見ている時は、工数を金額に読み替えます。";
 /** 例の数字。すべての用語で同じ作業を使う */
 export const TERM_EXAMPLE = { bac: 10, pv: 8, ev: 5, ac: 6 };
-export const TERM_EXAMPLE_TEXT = "例は、計画 10 人日の作業です。基準日までに 8 人日分が終わる計画でしたが、進捗は 50% で、6 人日かかっています。";
+export const TERM_EXAMPLE_TEXT = "例は、計画 10 人時の作業です。基準日までに 8 人時分が終わる計画でしたが、進捗は 50% で、6 人時かかっています。";
 
 export const TERM_GROUPS: { name: string; terms: Term[] }[] = [
   {

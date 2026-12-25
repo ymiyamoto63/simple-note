@@ -9,7 +9,6 @@ import { toast } from "../../kit/toast";
 import { createPage, editPage, getReferenceTick, people, state, TEMPLATE_FOLDER } from "../../store";
 import { openAt } from "../../store/jump";
 import { addDays, readProgress } from "../schedule/domain/schedule";
-import { ratesOf } from "./domain/rates";
 import { type Entry, matcher, newSheetBody, parseHours, relabel, setHours, SHEET_FOLDER, sheetsOf, sheetTitle, timesheetsOf, weekOf, type WorkItem, workItemsOf } from "./domain/timesheet";
 
 const md = (d: Date) => `${d.getMonth() + 1}/${d.getDate()}`;
@@ -30,7 +29,6 @@ export function Timesheet() {
   const [from] = useState(currentAnchor);
   const { me } = state;
   const all = useMemo(() => timesheetsOf(state.pages.values(), TEMPLATE_FOLDER), [tick]);
-  const dayHours = useMemo(() => ratesOf(state.pages.values(), TEMPLATE_FOLDER).dayHours, [tick]);
   const mine = sheetsOf(all, me);
   const entries = mine.flatMap((s) => s.entries);
   const now = entries.filter((e) => +e.week === +week);
@@ -110,7 +108,6 @@ export function Timesheet() {
       </div>
       <p class="timesheet-sum" role="status">
         <b>この週の合計 {num(hours)}時間</b>
-        <span class="muted">{num(hours / dayHours)}人日</span>
         {mine[0] && (
           <a href={`/p/${mine[0].pageId}`} onClick={open(mine[0].pageId)}>
             自分の実績表を開く

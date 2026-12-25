@@ -1,7 +1,7 @@
 import { Icon } from "../../kit/icons";
 import { useVisible } from "../../kit/useVisible";
 import { openCopilot, sendToCopilot } from "../copilot/window";
-import type { PanelKind } from "../copilot/domain/panels";
+import type { EvmTarget, PanelKind } from "../copilot/domain/panels";
 import { Backlinks } from "./Backlinks";
 import { ConflictPanel } from "./ConflictPanel";
 import { useEditor } from "./editorModule";
@@ -107,14 +107,14 @@ export function PageView({ id }: { id: string }) {
   /** 前に見た時からの変更。at は次に見せる場所の番号 */
   const [changes, setChanges] = useState<{ count: number; added: number; removed: number; at: number } | null>(null);
   /** Copilot との受け渡し。part は選んだ部分（選んでいなければ空）、from はその位置 */
-  const [copilot, setCopilot] = useState<{ kind: PanelKind; part: string; from: number } | null>(null);
-  const startCopilot = (kind: PanelKind) => {
+  const [copilot, setCopilot] = useState<{ kind: PanelKind; part: string; from: number; evm?: EvmTarget } | null>(null);
+  const startCopilot = (kind: PanelKind, evm?: EvmTarget) => {
     const v = viewRef.current;
     const { from = 0, to = 0 } = v?.state.selection.main ?? {};
     const part = v?.state.sliceDoc(from, to).trim() ?? "";
     // 答えを貼る時は、選び直していなければ、さっき渡した部分と比べる
     const sent = kind === "answer" && !part ? lastSent.get(id) : undefined;
-    setCopilot({ kind, ...(sent && v?.state.doc.toString().includes(sent.part) ? sent : { part, from }) });
+    setCopilot({ kind, ...(sent && v?.state.doc.toString().includes(sent.part) ? sent : { part, from }), evm });
   };
   const visible = useVisible();
 
@@ -498,7 +498,7 @@ export function PageView({ id }: { id: string }) {
           onStale={() => setStaling(true)}
           onEditInfo={() => viewRef.current && mod?.editOkf(viewRef.current)}
           onPrint={() => void print()}
-          onCopilot={startCopilot}
+          onCopilot={(kind) => startCopilot(kind)}
         />
       </div>
       {/* 長い題名もスマホで切れずに折り返すよう textarea にする（改行は入れさせない） */}
@@ -552,7 +552,7 @@ export function PageView({ id }: { id: string }) {
       {copilot && mod && (
         <Suspense fallback={null}>
           <PagePanel
-            key={`${copilot.kind}:${copilot.from}:${copilot.part}`}
+            key={`${copilot.kind}:${copilot.from}:${copilot.part}:${copilot.evm?.nth}:${copilot.evm?.basis}`}
             {...copilot}
             page={page}
             people={people()}
