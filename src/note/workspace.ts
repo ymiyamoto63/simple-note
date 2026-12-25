@@ -20,8 +20,6 @@ export const parentOf = (path: string) => (path.includes("/") ? path.slice(0, pa
 
 export const isUnder = (folder: string | null, ws: string) => !!folder && (folder === ws || folder.startsWith(ws + "/"));
 
-export { ancestors };
-
 type Placed = { position?: number | null };
 /** 手で並べた物が先。どちらも並べていないか同じ位置なら 0 */
 function byPosition(a: Placed, b: Placed): number {
