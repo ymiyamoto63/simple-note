@@ -45,6 +45,9 @@ test("アカウントを作ると開いていたページから始まり、ロ�
 test("プロファイルを書き換えると、ほかの人のメンバーの一覧に出る。使われている名前には変えられない", async ({ page, browser }) => {
   const taken = uniqueTitle("田中");
   await login(page, taken);
+  const id = `01${Math.random().toString(36).slice(2, 12).toUpperCase()}ABCDEFGH`;
+  const rank = uniqueTitle("ランク");
+  await page.request.put(`/api/pages/${id}`, { data: { title: uniqueTitle("架空の") + "単価表", body: `| ランク | 単価 |\n| --- | --- |\n| ${rank}/${rank}乙 | 100 |`, baseEtag: null } });
   const other = await browser.newContext();
   const p2 = await other.newPage();
   await login(p2, uniqueTitle("別人"));
@@ -55,7 +58,7 @@ test("プロファイルを書き換えると、ほかの人のメンバーの�
   const next = `${taken}（営業）`;
   await p2.getByLabel("お名前").fill(next);
   await p2.getByLabel("部署").fill("営業部");
-  await p2.getByLabel("ランク").fill("A");
+  await p2.getByLabel("ランク").selectOption(`${rank}乙`);
   await p2.getByRole("button", { name: "保存する" }).click();
   await expect(p2.locator(".toast")).toContainText("保存しました");
   await p2.getByRole("link", { name: "ノート" }).first().click();
@@ -63,7 +66,7 @@ test("プロファイルを書き換えると、ほかの人のメンバーの�
   await other.close();
 
   await page.goto("/members");
-  await expect(page.locator(".member", { hasText: next })).toContainText("営業部・A");
+  await expect(page.locator(".member", { hasText: next })).toContainText(`営業部・${rank}乙`);
 });
 
 test("書いている途中でログインが切れても、ログインし直すと続きが届く", async ({ page, context }) => {
