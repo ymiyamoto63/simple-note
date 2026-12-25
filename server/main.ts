@@ -15,11 +15,8 @@ import { Db } from "./db.ts";
 import { mailConfig, mailSender } from "./due/mail.ts";
 import { dueNotifier, publicOrigin } from "./due/notify.ts";
 import { folderCopy } from "./export/folder-copy.ts";
-import { graphClient } from "./m365/graph.ts";
-import { meetingImporter } from "./m365/meetings.ts";
 import { removeFile } from "./files/remove.ts";
 import { settingsText } from "./ops/settings.ts";
-import { sharepointCopy } from "./m365/sharepoint.ts";
 import { defaultHosts, ensureLocalCerts, loadCerts, type TlsFiles } from "./http/tls.ts";
 
 /**
@@ -27,7 +24,6 @@ import { defaultHosts, ensureLocalCerts, loadCerts, type TlsFiles } from "./http
  *   - 画面（dist/）と API と WebSocket を https（HTTPS_PORT、既定 8443）で配る。
  *     http（PORT、既定 8080）は画面の表示を https へ転送し、API などは移行中の古い画面のために答え続ける。HTTPS=0 で http だけ
  *   - データは DATA_DIR（既定 /data）の notes.db と files/ だけ。バックアップはこのフォルダを丸ごと
- *   - Microsoft 365 の設定があれば、SharePoint へのコピーと Teams 議事録の取り込みを定期実行
  *   - 操作とエラーの記録を DATA_DIR/logs に残し、管理者のアドレスの設定があれば、困り事をメールで知らせる
  *   - チャネルのメールアドレスの設定があれば、やることの期限を営業日の朝にメールで知らせる
  */
@@ -69,7 +65,6 @@ const statusConfig: StatusConfig = {
   keepDays,
   startedAt: Date.now(),
   teamsDue: !!env.TEAMS_CHANNEL_MAIL,
-  sharepoint: !!(env.M365_TENANT_ID && env.M365_CLIENT_ID && env.M365_CLIENT_SECRET && env.SP_SITE),
   cert: () => tls && { until: +tls.notAfter, own: !!ownCert },
 };
 
@@ -146,24 +141,6 @@ if (env.NOTE_EXPORT_DIR) {
   const copy = folderCopy(db, env.NOTE_EXPORT_DIR, DATA_DIR);
   every(5 * 60_000, "folder-copy", copy.run);
   console.info(`ノートと添付の書き出し: ${env.NOTE_EXPORT_DIR}（5分おき）`);
-}
-
-const m365 = env.M365_TENANT_ID && env.M365_CLIENT_ID && env.M365_CLIENT_SECRET
-  ? graphClient({ tenantId: env.M365_TENANT_ID, clientId: env.M365_CLIENT_ID, clientSecret: env.M365_CLIENT_SECRET })
-  : null;
-
-if (m365 && env.SP_SITE) {
-  // 既定のライブラリ名は、今のコピー先が変わらないよう、アプリの以前の名前のままにする
-  const copy = sharepointCopy(db, m365, { site: env.SP_SITE, library: env.SP_LIBRARY || "軽量ノート" }, DATA_DIR);
-  every(Number(env.SP_COPY_MINUTES || 5) * 60_000, "sharepoint", copy.run);
-  console.info(`SharePoint へのコピー: ${env.SP_SITE} / ${env.SP_LIBRARY || "軽量ノート"}（${env.SP_COPY_MINUTES || 5}分おき）`);
-}
-
-if (m365 && env.MEETING_USERS) {
-  const users = env.MEETING_USERS.split(",").map((s) => s.trim()).filter(Boolean);
-  const imp = meetingImporter(db, m365, { users, folder: env.MEETING_FOLDER || "議事録" }, (pageId) => hub.broadcast({ type: "changed", pageId }));
-  every(Number(env.MEETING_POLL_MINUTES || 15) * 60_000, "meetings", imp.run);
-  console.info(`Teams 議事録の取り込み: ${users.length} 人（${env.MEETING_POLL_MINUTES || 15}分おき）`);
 }
 
 // Teams のチャネルのメールアドレスがあれば、営業日の朝にやることの期限を1通送る

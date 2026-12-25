@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-社内30名ほどで使う、Notion 代わりの高速 Markdown ノート「サクノ」（Sakuno。「サクサク」＋「ノート」。以前の名前は「軽量ノート」）。使い方・運用・M365 連携は README.md を参照。
+社内30名ほどで使う、Notion 代わりの高速 Markdown ノート「サクノ」（Sakuno。「サクサク」＋「ノート」。以前の名前は「軽量ノート」）。使い方・運用は README.md を参照。
 
 ## 方針
 
@@ -9,7 +9,7 @@
 - 本文はただの Markdown。表示を変える機能（表の並べ替え・絞り込み、トグルの開閉状態など）は本文を書き換えない。
 - 社内サーバー1台・`docker compose up` だけで動くこと。社内 LAN 前提。メールアドレスとパスワードでログインし（登録は各自）、編集者名はプロファイルの名前。権限の区別は無い。
 - HTTPS が標準（:8443、http :8080 は画面を転送）。証明書は自動のローカル CA か会社の証明書（`TLS_CERT`/`TLS_KEY`）。クリップボード API など安全な接続が要る機能はこれを前提にしてよいが、http（`HTTPS=0`）でも壊れないようにする。
-- 外部サービスは任意。M365 連携（SharePoint への片方向コピー、Teams 会議要約の取り込み）と、期限の知らせ（社内のメールサーバーから Teams のチャネルへ）は `.env` が無くても本体が動くこと。
+- 外部サービスは任意。期限の知らせ（社内のメールサーバーから Teams のチャネルへ）は、`.env` が無くても本体が動くこと。Microsoft 365 の API は使わない（管理者の許可が下りない）。
 
 ## 構成
 
@@ -17,7 +17,7 @@
 
 - `server/` Node.js 24 が TypeScript をそのまま実行（ビルドなし）。Hono + `node:sqlite` + ws。DB は生 SQL（ORM なし）。
   - `main.ts` 起動（http/https）と定期処理、`app.ts` API の組み立て、`live.ts` WebSocket、`db.ts` SQLite
-  - `http/` 証明書（ローカル CA を node:crypto で発行）・開ける名前の確認・圧縮・画面の配信、`accounts/` ログインとプロファイル（管理者の道具は `cli.ts`）、`pages/` `files/` `reads/` 機能ごとの API、`ops/` バックアップ（別スレッド）と復元・状態・記録（ログ）・管理者へのメール、`export/` フォルダへの書き出し、`m365/` M365 連携、`due/` 期限の知らせ
+  - `http/` 証明書（ローカル CA を node:crypto で発行）・開ける名前の確認・圧縮・画面の配信、`accounts/` ログインとプロファイル（管理者の道具は `cli.ts`）、`pages/` `files/` 機能ごとの API、`ops/` バックアップ（別スレッド）と復元・状態・記録（ログ）・管理者へのメール、`export/` フォルダへの書き出し、`due/` 期限の知らせ
 - `shared/` サーバーと画面で共有する型・書き出すファイルの形式（`okf.ts`）・やることと期限の読み方（`tasks.ts`・`due.ts`・`holiday.ts`・`people.ts`）
 - `src/` 画面。Preact + CodeMirror 6、Vite でビルド
   - `note/` 本文（Markdown）の読み方・書き換え方。DOM もストアも使わない
@@ -52,7 +52,7 @@ Node.js 22.18 以上（TS 直接実行のため）。Docker イメージは Node
 ## 注意
 
 - `/api/` と `/f/` は、`accountRoutes`（`server/app.ts`）より後に登録した物がすべてログイン必須になる。だれが書いたかは `who(c)` で取り、ブラウザから届いた名前を信じない。
-- ページ・担当・読んだ確認と人とは、アカウントの id ではなく名前でつながる（`shared/people.ts`）。名前はアカウントどうしで重ならない。
+- ページ・担当と人とは、アカウントの id ではなく名前でつながる（`shared/people.ts`）。名前はアカウントどうしで重ならない。
 - プロファイル画像は `avatars` 表の中（`server/accounts/avatar.ts`）。ページの添付（`files`）とは別で、書き出しやコピーの対象にしない。
 - ログインが切れても、手元のページと送り残しは消さない（消すのは「ログアウト」だけ）。401 は「受け付けられない」ではなく「ログインし直せば送れる」として扱う（`ServerError.refused`）。
 - 人に見せる名前は「サクノ」。内部の名前（`light-notes…` の保存先やキー・`x-simple-note-…`・Docker のイメージ・`SP_LIBRARY` の既定）は、今のデータ・ログイン・コピー先が切れないよう以前のまま変えない。
@@ -65,10 +65,9 @@ Node.js 22.18 以上（TS 直接実行のため）。Docker イメージは Node
 - バックアップの DB には元と違う `epoch`（kv）を付ける。戻したことにブラウザが気付いて全件を取り直すための印なので、消さない（`db.ts`・`src/store/pull.ts` の `reconcile`）。
 - バックアップは2週間で必ず消す（1時間おきの分も）。戻すのは `restore.sh`（中身は `server/ops/restore.ts`）。
 - 操作の記録は、`console.info("[種類] だれが何をした")` と書けば `data/logs` に残る（`server/ops/log.ts`）。本文・パスワード・トークンは書かない。取り消せない操作や権限に関わる操作を足したら、記録も足す。
-- 添付を消すのは `server/files/remove.ts` の `removeFile` だけ。バックアップ・SharePoint・書き出し先からは `removed_files` 表を見て後から消す。
+- 添付を消すのは `server/files/remove.ts` の `removeFile` だけ。バックアップと書き出し先からは `removed_files` 表を見て後から消す。
 - `.md` を書き出す所はすべて `shared/okf.ts` の OKF v0.3 を通す。ページごとのメタデータ（type・description・status など）は本文の先頭の `---` の中にあり、DB の列は増やさない。知らない項目を落とさず、必ず YAML として読める形で書く。
-- ほかのページから集めて見せる物（やること・決定事項・用語集・見直し・差し込み・単価表・実績表）は、本文を読むだけで専用の表を持たない。例外は「読んだ確認」（`read_asks`・`read_marks`）で、押すたびにページの版や更新日時が動かないよう本文と分ける。
+- ほかのページから集めて見せる物（やること・決定事項・用語集・差し込み・単価表・実績表）は、本文を読むだけで専用の表を持たない。2026-12 より前からの DB には、消した機能の表（`read_asks`・`read_marks`・`meetings`・`exports`）が残っていることがある。使わないが、消しもしない。
 - Copilot は API を使わず、コピーと貼り戻しだけでつなぐ（`src/features/copilot/`）。頼む文（`domain/` の `…Prompt`）と答えの読み取りは対なので、片方だけ変えない。元の文章は、利用者が選んだ所のほかは消さない。
 - 消す・捨てる前の確認は `src/kit/confirmRemove.tsx`（`window.confirm` は使わない。oxlint が止める）。元に戻せない事は `final` に書く。
 - 操作を足したら、使い方の文（`src/app/helpTopics.ts`）も直す。ページや画面の操作は、検索欄（Ctrl+K）からも名前で呼べるようにする（`src/kit/commands.ts`。消す操作は出さない）。
-- M365 連携は実環境で未検証。Graph API の仕様はテストのモックが前提。

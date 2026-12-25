@@ -3,8 +3,6 @@ import { exportZip } from "../transfer/export";
 import { navigate } from "../../kit/router";
 import { getReferenceTick, pins, serverStatus, state } from "../../store";
 import { useEffect, useMemo, useState } from "preact/hooks";
-import { toRead } from "../reads/reads";
-import { staleCounts } from "../review/Review";
 import { countOver, countTasks, openTasks } from "../tasks/Tasks";
 import { pickNotes } from "../transfer/importNotes";
 import { currentFolder, newPage } from "../page/newPage";
@@ -73,8 +71,6 @@ export function Home({ onOpenPalette }: { onOpenPalette: () => void }) {
     const mine = openTasks(true);
     return [countTasks(mine), countTasks(openTasks(false)), countOver(mine)];
   }, [tick]);
-  const stale = useMemo(staleCounts, [tick]);
-  const asks = toRead();
   const recent = state.recent
     .map((r) => state.pages.get(r.id))
     .filter((p): p is Page => !!p)
@@ -118,22 +114,6 @@ export function Home({ onOpenPalette }: { onOpenPalette: () => void }) {
           {overdue > 0 && <span class="task-due is-over">期限切れ {overdue}件</span>}
           <span class="row-meta">{myTasks ? `自分の分 ${myTasks}件` : allTasks ? `未完了 ${allTasks}件` : "未完了はありません"}</span>
         </a>
-      )}
-      {stale.all > 0 && (
-        <a class="row tasks-link" href="/review" onClick={(e) => go(e, "/review")}>
-          <span class="row-icon"><Icon name="clock" size={15} /></span>
-          <span class="row-title">見直し</span>
-          <span class="row-meta">{stale.due ? `見直しの時期 ${stale.due}件` : "見直しの時期のページはありません"}</span>
-        </a>
-      )}
-      {asks.length > 0 && (
-        <section>
-          <h2>読んでほしいページ</h2>
-          {asks.map((a) => {
-            const p = state.pages.get(a.pageId);
-            return p && <Row key={p.id} p={p} />;
-          })}
-        </section>
       )}
       {pinned.length > 0 && (
         <section>

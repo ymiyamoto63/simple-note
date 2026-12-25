@@ -1,5 +1,5 @@
 import { devices, expect, test } from "@playwright/test";
-import { chooseAction, createFromPalette, editor, login, putPage, savedPage, uniqueTitle, waitSaved } from "./helpers.ts";
+import { createFromPalette, editor, login, putPage, savedPage, uniqueTitle, waitSaved } from "./helpers.ts";
 
 // 機能が増えて見つけにくくなった所の見直し
 
@@ -51,21 +51,6 @@ test("空のページから、定例会のテンプレートを1回で入れら�
   await page.locator(".templates").getByRole("button", { name: "定例会" }).click();
   await expect(editor(page)).toContainText("議題");
   await expect(page.locator(".templates")).toHaveCount(0);
-});
-
-test("見直す日を選ぶと「見直し」に並び、なくすと本文が元に戻る", async ({ page }) => {
-  await login(page);
-  const title = uniqueTitle("規約");
-  const id = await putPage(page.request, title, "はじめの文");
-  await page.goto(`/p/${id}`);
-  await expect(editor(page)).toContainText("はじめの文");
-  await chooseAction(page, "見直す日を決める");
-  await page.getByRole("group", { name: "見直す日" }).getByLabel("日付で選ぶ").fill("2099-04-01");
-  await expect(page.locator(".cm-okf")).toContainText("見直し 2099/4/1");
-  await expect.poll(async () => (await savedPage(page.request, id))?.body).toBe("---\nstale_after: 2099-04-01\n---\nはじめの文");
-  await chooseAction(page, "見直す日を変える");
-  await page.getByRole("button", { name: "なくす" }).click();
-  await expect.poll(async () => (await savedPage(page.request, id))?.body).toBe("はじめの文");
 });
 
 test("ノートブックを見ている間は、やることと決定事項がその中だけになり、全部にも戻せる", async ({ page }) => {

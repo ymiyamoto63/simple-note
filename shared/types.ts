@@ -32,8 +32,6 @@ export type ServerStatus = {
   backupDisk: DiskSpace;
   /** バックアップ先が本体と同じディスクにある（故障すると両方失う） */
   sameDisk: boolean;
-  /** SharePoint にコピーできずに飛ばした物。次の回にまた試す */
-  skipped: { title: string; error: string }[];
   /** 管理者に知らせてほしいこと。無ければ空 */
   warnings: string[];
 };
@@ -42,5 +40,3 @@ export type VersionMeta = { id: string; author: string; createdAt: number };
 /** ページ（履歴も含む）で使っている添付。current は今の本文にあるか、others は同じ物を使っているほかのページの数 */
 export type PageFile = { name: string; label: string; size: number; current: boolean; others: number };
 export type TrashItem = { id: string; title: string; deletedAt: number; deletedBy: string };
-/** 「読んだ確認」。names が頼まれた人、reads が「読みました」を押した人 */
-export type ReadAsk = { pageId: string; by: string; at: number; names: string[]; reads: { name: string; at: number }[] };

@@ -45,7 +45,7 @@ test("チェックすると線が引かれ、最後の1つで粒がはじけて�
   expect(await moves(page)).toEqual(["|cm-task-done"]);
   await boxes.last().click();
   const last = await moves(page);
-  expect(last.filter((m) => m === "|burst")).toHaveLength(11); // 粒10個と「×2」
+  expect(last.filter((m) => m === "|burst")).toHaveLength(10); // 粒の数
   await expect(page.locator(".burst")).toHaveCount(0);
   await expect(page.locator(".cm-task.is-checked")).toHaveCount(2);
 });
@@ -113,33 +113,4 @@ test("リストの進み具合が輪で出て、チェックと一緒に伸び�
   expect(await ring.evaluate((el: any) => el.kept)).toBe(true); // 作り直さないので、前の位置から伸びる
   await page.locator(".cm-content .cm-task").nth(2).click();
   await expect(ring).toHaveClass(/is-full/);
-});
-
-test("自分の分を全部終えると今日の一枚が出て、終えた分も見直せる", async ({ page }) => {
-  const me = uniqueTitle("担当");
-  await login(page, me);
-  await createFromPalette(page, uniqueTitle("ゼロ"));
-  await editor(page).click();
-  await page.keyboard.press("Control+End");
-  await page.keyboard.insertText(`\n- [ ] 見積（${me}）\n\n段落\n\n- [ ] 送付（${me}）`);
-  await waitSaved(page);
-  await page.locator('.side-tasks[href="/tasks"]').click();
-  const boxes = page.locator(".task .cm-task");
-  await expect(boxes).toHaveCount(2);
-  await boxes.nth(0).click();
-  await expect(page.locator(".burst")).toHaveCount(0);
-  await boxes.nth(1).click();
-  await expect(page.locator(".burst b")).toHaveText("×2");
-  await expect(page.locator(".day-art")).toBeVisible();
-  await expect(boxes).toHaveCount(0);
-  await page.getByRole("button", { name: "終えた2件を見る" }).click();
-  await boxes.nth(1).click();
-  await expect(page.locator(".task.is-done")).toHaveCount(1);
-  await expect(page.locator(".day-art")).toHaveCount(0);
-  await boxes.nth(1).click();
-  await expect(page.locator(".day-art")).toBeVisible();
-  // 同じ日に開き直しても見られる
-  await page.reload();
-  await page.getByRole("button", { name: /^自分の分/ }).click();
-  await expect(page.locator(".day-art")).toBeVisible();
 });

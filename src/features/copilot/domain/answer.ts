@@ -1,7 +1,6 @@
 import { fenceScanner } from "../../../../shared/fence";
 import { lineDiff } from "../../../note/merge";
 import { labelOf, linkTo } from "../../../note/pasteUrl";
-import { isTableRule } from "../../tables/domain/table";
 
 /** Copilot の答えの整え方と、元の文章との比べ方 */
 
@@ -37,24 +36,6 @@ function fences(text: string): Fence[] {
 }
 const mark = (l: string) => /^\s*(`+|~+)/.exec(l)?.[1] ?? "";
 const closes = (open: string, end: string) => mark(end)[0] === mark(open)[0] && mark(end).length >= mark(open).length;
-
-const MERMAID = /^\s*(?:flowchart|graph|erDiagram|sequenceDiagram|stateDiagram(?:-v2)?|gantt|classDiagram|mindmap|timeline|journey|pie|C4\w+|architecture-beta|block-beta)\b/;
-/** 答えの中の図。無ければ null。言葉の印が無くても、中身が Mermaid なら図とみなす */
-export function diagramOf(answer: string): string | null {
-  const text = answer.replace(/\r\n?/g, "\n").trim();
-  const found = fences(text).find((b) => b.lang.toLowerCase() === "mermaid" || MERMAID.test(b.code))?.code ?? (MERMAID.test(text) ? text : null);
-  return found?.trim() || null;
-}
-
-/** 答えの中の最初の表。無ければ null */
-export function tableOf(answer: string): string | null {
-  const lines = answer.replace(/\r\n?/g, "\n").split("\n");
-  const rule = lines.findIndex((l, i) => i > 0 && isTableRule(l) && /\|/.test(lines[i - 1] ?? ""));
-  if (rule < 0) return null;
-  let to = rule + 1;
-  while (/\|/.test(lines[to] ?? "")) to++;
-  return to > rule + 1 ? lines.slice(rule - 1, to).map((l) => l.trim()).join("\n") : null;
-}
 
 /** 答えの中の、このアプリのページへの URL を、本文に書くリンク（/p/ID）にする */
 export function localLinks(text: string, titleOf: (id: string) => string | undefined): string {

@@ -11,7 +11,7 @@ import { linkTo, shortLink } from "../note/pasteUrl";
 import { looksLikeTsv, tsvToMarkdown } from "../features/tables/domain/table";
 import { htmlToMarkdown, looksLikeRichHtml } from "./htmlToMarkdown";
 
-export let shiftHeld = false;
+let shiftHeld = false;
 addEventListener("keydown", (e) => (shiftHeld = e.shiftKey), true);
 addEventListener("keyup", (e) => (shiftHeld = e.shiftKey), true);
 
@@ -28,7 +28,7 @@ export function inCodeBlock(state: EditorState, pos: number) {
 }
 
 /** URL をそのまま書く所か（リンクのかっこの中、引用符の中、行内のコード、先頭のメタデータ） */
-export function inUrlPlace(state: EditorState, pos: number) {
+function inUrlPlace(state: EditorState, pos: number) {
   if (pos < (okfRange(state.doc)?.body ?? 0) || /(?:\]\(|["'<=`])$/.test(state.sliceDoc(Math.max(0, pos - 2), pos))) return true;
   for (let n: ReturnType<typeof syntaxTree>["topNode"] | null = syntaxTree(state).resolveInner(pos, -1); n; n = n.parent)
     if (/^(?:Link|Image|InlineCode|HTMLTag)$/.test(n.name) && pos > n.from && pos < n.to) return true;

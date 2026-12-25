@@ -151,7 +151,6 @@ describe("プロファイル", () => {
     expect((await b.call("PUT", "/api/me", { name: "佐藤" })).status).toBe(400);
     const members = (await (await a.call("GET", "/api/members")).json()) as { name: string; rank: string }[];
     expect(members.map((m) => [m.name, m.rank])).toEqual([["佐藤", ""], ["鈴木", "A"]]);
-    expect(await (await a.call("GET", "/api/names")).json()).toEqual(["佐藤", "鈴木"]); // まだ何も書いていない人も候補に出る
   });
 
   it("画像は本人が付け替え、ログインした全員に見える。変えると URL も変わる", async () => {

@@ -15,10 +15,6 @@ import { type Notice, type OutboxItem, hasUnsent, notify, pageChanged, state } f
 
 const POLL_MS = 60_000; // 合図は WebSocket で即時に届く。これは取りこぼし対策
 
-/** 読んだ確認（reads.ts）を取り直す合図。reads.ts がこのファイルを使うので、向こうから登録してもらう */
-let readsChanged = () => {};
-export const onReadsChanged = (fn: () => void) => void (readsChanged = fn);
-
 export async function boot() {
   const [pages, outbox, account, names, me, recent, mine, notices, opened, unseen] = await Promise.all([
     idb.getAll<Page>("pages"),
@@ -78,10 +74,8 @@ export async function boot() {
   setAccount(who);
   members().catch(() => {}); // つながらなければ、前に控えた分を使う
   await pull();
-  readsChanged();
   remote.live.connect({
     onChanged: pullChange,
-    onReads: () => readsChanged(),
     onPresence: (pageId, editors) => {
       state.presence.set(pageId, editors);
       notify();

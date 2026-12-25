@@ -9,7 +9,6 @@ import { Trash } from "../features/trash/Trash";
 import { openCalendar, Tasks } from "../features/tasks/Tasks";
 import { Decisions } from "../features/decisions/Decisions";
 import { Overview } from "../features/overview/Overview";
-import { Review } from "../features/review/Review";
 import { SaveStatus } from "./SaveStatus";
 import { Settings } from "../features/settings/Settings";
 import { CrashGuard } from "./Crash";
@@ -41,7 +40,7 @@ const ProfileScreen = lazy(() => import("../features/account/ProfileScreen").the
 const Members = lazy(() => import("../features/account/Members").then((m) => ({ default: m.Members })));
 const Timesheet = lazy(() => import("../features/evm/Timesheet").then((m) => ({ default: m.Timesheet })));
 const RecapPaste = lazy(() => import("../features/teams/RecapPaste").then((m) => ({ default: m.RecapPaste })));
-const SCREEN_TITLES: Record<string, string> = { "/ask": "ノートに質問する", "/minutes": "Teamsの要約から議事録を作る", "/tasks": "やること", "/timesheet": "実績の入力", "/decisions": "決定事項", "/review": "見直し", "/trash": "ゴミ箱", "/settings": "設定", "/profile": "プロファイル", "/members": "メンバー", "/help": "使い方" };
+const SCREEN_TITLES: Record<string, string> = { "/ask": "ノートに質問する", "/minutes": "Teamsの要約から議事録を作る", "/tasks": "やること", "/timesheet": "実績の入力", "/decisions": "決定事項", "/trash": "ゴミ箱", "/settings": "設定", "/profile": "プロファイル", "/members": "メンバー", "/help": "使い方" };
 
 /** どの画面からでも、検索欄に名前を打って呼べる操作 */
 function commands(): Command[] {
@@ -53,7 +52,6 @@ function commands(): Command[] {
     { label: "やることのカレンダー", keys: "calendar カレンダー かれんだー 予定 期限", run: openCalendar },
     to("実績の入力", "timesheet じっせき 工数 時間 作業時間 週次 実績表 EVM 工数管理", "/timesheet"),
     to("決定事項", "decision けってい 未決 みけつ 決まったこと", "/decisions"),
-    to("見直し", "review みなおし 古いページ", "/review"),
     to("使い方", "help つかいかた ヘルプ ショートカット", "/help"),
     to("EVM の用語の説明", "evm 用語集 ようご 指標 SPI CPI EAC PV EV AC BAC SV CV ETC VAC TCPI 工数管理表", "/help#evm"),
     to("プロファイル", "profile ぷろふぁいる プロフィール 名前を変える 画像 写真 アイコン 部署 役職 ランク パスワード ログアウト logout", "/profile"),
@@ -290,8 +288,6 @@ export function App() {
               <Tasks />
             ) : path === "/decisions" ? (
               <Decisions />
-            ) : path === "/review" ? (
-              <Review />
             ) : path === "/settings" ? (
               <Settings />
             ) : path === "/profile" ? (

@@ -8,7 +8,6 @@ import { renameLinks } from "../src/note/links";
 import { hasSteps, newRun, setRunTask, stampLine } from "../src/features/runs/domain/runs";
 import { embedText, readEmbed, sectionOf } from "../src/note/section";
 import { slidesOf } from "../src/features/slides/domain/slides";
-import { monthsLater, pageStale, withStale } from "../src/features/review/domain/stale";
 import { isRun, parseTasks, runSource } from "../shared/tasks";
 import { DEV_TEMPLATES } from "../src/features/templates/domain/devTemplates";
 import { markdownToHtml } from "../src/editor/copyHtml";
@@ -121,19 +120,11 @@ describe("差し込みと発表", () => {
   });
 });
 
-describe("カレンダーと見直し", () => {
+describe("カレンダー", () => {
   it("日曜始まりで月を並べる", () => {
     const w = monthWeeks(2026, 11);
     expect(w.map((x) => x.length)).toEqual([7, 7, 7, 7, 7]);
     expect([dayKey(w[0][0]), dayKey(w[4][6])]).toEqual(["2026-11-29", "2027-01-02"]);
     expect(monthWeeks(2026, 1)).toHaveLength(4);
-  });
-  it("見直す日だけを書き換える", () => {
-    const body = "---\ntype: 設計書\nstale_after: 2026-12-01\nstatus: stable\n---\nstale_after: 本文\n";
-    expect(dayKey(pageStale(body)!.at!)).toBe("2026-12-01");
-    expect(withStale(body, new Date(2027, 5, 24))).toBe(body.replace("2026-12-01", "2027-06-24"));
-    expect(pageStale("---\ntype: a\nstale_after: 来年\n---\n")).toEqual({ raw: "来年", at: null });
-    expect(pageStale("---\ntype: a\nstale_after: 2026-02-30\n---\n")!.at).toBeNull();
-    expect(dayKey(monthsLater(3, new Date(2026, 10, 30)))).toBe("2027-02-28");
   });
 });

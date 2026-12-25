@@ -15,7 +15,6 @@ import { newPage } from "../page/newPage";
 import { daysLeft, dueLabel, dueOf, withoutDue } from "../../../shared/due";
 import { openTasks } from "../tasks/Tasks";
 import { watchAction } from "../workspace/watch";
-import { TeamsTalks } from "../teams/TeamsTalks";
 
 const Digest = lazy(() => import("../copilot/Digest").then((m) => ({ default: m.Digest })));
 const FEW = 5;
@@ -153,7 +152,6 @@ export function Overview({ path }: { path: string }) {
           </a>
         )}
       />
-      <TeamsTalks folder={path} />
     </div>
   );
 }

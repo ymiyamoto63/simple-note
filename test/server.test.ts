@@ -91,11 +91,10 @@ describe("添付を完全に消す", () => {
     expect((await remove("..%2Fnotes.db")).status).toBe(404);
     expect((await remove(name)).status).toBe(204);
     expect((await app.request(url)).status).toBe(404);
-    expect(db.removedFiles("backup")).toEqual([name]);
-    expect(db.removedFiles("sharepoint")).toEqual([name]);
+    expect(db.removedFiles()).toEqual([name]);
     expect(await upload(app, "secret.xlsx")).toBe(url);
     expect((await app.request(url)).status).toBe(200);
-    expect(db.removedFiles("backup")).toEqual([]);
+    expect(db.removedFiles()).toEqual([]);
   });
 });
 

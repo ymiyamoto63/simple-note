@@ -4,7 +4,7 @@
  * データはこの端末の localStorage にだけ残る。
  */
 import { ancestors } from "../../shared/frontmatter";
-import type { Member, Page, ReadAsk, TrashItem, VersionMeta } from "../../shared/types";
+import type { Member, Page, TrashItem, VersionMeta } from "../../shared/types";
 import type { LiveHandlers, Remote, SaveResult } from "../store/remote/types";
 import { SAMPLE_PAGES } from "./samples";
 
@@ -13,7 +13,7 @@ const COLLEAGUE = "sato";
 const KEY = "light-notes-demo-v4";
 
 type File = { page: Page; trashed: number | null; versions: { id: string; title: string; body: string; author: string; at: number }[] };
-type Db = { files: Record<string, File>; n: number; reads?: ReadAsk[]; me?: Member; workspaces?: string[]; workspaceOrder?: [string, number][]; notebooks?: string[] };
+type Db = { files: Record<string, File>; n: number; me?: Member; workspaces?: string[]; workspaceOrder?: [string, number][]; notebooks?: string[] };
 
 function seed(): Db {
   const now = Date.now();
@@ -171,23 +171,6 @@ export const mockRemote: Remote = {
   async purge(id) {
     delete db.files[id];
     persist();
-  },
-  async reads() {
-    return db.reads ?? [];
-  },
-  async askRead(pageId, names) {
-    db.reads = (db.reads ?? []).filter((r) => r.pageId !== pageId);
-    if (names) db.reads.unshift({ pageId, by: me().name, at: Date.now(), names, reads: [] });
-    persist();
-    handlers?.onReads();
-  },
-  async markRead(pageId, on) {
-    const ask = db.reads?.find((r) => r.pageId === pageId);
-    if (!ask) return;
-    ask.reads = ask.reads.filter((r) => r.name !== me().name);
-    if (on) ask.reads.push({ name: me().name, at: Date.now() });
-    persist();
-    handlers?.onReads();
   },
   async versions(p): Promise<VersionMeta[]> {
     const f = db.files[p.id];
