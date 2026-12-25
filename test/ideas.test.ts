@@ -117,7 +117,7 @@ describe("差し込みと発表", () => {
   it("書いたタグは動かさない", () => {
     const html = markdownToHtml('<img src=x onerror=alert(1)>\n\n![a"b](/f/x.png)\n\n[x](javascript:alert(1))', "http://h", true)!;
     expect(html).not.toMatch(/onerror=|javascript:/);
-    expect(html).toContain('<img src="/f/x.png" alt="a&quot;b">');
+    expect(html).toContain('<img referrerpolicy="no-referrer" src="/f/x.png" alt="a&quot;b">');
   });
 });
 

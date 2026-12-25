@@ -60,7 +60,7 @@ export function markdownToHtml(text: string, origin = "", read = false): string 
         }
         const alt = src.slice(open.to, close.from);
         if (read && c.name === "Image") {
-          out += `<img src="${escape(slice(url))}" alt="${escape(imageName(alt))}"${imageWidth(alt) ? ` width="${imageWidth(alt)}"` : ""}>`;
+          out += `<img referrerpolicy="no-referrer" src="${escape(slice(url))}" alt="${escape(imageName(alt))}"${imageWidth(alt) ? ` width="${imageWidth(alt)}"` : ""}>`;
         }
         // 社内サーバーの画像は貼った先から読めないことがあるので、リンクにする
         else out += link(slice(url), c.name === "Image" ? `画像${imageName(alt) ? `（${escape(imageName(alt))}）` : ""}` : inline(c, open.to, close.from));
