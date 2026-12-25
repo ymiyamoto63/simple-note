@@ -231,3 +231,33 @@ test("検索欄から、使い方の EVM の用語を開ける", async ({ page }
   await expect(page.getByRole("button", { name: "EVM の用語" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator(".help li", { hasText: "EAC（完成時の見込み）" })).toBeVisible();
 });
+
+test("実績表に、時間 × 単価の金額と合計が出る", async ({ page }) => {
+  await login(page);
+  // ほかのテストの単価表に左右されないよう、ここだけの名前とランクを使う
+  const who = uniqueTitle("実績").replace(/\s/g, "");
+  await write(page, `${uniqueTitle("実績")} 単価表`, `| ランク | 単価(円/人時) |\n| --- | ---: |\n| ${who}級 | 8,000 |\n\n| 名前 | ランク |\n| --- | --- |\n| ${who} | ${who}級 |`);
+  await write(page, `実績表：${who}`, `| 週 | 工数管理表 | No | 作業 | 時間 |
+| --- | --- | --- | --- | ---: |
+| 2026-12-21 | [工数](/p/x1) | 1.1 | 要件定義 | 3.5 |
+| 2026-12-14 | [工数](/p/x1) | 1.2 | 基本設計 | 12 |
+| いつか | [工数](/p/x1) | 1.2 | 基本設計 | 1 |`);
+  await expect(page.locator(".cm-table th").last()).toHaveText("金額(円)");
+  await expect(page.locator(".cm-table tbody td.is-calc")).toHaveText(["28,000", "96,000", "—"]);
+  await expect(page.locator(".cm-table tfoot td.is-calc")).toHaveText("合計 124,000");
+  await expect(page.locator(".cm-pay-note")).toContainText("1時間 8,000円");
+  if (process.env.SHOT) await page.locator(".cm-table-wrap").screenshot({ path: process.env.SHOT });
+
+  await page.locator(".cm-table-wrap").hover();
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "CSV" }).click();
+  expect(readFileSync(await (await download).path(), "utf8")).toContain("要件定義,3.5,28000");
+  expect(await saved(page)).not.toContain("28,000"); // 本文は変わらない
+
+  // 時間を直すと、その場で計算し直す
+  await page.locator('.cm-table [data-r="1"][data-c="4"]').click();
+  await page.locator(".cm-cell-input").fill("5");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".cm-table tbody td.is-calc").first()).toHaveText("40,000");
+});

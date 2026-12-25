@@ -8,6 +8,7 @@ import { addDays, clean } from "../../schedule/domain/schedule";
 import { cellToText, isTableRule, splitRow } from "../../tables/domain/table";
 import { parseNum, plain } from "../../tables/domain/tableView";
 import { type EvmColumns, evmColumns, leavesOf, type Logged } from "./evm";
+import { rateFor, type Rates } from "./rates";
 
 /**
  * 実績表。題名が「実績表：名前」のページに、その人が週ごと・作業ごとにかけた時間を1行ずつ残す。
@@ -84,6 +85,19 @@ export function readSheet(page: Pick<Page, "id" | "title" | "body" | "createdAt"
   const { rows } = readRows(page.body.split("\n"), now);
   const entries = rows.flatMap((r) => (r.entry ? [{ ...r.entry, who, sheetId: page.id }] : []));
   return { pageId: page.id, who, createdAt: page.createdAt, entries, bad: rows.length - entries.length };
+}
+
+export type Pay = { /** 1時間の円。単価が分からなければ null */ yen: number | null; /** ランクが決まっていないので標準単価を使った */ standard: boolean; /** 表の中身の行 → 円。読めない行は入れない */ rows: Map<number, number> };
+/**
+ * 実績表の表1つ（source）の、行ごとの金額。実績表の表でなければ null。
+ * 単価の引き方は、工数管理表の実績の金額と同じ。足して合計が合うように、行ごとに円に丸める
+ */
+export function payOf(source: string, who: string, rates: Rates, now = new Date()): Pay | null {
+  const { rows, col } = readRows(source.split("\n"), now);
+  if (!col) return null;
+  const rate = rateFor(who, "人時", rates);
+  // 頭の2行は、見出しと区切り
+  return { yen: rate?.yen ?? null, standard: !!rate?.standard, rows: new Map(rate ? rows.flatMap((r) => (r.entry ? [[r.line - 2, Math.round(r.entry.hours * rate.yen)] as const] : [])) : []) };
 }
 
 const cache = new WeakMap<Page, Sheet | null>();
