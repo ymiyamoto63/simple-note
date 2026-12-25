@@ -1,0 +1,168 @@
+import { describe, expect, it } from "vitest";
+import type { Page } from "../shared/types";
+import { basisOf, basisText, evmColumns, evmTable, isMoneyIssue, levelOf, metrics, plannedShare, readEvm, totalOf } from "../src/features/evm/domain/evm";
+import { buildRates, rateFor, ratesOf, readSheet } from "../src/features/evm/domain/rates";
+import { pointsOf, recordChange, recordColumns } from "../src/features/evm/domain/record";
+import { splitRow } from "../src/features/tables/domain/table";
+
+const now = new Date(2026, 11, 25);
+const HEAD = ["No", "作業", "担当", "開始", "終了", "計画工数(人日)", "実績工数(人日)", "進捗"];
+const ROWS = [
+  ["1", "設計", "", "", "", "", "", ""],
+  ["1.1", "要件定義", "佐藤", "12/7", "12/11", "10", "11", "100%"],
+  ["1.2", "基本設計", "鈴木", "12/14", "12/25", "20", "18人日", "80%"],
+  ["2", "開発", "", "", "", "", "", ""],
+  ["2.1", "実装", "田中", "12/21", "1/15", "30", "7", "20%"],
+];
+// 単価はすべて架空の値
+const SHEET = `| ランク | 単価 |
+| --- | ---: |
+| 標準単価 | ￥1,000,000 |
+| A1/B1 | ¥1,200,000 |
+| C | 80万円 |
+
+1人月：20人日
+
+| 名前 | ランク | 個別の単価 |
+| --- | --- | ---: |
+| 佐藤 太郎 | B1 | |
+| 鈴木 | C | 1,400,000 |
+| 田中 | C | |
+| 高橋 | | |`;
+const rates = buildRates([readSheet({ id: "R", body: SHEET })]);
+const col = evmColumns(HEAD)!;
+const read = (rows: string[][], c = col) => readEvm(rows, c, now, rates, now);
+
+describe("工数管理表", () => {
+  it("予定表の列に、計画工数・実績工数・進捗がそろった表だけを扱う", () => {
+    expect(col).toMatchObject({ plan: 5, actual: 6, unit: "人日", mixed: false });
+    expect(evmColumns(["作業", "予定開始", "予定終了", "予定工数（人時）", "実工数", "進捗"])).toMatchObject({ start: 1, end: 2, plan: 3, actual: 4, unit: "人時" });
+    expect(evmColumns(["作業", "開始", "終了", "計画工数(人日)", "実績工数(h)", "進捗"])).toMatchObject({ mixed: true });
+    expect(evmColumns(["作業", "開始", "終了", "進捗"])).toBeNull();
+    expect(evmColumns(["作業", "開始", "終了", "計画工数", "実績工数"])).toBeNull();
+    expect(evmColumns(splitRow(evmTable().split("\n")[0]))).not.toBeNull();
+  });
+
+  it("要件の計算例と同じ値になる", () => {
+    const rows = read(ROWS);
+    const m = metrics(totalOf(rows, false));
+    expect(m).toMatchObject({ bac: 60, pv: 40, ev: 32, ac: 36, sv: -8, cv: -4, spi: 0.8 });
+    expect(m.cpi).toBeCloseTo(0.889, 3);
+    expect(m.eac).toBeCloseTo(67.5);
+    expect(m.etc).toBeCloseTo(31.5);
+    expect(m.vac).toBeCloseTo(-7.5);
+    expect(m.tcpi).toBeCloseTo(28 / 24);
+    expect(rows[0]).toMatchObject({ kind: "group", effort: { bac: 30, pv: 30, ev: 26, ac: 29 } });
+    expect(rows.every((r) => r.issues.length === 0)).toBe(true);
+  });
+
+  it("金額は、作業ごとに担当の単価を掛けてから足す", () => {
+    const rows = read(ROWS);
+    // 1人日あたり 佐藤 6万、鈴木 7万（個別）、田中 4万
+    expect(totalOf(rows, true)).toEqual({ bac: 3_200_000, pv: 2_400_000, ev: 1_960_000, ac: 2_200_000 });
+    expect(rows[3].money?.bac).toBe(1_200_000);
+  });
+
+  it("PV は営業日で等分する。土日・祝日・年末年始は数えない", () => {
+    const d = (m: number, day: number, y = 2026) => new Date(y, m - 1, day);
+    expect(plannedShare(d(12, 21), d(1, 15, 2027), d(12, 25))).toBeCloseTo(5 / 15);
+    expect(plannedShare(d(12, 21), d(1, 15, 2027), d(1, 3, 2027))).toBeCloseTo(6 / 15);
+    expect(plannedShare(d(12, 21), d(12, 25), d(12, 20))).toBe(0);
+    expect(plannedShare(d(12, 21), d(12, 25), d(12, 25))).toBe(1);
+    expect(plannedShare(d(12, 26), d(12, 27), d(12, 26))).toBe(0.5); // 土日だけ
+    expect(plannedShare(d(1, 1), d(12, 31, 9999), d(12, 25))).toBeLessThan(0.001);
+  });
+
+  it("計算に入らない行や、読めない値を黙って飛ばさない", () => {
+    const of = (...cells: string[]) => read([["", "A", "佐藤", ...cells]])[0].issues;
+    expect(of("", "", "5", "", "")).toEqual(["noDate"]);
+    expect(of("12/9", "2026-12-1", "5", "", "")).toEqual(["badDate"]);
+    expect(of("12/1", "12/9", "", "3", "10%")).toEqual(["noPlan"]);
+    expect(of("12/1", "12/9", "5", "3", "")).toEqual(["noProgress"]);
+    expect(of("12/1", "12/9", "5", "3", "半分")).toEqual(["badProgress"]);
+    expect(of("12/1", "12/9", "未定", "", "")).toEqual(["badEffort"]);
+    expect(of("12/1", "12/9", "8h", "", "")).toEqual(["badEffort"]); // 表の単位は人日
+    const both = read([["1", "親", "", "", "", "99", "99", ""], ["1.1", "子", "佐藤", "12/1", "12/9", "5", "1", "50%"]]);
+    expect(both[0].issues).toEqual(["both"]);
+    expect(totalOf(both, false)).toMatchObject({ bac: 5, ac: 1 });
+  });
+
+  it("番号が無ければ、次の見出しまでをまとめる。空の行は数えない", () => {
+    const rows = read([["", "設計", "", "", "", "", "", ""], ["", "A", "", "12/1", "12/2", "3", "", ""], ["", "", "", "", "", "", "", ""], ["", "開発", "", "", "", "", "", ""], ["", "B", "", "12/1", "12/2", "4", "", ""]]);
+    expect(rows.map((r) => r.kind)).toEqual(["group", "task", null, "group", "task"]);
+    expect(rows.map((r) => r.effort.bac)).toEqual([3, 3, 0, 4, 4]);
+  });
+
+  it("割れない指標は出さない", () => {
+    expect(metrics({ bac: 10, pv: 0, ev: 0, ac: 0 })).toMatchObject({ spi: null, cpi: null, eac: null, vac: null, tcpi: 1 });
+    expect(metrics({ bac: 10, pv: 10, ev: 0, ac: 12 })).toMatchObject({ spi: 0, cpi: 0, eac: null, tcpi: null });
+    expect([1, 0.996, 0.99, 0.9, 0.89, null].map(levelOf)).toEqual(["", "", "warn", "warn", "bad", ""]);
+  });
+
+  it("基準日の行を読む。読めなければ今日にして知らせる", () => {
+    expect(basisText("**基準日**：2026-12-18")).toBe("2026-12-18");
+    expect(basisText("次の基準日は未定")).toBeNull();
+    expect(basisOf("12/18", now)).toEqual({ day: new Date(2026, 11, 18), bad: false });
+    expect(basisOf("来週", now)).toEqual({ day: now, bad: true });
+    expect(basisOf(null, now)).toEqual({ day: now, bad: false });
+  });
+});
+
+describe("単価表", () => {
+  const yen = (who: string, unit: "人日" | "人時" | "人月" = "人月") => rateFor(who, unit, rates);
+  it("ランクの単価を使い、個別の単価を先に見る。決まっていなければ標準単価", () => {
+    expect(yen("佐藤太郎")).toEqual({ yen: 1_200_000, standard: false }); // A1/B1 の行
+    expect(yen("@佐藤さん")?.yen).toBe(1_200_000);
+    expect(yen("鈴木")?.yen).toBe(1_400_000);
+    expect(yen("田中")?.yen).toBe(800_000);
+    for (const who of ["", "高橋", "知らない人"]) expect(yen(who)).toEqual({ yen: 1_000_000, standard: true });
+    expect(yen("佐藤、鈴木")).toBeNull();
+  });
+  it("人日・人時へ換算する。換算の値はページに書ける", () => {
+    expect(yen("田中", "人日")?.yen).toBe(40_000);
+    expect(yen("田中", "人時")?.yen).toBe(5000);
+    const r = buildRates([readSheet({ id: "R", body: "- 1人月 = 18人日\n- 1人日は 7.5 時間\n\n| ランク | 単価(万円/人日) |\n|---|---|\n| 標準 | 5 |" })]);
+    expect([r.monthDays, r.dayHours]).toEqual([18, 7.5]);
+    expect(rateFor("", "人月", r)?.yen).toBe(900_000);
+  });
+  it("題名が「単価表」で終わるページだけを読む。無ければ金額の行に知らせる", () => {
+    const page = (id: string, title: string, folder: string | null = null) => ({ id, title, folder, body: SHEET }) as Page;
+    expect(ratesOf([page("1", "ランク単価表"), page("2", "単価表の話"), page("3", "単価表", "テンプレート")], "テンプレート").pageIds).toEqual(["1"]);
+    const none = readEvm(ROWS, col, now, buildRates([]), now);
+    expect(none.flatMap((r) => r.issues)).toEqual(["noRate", "noRate", "noRate"]);
+    expect(isMoneyIssue("noRate")).toBe(true);
+  });
+});
+
+describe("推移の記録", () => {
+  const table = [HEAD, HEAD.map(() => "---"), ...ROWS].map((r) => `| ${r.join(" | ")} |`);
+  const effort = { bac: 60, pv: 40, ev: 32, ac: 36.005 };
+  const apply = (lines: string[], end: number, day: number, money = true) => {
+    const c = recordChange(lines, end, { day: new Date(2026, 11, day), unit: "人日", effort, money: money ? { bac: 3e6, pv: 2e6, ev: 1e6, ac: 1.5e6 } : null });
+    return lines.toSpliced(c.at, c.remove, ...c.insert);
+  };
+  it("表が無ければ下に作り、次からは日付の順に足す。同じ日は書き直す", () => {
+    const end = table.length - 1;
+    let lines = apply([...table, "", "後の文"], end, 18);
+    expect(lines.slice(end + 1)).toEqual(["", "**推移の記録**", "", expect.stringContaining("| 基準日 | BAC(人日) |"), expect.any(String), "| 2026-12-18 | 60 | 40 | 32 | 36.01 | 3,000,000 | 2,000,000 | 1,000,000 | 1,500,000 |", "", "後の文"]);
+    lines = apply(lines, end, 25, false);
+    lines = apply(lines, end, 11);
+    lines = apply(lines, end, 18, false);
+    const rec = lines.filter((l) => l.startsWith("| 2026"));
+    expect(rec.map((l) => l.slice(2, 12))).toEqual(["2026-12-11", "2026-12-18", "2026-12-25"]);
+    expect(rec[1]).toBe("| 2026-12-18 | 60 | 40 | 32 | 36.01 |  |  |  |  |");
+    const cols = recordColumns(splitRow(lines[end + 4]))!;
+    const rows = rec.map(splitRow);
+    expect(pointsOf(rows, cols, false, now)).toHaveLength(3);
+    expect(pointsOf(rows, cols, true, now).map((p) => p.ev)).toEqual([1e6]);
+  });
+  it("次の工数管理表の下の記録には足さない", () => {
+    const second = apply([...table, ""], table.length - 1, 18);
+    const lines = [...table, "", ...second];
+    expect(recordChange(lines, table.length - 1, { day: now, unit: "人日", effort, money: null }).at).toBe(table.length);
+  });
+  it("ほかの表を記録とみなさない", () => {
+    expect(recordColumns(["基準日", "内容"])).toBeNull();
+    expect(recordColumns(["PV", "EV", "AC"])).toBeNull();
+  });
+});

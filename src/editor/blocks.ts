@@ -1,7 +1,8 @@
 import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
-import { type EditorState, type Range, StateField } from "@codemirror/state";
+import { type EditorState, type Range, StateField, type Text } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, keymap } from "@codemirror/view";
 import { MermaidWidget } from "../features/diagrams/editor/mermaidWidget";
+import { basisText, evmColumns } from "../features/evm/domain/evm";
 import { splitRow } from "../features/tables/domain/table";
 import { tableEditing } from "../features/tables/editor/tableEdit";
 import { tableTab } from "../features/tables/editor/tableTab";
@@ -16,6 +17,16 @@ import { cursorPlaced, EmptyBlock, findToggles, flipToggle, hideRaw, isOpen, loa
  * 複数行にまたがる描画（トグル・表・Mermaid・差し込み）をまとめて並べる。ブロック置換は StateField から出す必要がある。
  * どれもカーソルが中に入ると生の Markdown に戻る。それぞれの描き方は toggles.ts と、各機能の editor/ にある。
  */
+
+/** 工数管理表の基準日。表より上で、一番近い「基準日：」の行 */
+function basisAbove(doc: Text, pos: number): string | null {
+  for (let n = doc.lineAt(pos).number - 1; n > 0; n--) {
+    const { text } = doc.line(n);
+    const found = text.includes("基準日") ? basisText(text) : null;
+    if (found) return found;
+  }
+  return null;
+}
 
 type Blocks = { deco: DecorationSet; atomic: DecorationSet; toggles: Toggle[] };
 
@@ -61,13 +72,14 @@ function compute(state: EditorState): Blocks {
     from: body,
     enter: (node) => {
       if (node.name === "Table") {
-        const header = splitRow(doc.lineAt(node.from).text).join("|");
+        const heads = splitRow(doc.lineAt(node.from).text);
+        const header = heads.join("|");
         const nth = sameHeader.get(header) ?? 0;
         sameHeader.set(header, nth + 1);
         const from = doc.lineAt(node.from).from;
         const to = doc.lineAt(node.to).to;
         if (isCollapsed(from)) return false;
-        if (!inside(from, to)) out.push(Decoration.replace({ widget: new TableWidget(doc.sliceString(from, to), from, to, marksIn(state, from, to), `${header}#${nth}`), block: true }).range(from, to));
+        if (!inside(from, to)) out.push(Decoration.replace({ widget: new TableWidget(doc.sliceString(from, to), from, to, marksIn(state, from, to), `${header}#${nth}`, evmColumns(heads) && basisAbove(doc, from)), block: true }).range(from, to));
         return false;
       }
       if (node.name === "Paragraph" && node.node.parent?.name === "Document") {

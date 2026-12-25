@@ -62,6 +62,7 @@ import { ImageView } from "../files/ImageView";
 import { canDraw, ImageEdit } from "../files/ImageEdit";
 import { ReadBar } from "../reads/ReadBar";
 import { SlideView } from "../slides/SlideView";
+import { ratesOf } from "../evm/domain/rates";
 import { glossaryOf } from "../glossary/domain/glossary";
 import { DiagramView } from "../diagrams/DiagramView";
 import { lightForNow } from "../../kit/theme";
@@ -157,6 +158,7 @@ export function PageView({ id }: { id: string }) {
         openImage: (url, alt, src) => setImage({ url, alt, src }),
         me: () => state.me,
         glossary: () => glossaryOf(state.pages.values(), TEMPLATE_FOLDER),
+        rates: () => ratesOf(state.pages.values(), TEMPLATE_FOLDER),
         watchPage: subscribePage,
         openDiagram: setDiagram,
         openPdf: (url, name) => setPdf({ url, name }),

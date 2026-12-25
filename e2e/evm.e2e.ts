@@ -1,0 +1,98 @@
+import { readFileSync } from "node:fs";
+import { expect, test, type Page } from "@playwright/test";
+import { createFromPalette, editor, login, uniqueTitle, waitSaved } from "./helpers.ts";
+
+const TABLE = `基準日：2026-12-25
+
+| No | 作業 | 担当 | 開始 | 終了 | 計画工数(人日) | 実績工数(人日) | 進捗 |
+| --- | --- | --- | --- | --- | ---: | ---: | ---: |
+| 1 | 設計 |  |  |  |  |  |  |
+| 1.1 | 要件定義 | 佐藤 | 2026-12-07 | 2026-12-11 | 10 | 11 | 100% |
+| 1.2 | 基本設計 | 鈴木 | 2026-12-14 | 2026-12-25 | 20 | 18 | 80% |
+| 2 | 開発 |  |  |  |  |  |  |
+| 2.1 | 実装 | 田中 | 2026-12-21 | 2027-01-15 | 30 | 7 | 20% |`;
+// 単価は架空の値
+const RATES = `| ランク | 単価 |
+| --- | ---: |
+| 標準単価 | 1,000,000 |
+| A | 1,200,000 |
+
+| 名前 | ランク |
+| --- | --- |
+| 佐藤 | A |`;
+
+const saved = (page: Page) => page.evaluate(`fetch("/api/pages").then((r) => r.json()).then((d) => d.pages.find((p) => location.pathname.endsWith(p.id)).body)`) as Promise<string>;
+async function write(page: Page, title: string, text: string) {
+  await createFromPalette(page, title);
+  await editor(page).click();
+  await page.keyboard.press("Control+End");
+  await page.evaluate(`(() => {
+    const dt = new DataTransfer();
+    dt.setData("text/plain", ${JSON.stringify(`${text}\n\n後の文`)});
+    document.querySelector(".cm-content").dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
+  })()`);
+  await waitSaved(page);
+}
+
+test("工数管理表に EVM の指標が出て、金額に切り替え、推移を記録できる", async ({ page }) => {
+  await login(page);
+  await write(page, `${uniqueTitle("e2e")} 単価表`, RATES);
+  await write(page, uniqueTitle("工数"), TABLE);
+  const band = page.locator(".cm-evm");
+  const tile = (key: string) => band.locator(".cm-evm-tile", { has: page.getByText(key, { exact: true }) }).locator("b");
+  await expect(tile("SPI")).toHaveText("▼ 0.80");
+  await expect(tile("CPI")).toHaveText("▼ 0.89");
+  await expect(tile("EAC")).toHaveText("67.5");
+  await expect(page.locator(".cm-table tr.is-group").first()).toContainText("87%");
+
+  // 絞り込むと、その行だけの指標になる
+  await page.locator(".cm-table").hover();
+  await page.getByRole("button", { name: "絞り込み" }).click();
+  await page.keyboard.type("担当:佐藤");
+  await expect(band).toContainText("絞り込み中");
+  await expect(tile("SPI")).toHaveText("1.00");
+  await page.keyboard.press("Escape");
+
+  await band.getByRole("button", { name: "金額" }).click();
+  await expect(tile("EAC")).not.toHaveText("67.5");
+  await expect(band.locator(".cm-evm-notes")).toContainText("標準単価で計算しています：基本設計、実装");
+
+  // CSV には、計算した列も入る
+  await page.locator(".cm-table").first().hover();
+  const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "CSV" }).click()]);
+  const csv = readFileSync(await file.path(), "utf8").split("\r\n");
+  expect(csv[0]).toContain("進捗,SPI,CPI,BAC(円)");
+  expect(csv[2]).toBe("1.1,要件定義,佐藤,2026-12-07,2026-12-11,10,11,100%,1,0.91,600000,660000,600000,600000,0,-60000");
+
+  // 書きかけのセルも反映してから記録し、同じ基準日なら1行のまま
+  await page.locator('.cm-table [data-r="5"][data-c="6"]').click();
+  await page.keyboard.type("8");
+  await band.getByRole("button", { name: "この時点を記録" }).click();
+  await waitSaved(page);
+  await expect.poll(() => saved(page)).toMatch(/\*\*推移の記録\*\*\n\n\| 基準日 .*\n.*\n\| 2026-12-25 \| 60 \| 40 \| 32 \| 37 \| 3,100,000 /);
+  await band.getByRole("button", { name: "この時点を記録" }).click();
+  await waitSaved(page);
+  expect((await saved(page)).match(/^\| 2026-12-25/gm)).toHaveLength(1);
+  await expect(page.locator(".cm-trend")).toContainText("記録が2回分になると");
+
+  // 基準日の行を変えると計算し直し、次の記録でグラフになる
+  await page.locator(".cm-line", { hasText: "基準日：" }).click();
+  await page.keyboard.press("End");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.type("18");
+  await expect(band).toContainText("12/18");
+  await band.getByRole("button", { name: "この時点を記録" }).click();
+  await expect(page.locator(".cm-trend-line")).toHaveCount(3);
+});
+
+test("/工数 でひな形が入り、最初の作業の名前から直せる", async ({ page }) => {
+  await login(page);
+  await createFromPalette(page, uniqueTitle("工数のひな形"));
+  await editor(page).click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type("\n/工数");
+  await page.locator(".cm-tooltip-autocomplete li", { hasText: "工数管理表" }).click();
+  await expect(page.locator(".cm-cell-input")).toHaveValue("要件定義");
+  await expect(page.locator(".cm-evm")).toBeVisible();
+});

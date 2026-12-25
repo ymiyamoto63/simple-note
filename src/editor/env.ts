@@ -2,6 +2,7 @@ import { type EditorState, Facet } from "@codemirror/state";
 import type { Page } from "../../shared/types";
 import type { PanelKind } from "../features/copilot/domain/panels";
 import type { CopilotPrompt } from "../features/copilot/domain/prompts";
+import type { Rates } from "../features/evm/domain/rates";
 import type { Glossary } from "../features/glossary/domain/glossary";
 
 /** エディタから外の世界（ページ一覧・遷移・アップロード）に触るための窓口 */
@@ -21,6 +22,8 @@ export type EditorEnv = {
   me: () => string;
   /** 今の用語集 */
   glossary: () => Glossary;
+  /** 今の単価表 */
+  rates: () => Rates;
   /** ほかのページが変わったら知らせる（差し込みの描き直し） */
   watchPage: (id: string, fn: () => void) => () => void;
   /** 画像を大きく出す。src は本文に書いてある URL */
