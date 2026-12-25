@@ -171,12 +171,18 @@ function move(view: EditorView, dr: number, dc: number, wrapRow = false) {
   if (!cell || !wrap) return false;
   const rows = [...new Set([...wrap.querySelectorAll<HTMLElement>("[data-r]")].map((c) => Number(c.dataset.r)))];
   const cols = wrap.querySelectorAll('[data-r="0"]').length;
-  let r = rows.indexOf(Number(cell.dataset.r)) + dr;
-  let c = Number(cell.dataset.c) + dc;
-  if (wrapRow && c >= cols) [r, c] = [r + 1, 0];
-  if (wrapRow && c < 0) [r, c] = [r - 1, cols - 1];
-  const row = rows[r];
-  if (row === undefined || c < 0 || c >= cols) return false;
+  let r = rows.indexOf(Number(cell.dataset.r));
+  let c = Number(cell.dataset.c);
+  let row: number | undefined;
+  do {
+    r += dr;
+    c += dc;
+    if (wrapRow && c >= cols) [r, c] = [r + 1, 0];
+    if (wrapRow && c < 0) [r, c] = [r - 1, cols - 1];
+    row = rows[r];
+    if (row === undefined || c < 0 || c >= cols) return false;
+    // 自動で出しているセルは飛ばす
+  } while (wrap.querySelector(`[data-r="${row}"][data-c="${c}"][data-auto]`));
   const line = toLine(view.state.doc.lineAt(tableFrom(wrap)).number, row);
   const scroll = scroller(wrap).scrollLeft;
   finishCell(view); // セルの書き換えでは行は増減しない

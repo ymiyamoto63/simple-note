@@ -65,7 +65,7 @@ export const ISSUE_TEXT: Record<Issue, string> = {
   badActualDate: "実績の日付を読めないか、終了が開始より前です（指標には影響しません）",
   notDone: "実績終了があるのに、進捗が 100% ではありません（進捗のとおりに計算）",
   noPlan: "計画工数が無いのに、実績工数があります",
-  both: "下の作業にも工数があるので、この行の工数は数えていません",
+  both: "下の作業をまとめる行なので、書いてある日付・工数・進捗は使っていません（下の作業から出しています。消してかまいません）",
   noProgress: "実績工数があるのに、進捗が空です（0% として計算）",
   handActual: "各人の実績表の合計を使っています（この表に書いてある実績工数は使っていません）",
   noRate: "単価が分からないので、金額に入れていません（担当は1行に1人）",
@@ -84,7 +84,25 @@ export type EvmRow = {
   money: Sums | null;
   /** 各人の実績表から集めた時間。入力した人がいなければ null */
   logged: Logged[] | null;
+  /** 担当。空なら、上のまとめの行から引き継ぐ */
+  who: string;
+  /** 担当を引き継いだ、まとめの行の名前。自分の行に書いてあるか、だれもいなければ空 */
+  whoFrom: string;
+  /** まとめの行だけ。下の作業の数と期間、下に作業を足す時の場所と番号 */
+  group: Group | null;
+  /** 上にあるまとめの行。遠い方から */
+  parents: number[];
   issues: Issue[];
+};
+export type Group = {
+  count: number;
+  start: Date | null;
+  end: Date | null;
+  doneStart: Date | null;
+  /** 下の作業が全部終わった時だけ */
+  doneEnd: Date | null;
+  /** この下に作業を足せる所。さらに下のまとめの行にだけ作業がある時は null。row は、この行の後ろに足す */
+  add: { row: number; no: string } | null;
 };
 
 const offCache = new Map<number, boolean>();
@@ -135,18 +153,53 @@ function outline(rows: string[][], col: EvmColumns) {
     for (let j = i + 1; j < read.length && !isHead(j); j++) out.push(j);
     return out;
   });
-  return { read, under };
+  const parents = read.map((_r, i) => under.flatMap((u, j) => (u.includes(i) ? [j] : [])).sort((a, b) => (under[b]?.length ?? 0) - (under[a]?.length ?? 0)));
+  // 担当が空なら、一番近い、担当のあるまとめの行から
+  const owners = rows.map((row, i) => {
+    if (at(row, col.who)) return { who: row[col.who] ?? "", from: "" };
+    const j = parents[i]?.filter((p) => at(rows[p] ?? [], col.who)).at(-1);
+    return j === undefined ? { who: "", from: "" } : { who: rows[j]?.[col.who] ?? "", from: read[j]?.name ?? "" };
+  });
+  return { read, under, parents, owners };
 }
 
-/** 時間を入れられる行（下の作業をまとめる行と、空の行を除く）。path は上の段からの名前 */
-export function leavesOf(rows: string[][], col: EvmColumns): { row: number; path: string[] }[] {
-  const { read, under } = outline(rows, col);
-  return read.flatMap((r, i) => (r.name && !under[i]?.length ? [{ row: i, path: [...read.flatMap((g, j) => (under[j]?.includes(i) ? [g.name] : [])), r.name] }] : []));
+/** まとめの行では下の作業から出すので、入れても使わない列 */
+export const autoColumns = (col: EvmColumns) => [col.start, col.end, col.doneStart, col.doneEnd, col.plan, col.actual, col.progress].filter((c) => c >= 0);
+
+const edge = (days: (Date | null)[], last: boolean) => days.reduce((a, d) => (!a || (d && (last ? d > a : d < a)) ? d : a), null);
+
+function groupOf(i: number, rows: string[][], col: EvmColumns, { read, under, parents }: ReturnType<typeof outline>, now: Date): Group {
+  const members = (under[i] ?? []).filter((j) => read[j]?.name);
+  const leaves = members.filter((j) => !under[j]?.length);
+  const spans = (a: number, b: number, wrap: boolean) => leaves.map((j) => readSpan(at(rows[j] ?? [], a), at(rows[j] ?? [], b), now, wrap));
+  const plan = spans(col.start, col.end, true).filter((s) => !s.bad);
+  const done = spans(col.doneStart, col.doneEnd, false);
+  const good = done.filter((s) => !s.bad);
+  const children = members.filter((j) => parents[j]?.at(-1) === i);
+  const no = read[i]?.no ?? "";
+  // 今ある番号の続き（1.1、1.2 の次は 1.3）
+  const last = Math.max(0, ...children.map((j) => Number(/\d+$/.exec(read[j]?.no ?? "")?.[0] ?? 0)));
+  const mark = children.some((j) => read[j]?.no.startsWith(`${no}-`)) ? "-" : ".";
+  return {
+    count: leaves.length,
+    start: edge(plan.map((s) => s.from ?? s.to), false),
+    end: edge(plan.map((s) => s.to ?? s.from), true),
+    doneStart: edge(good.map((s) => s.from ?? s.to), false),
+    doneEnd: done.length && done.every((s) => s.to && !s.bad) ? edge(done.map((s) => s.to), true) : null,
+    add: children.some((j) => !under[j]?.length) ? { row: Math.max(...members), no: numberDepth(no) === null ? "" : `${no}${mark}${last + 1}` } : null,
+  };
+}
+
+/** 時間を入れられる行（下の作業をまとめる行と、空の行を除く）。path は上の段からの名前、who は引き継いだ物も含む担当 */
+export function leavesOf(rows: string[][], col: EvmColumns): { row: number; path: string[]; who: string }[] {
+  const { read, under, owners } = outline(rows, col);
+  return read.flatMap((r, i) => (r.name && !under[i]?.length ? [{ row: i, path: [...read.flatMap((g, j) => (under[j]?.includes(i) ? [g.name] : [])), r.name], who: owners[i]?.who ?? "" }] : []));
 }
 
 /** rows は表の中身の行。返す配列も同じ並び。logged は、行 → 各人の実績表の時間 */
 export function readEvm(rows: string[][], col: EvmColumns, basis: Date, rates: Rates, now = new Date(), logged: Map<number, Logged[]> = new Map()): EvmRow[] {
-  const { read: heads, under } = outline(rows, col);
+  const lines = outline(rows, col);
+  const { read: heads, under, parents, owners } = lines;
   const read = rows.map((row, i) => {
     const issues: Issue[] = [];
     const effort = (c: number) => {
@@ -165,10 +218,11 @@ export function readEvm(rows: string[][], col: EvmColumns, basis: Date, rates: R
   const out = read.map((r, i): EvmRow => {
     const { issues } = r;
     const log = logged.get(i) ?? null;
-    const base = { name: r.name || "（名前なし）", issues, logged: log };
+    const { who, from: whoFrom } = owners[i] ?? { who: "", from: "" };
+    const base = { name: r.name || "（名前なし）", issues, logged: log, who, whoFrom, group: null, parents: parents[i] ?? [] };
     if (under[i]?.length) {
-      if (r.hasEffort) issues.splice(0, issues.length, "both");
-      return { ...base, kind: "group", effort: ZERO, money: null };
+      issues.splice(0, issues.length, ...(autoColumns(col).some((c) => at(r.row, c)) ? (["both"] as const) : []));
+      return { ...base, group: groupOf(i, rows, col, lines, now), kind: "group", effort: ZERO, money: null };
     }
     if (!r.dated && !r.hasEffort && !log) return { ...base, kind: null, effort: ZERO, money: null };
     const span = readSpan(at(r.row, col.start), at(r.row, col.end), now);
@@ -191,7 +245,7 @@ export function readEvm(rows: string[][], col: EvmColumns, basis: Date, rates: R
     const effort: Sums = { bac: plan, pv: !span.bad && from && to ? plan * plannedShare(from, to, basis) : 0, ev: (plan * (progress ?? 0)) / 100, ac };
     let money: Sums | null = ZERO;
     if (plan || ac) {
-      const rate = rateFor(r.row[col.who] ?? "", col.unit, rates);
+      const rate = rateFor(who, col.unit, rates);
       // 実績は、担当ではなく、時間を入れた人の単価で
       const spent = log?.map((x) => ({ rate: rateFor(x.who, "人時", rates), hours: x.hours }));
       const used = [...(plan || !spent ? [rate] : []), ...(spent ?? []).map((x) => x.rate)];

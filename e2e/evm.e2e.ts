@@ -156,3 +156,60 @@ test("各人が週ごとに入れた時間の合計が、工数管理表の実�
   await expect(page.locator(".timesheet-lost")).toHaveCount(0);
   await expect(book.getByLabel("要求定義 の時間")).toBeVisible();
 });
+
+test("まとめの行は帯になり、担当を引き継ぎ、折りたたみと作業の追加ができる", async ({ page }) => {
+  await login(page);
+  const me = "テスト";
+  const title = uniqueTitle("工数のまとめ");
+  await write(page, title, `| No | 作業 | 担当 | 開始 | 終了 | 計画工数 | 実績工数 | 進捗 |
+| --- | --- | --- | --- | --- | ---: | ---: | ---: |
+| 1 | 設計 | ${me} | 2026-11-01 | | | | |
+| 1.1 | 要件定義 | | 2026-12-25 | 2026-12-31 | 5 | | 0% |
+| 1.2 | 基本設計 | | 2027-01-01 | 2027-01-10 | 8 | | 0% |
+| 2 | 開発 | | | | | | |
+| 2.1 | 実装 | | 2027-01-11 | 2027-02-01 | 15 | | 0% |`);
+  const cell = (r: number, c: number) => page.locator(`.cm-table [data-r="${r}"][data-c="${c}"]`);
+  await expect(cell(1, 3)).toHaveText("12/25");
+  await expect(cell(1, 4)).toHaveText("1/10");
+  await expect(cell(2, 2)).toHaveText(me);
+  await expect(cell(5, 2)).toHaveText("");
+  await expect(page.locator(".cm-evm-notes")).toContainText("使っていません（下の作業から出しています。消してかまいません）：設計");
+
+  // 書いてある日付は消せて、空の所は押しても入れられない。Enter と Tab は飛ばす
+  await cell(1, 3).click();
+  await expect(page.locator(".cm-cell-input")).toHaveValue("2026-11-01");
+  await page.keyboard.press("Control+A");
+  await page.keyboard.press("Delete");
+  await page.keyboard.press("Enter");
+  await expect(cell(2, 3).locator("textarea")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".cm-evm-notes")).toHaveCount(0);
+  await cell(1, 3).click();
+  await expect(page.locator(".toast")).toContainText("下の作業から自動で出ます");
+  await expect(page.locator(".cm-cell-input")).toHaveCount(0);
+  await cell(3, 3).click();
+  await page.keyboard.press("Enter");
+  await expect(cell(5, 3).locator("textarea")).toBeFocused();
+  await page.keyboard.press("Escape");
+
+  // 折りたたんでも合計は変わらない
+  const bac = page.locator(".cm-table tfoot td").nth(5);
+  await page.getByRole("button", { name: "設計：下の作業を隠す" }).click();
+  await expect(cell(2, 1)).toHaveCount(0);
+  await expect(cell(5, 1)).toBeVisible();
+  await expect(bac).toHaveText("28");
+  await page.getByRole("button", { name: "設計：下の作業を出す" }).click();
+
+  // 次の番号の行が、まとめの行の最後に入る
+  await page.getByRole("button", { name: "設計に作業を足す" }).click();
+  await page.keyboard.type("レビュー");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
+  await waitSaved(page);
+  expect(await saved(page)).toMatch(/基本設計.*\n\| 1\.3 \| レビュー \|.*\n\| 2 \| 開発/);
+
+  await page.getByRole("button", { name: "自分の実績を入れる" }).click();
+  const book = page.locator("section", { has: page.getByRole("link", { name: title }) });
+  await expect(book.getByLabel("要件定義 の時間")).toBeVisible();
+  await expect(book.getByLabel("実装 の時間")).toHaveCount(0);
+});

@@ -134,11 +134,12 @@ export function evmTables(body: string): { line: number; col: EvmColumns; rows: 
 
 export function workItems(tables: ReturnType<typeof evmTables>): WorkItem[] {
   const items = tables.flatMap(({ col, rows }, table) =>
-    leavesOf(rows, col).map(({ row, path }): WorkItem => {
-      const at = (c: number) => cellToText(plain(rows[row]?.[c] ?? "")).replace(/\s+/g, " ").trim();
+    leavesOf(rows, col).map(({ row, path, who }): WorkItem => {
+      const text = (s: string) => cellToText(plain(s)).replace(/\s+/g, " ").trim();
+      const at = (c: number) => text(rows[row]?.[c] ?? "");
       const names = path.map((p) => cellToText(p).replace(/\s+/g, " ").trim());
       const name = names.at(-1) ?? "";
-      return { table, row, no: noKey(at(col.no)), name, path: names, label: name, who: at(col.who), start: at(col.start), end: at(col.end), progress: at(col.progress) };
+      return { table, row, no: noKey(at(col.no)), name, path: names, label: name, who: text(who), start: at(col.start), end: at(col.end), progress: at(col.progress) };
     }),
   );
   const count = new Map<string, number>();
