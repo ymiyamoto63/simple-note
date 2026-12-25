@@ -131,7 +131,10 @@ test("ほかのページの一部を差し込み、元を直すと変わる", as
   await page.keyboard.press("Enter");
   await expect(page.locator(".cm-tooltip-autocomplete")).toBeVisible();
   await page.keyboard.insertText(`${title} 本番`);
-  await page.locator(".cm-tooltip-autocomplete li", { hasText: `${title} › 本番` }).click();
+  // 絞り込む前の一覧にも同じ候補があり、押す瞬間に一覧が描き直されるとクリックが消える。絞り終わるまで待つ
+  const choices = page.locator(".cm-tooltip-autocomplete li");
+  await expect(choices).toHaveText([`${title} › 本番`]);
+  await choices.click();
   const embed = page.locator(".cm-embed");
   await expect(embed).toContainText("host-a");
   await expect(embed).not.toContainText("host-b");
