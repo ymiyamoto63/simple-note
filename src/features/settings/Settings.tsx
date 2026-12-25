@@ -44,7 +44,7 @@ export function Settings() {
           {status && (
             <dl class="status">
               <dt>最後のバックアップ</dt>
-              <dd>{!b ? "自動バックアップは止めてあります" : b.last ? `${when(b.last.at)}（${timeAgo(b.last.at)}）・${b.last.pages}ページ・${size(b.last.size)}` : "まだありません。毎晩1回、自動で取ります"}</dd>
+              <dd>{!b ? "自動バックアップは止めてあります" : b.last ? `${when(b.last.at)}（${timeAgo(b.last.at)}）・${b.last.pages}ページ・${size(b.last.size)}` : "まだありません。毎晩と、変更があった時は1時間おきに、自動で取ります"}</dd>
               {b?.error && (
                 <>
                   <dt>失敗の理由</dt>

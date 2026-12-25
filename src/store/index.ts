@@ -20,6 +20,6 @@ export { backlinksOf, mentionsOf } from "./links";
 export { TEMPLATE_FOLDER } from "../../shared/tasks";
 export { templates, fillTemplate } from "./templates";
 export { pageFiles, removeFile, uploadFile } from "./files";
-export { usedNames, serverStatus, listVersions, versionContent, fetchReads, sendAskRead, sendMarkRead } from "./server";
+export { usedNames, serverStatus, sendError, listVersions, versionContent, fetchReads, sendAskRead, sendMarkRead } from "./server";
 export { signIn, register, signOut, saveProfile, saveAvatar, changePassword, members } from "./account";
 export { onReadsChanged, boot } from "./boot";

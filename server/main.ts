@@ -7,7 +7,10 @@ import { sessionOf } from "./accounts/session.ts";
 import { createApp } from "./app.ts";
 import { httpsRedirect } from "./http/redirect.ts";
 import { liveHub } from "./live.ts";
-import { backupJob } from "./ops/backup.ts";
+import { adminAlert } from "./ops/alert.ts";
+import { backupThread } from "./ops/backup.ts";
+import { keepConsole, logConfig, logFile } from "./ops/log.ts";
+import { ALERT_STATE, inspect, type StatusConfig } from "./ops/status.ts";
 import { Db } from "./db.ts";
 import { mailConfig, mailSender } from "./due/mail.ts";
 import { dueNotifier, publicOrigin } from "./due/notify.ts";
@@ -25,6 +28,7 @@ import { defaultHosts, ensureLocalCerts, loadCerts, type TlsFiles } from "./http
  *     http（PORT、既定 8080）は画面の表示を https へ転送し、API などは移行中の古い画面のために答え続ける。HTTPS=0 で http だけ
  *   - データは DATA_DIR（既定 /data）の notes.db と files/ だけ。バックアップはこのフォルダを丸ごと
  *   - Microsoft 365 の設定があれば、SharePoint へのコピーと Teams 議事録の取り込みを定期実行
+ *   - 操作とエラーの記録を DATA_DIR/logs に残し、管理者のアドレスの設定があれば、困り事をメールで知らせる
  *   - チャネルのメールアドレスの設定があれば、やることの期限を営業日の朝にメールで知らせる
  */
 const env = process.env; // .env の「名前=」だけの行は空文字で届くので、既定の値は || で補う
@@ -37,6 +41,12 @@ const HTTPS_PORT = Number(env.HTTPS_PORT || 8443);
 const PUBLIC_HTTPS_PORT = Number(env.PUBLIC_HTTPS_PORT || HTTPS_PORT);
 
 mkdirSync(DATA_DIR, { recursive: true });
+keepConsole(logFile(logConfig(env, DATA_DIR)));
+// 思わぬ例外では、理由を記録に残して止まる（docker が起動し直す）
+process.on("uncaughtException", (e) => {
+  console.error("[stop] 思わぬエラーで止まります", e);
+  process.exit(1);
+});
 const db = new Db(join(DATA_DIR, "notes.db"));
 
 // ---------- 証明書: TLS_CERT/TLS_KEY があればそれ、無ければローカル CA で自動発行 ----------
@@ -53,14 +63,32 @@ const BACKUP_DIR = env.BACKUP_DIR ?? "/backups";
 /** 利用者がこのサーバーを開く名前（TLS_HOSTS・この機械の名前・証明書にある名前） */
 const hostNames = () => [...defaultHosts(env.TLS_HOSTS), ...(tls?.hosts ?? [])];
 const { hub, onUpgrade } = liveHub(hostNames, (cookie) => sessionOf(db, cookie)?.user.name ?? null);
-const app = createApp(db, hub, DATA_DIR, STATIC_DIR, tls ? { httpsPort: PUBLIC_HTTPS_PORT, caCert: tls.ca } : null, {
+const statusConfig: StatusConfig = {
   dataDir: DATA_DIR,
   backupDir: keepDays > 0 ? BACKUP_DIR : null,
   keepDays,
   startedAt: Date.now(),
   teamsDue: !!env.TEAMS_CHANNEL_MAIL,
   sharepoint: !!(env.M365_TENANT_ID && env.M365_CLIENT_ID && env.M365_CLIENT_SECRET && env.SP_SITE),
-}, hostNames);
+  cert: () => tls && { until: +tls.notAfter, own: !!ownCert },
+};
+
+// 管理者のアドレスがあれば、困り事をメールで知らせる
+const adminMail = mailConfig(env, "ADMIN_MAIL");
+if (adminMail && "missing" in adminMail) console.warn(`管理者へのメールは送りません。.env の ${adminMail.missing} を書いてください`);
+const alert =
+  adminMail && !("missing" in adminMail)
+    ? adminAlert(db, { to: adminMail.to, origin: publicOrigin(env), logDir: "data/logs" }, async () => (await inspect(db, statusConfig)).problems, mailSender(adminMail))
+    : null;
+// 使わなくなった時に、前の送信の失敗を出し続けない
+if (!alert) db.set(ALERT_STATE, null);
+if (db.get<boolean>("running")) {
+  console.warn("[start] 前回は、正しい手順で止まりませんでした（停電・強制終了・エラーなど）");
+  alert?.report("stopped");
+}
+db.set("running", true);
+
+const app = createApp(db, hub, DATA_DIR, STATIC_DIR, tls ? { httpsPort: PUBLIC_HTTPS_PORT, caCert: tls.ca } : null, statusConfig, hostNames, (kind, message) => alert?.report(kind, message));
 const httpServer = serve(
   { fetch: (req, e) => (tls && httpsRedirect(req, PUBLIC_HTTPS_PORT)) || app.fetch(req, e), port: PORT, hostname: "0.0.0.0" },
   (i) => console.info(`サクノ: http://0.0.0.0:${i.port}${tls ? "（画面は https へ転送）" : ""}`),
@@ -104,13 +132,14 @@ every(6 * 3600_000, "purge", async () => {
   if (pages) console.info(`[purge] ゴミ箱から ${pages} ページと添付 ${files.length} 件を完全に削除`);
 });
 
-// 毎晩のバックアップ（BACKUP_DIR、既定 /backups。compose では ./backups）。BACKUP_KEEP_DAYS=0 で止める
+if (alert) every(10 * 60_000, "admin-mail", () => alert.run());
+
+// 自動バックアップ（BACKUP_DIR、既定 /backups。compose では ./backups）。BACKUP_KEEP_DAYS=0 で止める
 if (keepDays > 0) {
-  const backup = backupJob(db, { dir: BACKUP_DIR, dataDir: DATA_DIR, keepDays, hour: Number(env.BACKUP_HOUR || 3), settings: settingsText(env), certs: ownCert ? [ownCert.cert, ownCert.key] : [] });
-  every(10 * 60_000, "backup", async () => {
-    if (backup.due()) backup.run();
-  });
-  console.info(`バックアップ: 毎日 ${env.BACKUP_HOUR || 3} 時以降に ${BACKUP_DIR} へ（${keepDays}日分）`);
+  const hourlyDays = env.BACKUP_HOURLY_DAYS ? Number(env.BACKUP_HOURLY_DAYS) : keepDays;
+  const backup = backupThread(db, join(DATA_DIR, "notes.db"), { dir: BACKUP_DIR, dataDir: DATA_DIR, keepDays, hourlyDays, hour: Number(env.BACKUP_HOUR || 3), settings: settingsText(env), certs: ownCert ? [ownCert.cert, ownCert.key] : [] });
+  every(10 * 60_000, "backup", () => backup());
+  console.info(`バックアップ: 毎日 ${env.BACKUP_HOUR || 3} 時以降${hourlyDays > 0 ? "と、変更があれば1時間おき" : ""}に ${BACKUP_DIR} へ（${keepDays}日分）`);
 }
 
 if (env.NOTE_EXPORT_DIR) {
@@ -151,6 +180,8 @@ else if (mail) {
 }
 
 const stop = () => {
+  db.set("running", false);
+  console.info("[stop] サーバーを止めます");
   httpServer.close();
   httpsServer?.close();
   db.sql.close();

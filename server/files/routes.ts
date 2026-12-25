@@ -6,7 +6,7 @@ import { MIME } from "../http/mime.ts";
 import { type App, decoded, who } from "../http/user.ts";
 import { removeFile } from "./remove.ts";
 
-const MAX_FILE = 100 * 1024 * 1024;
+export const MAX_FILE = 100 * 1024 * 1024;
 const FILE_NAME = /^[0-9a-f]{32}(\.[a-z0-9]{1,8})?$/;
 const SAFE_EXT = /^\.[a-z0-9]{1,8}$/;
 
@@ -38,6 +38,7 @@ export function fileRoutes(app: App, db: Db, dataDir: string) {
       }
     }
     db.addFile(name, buf.length);
+    console.info(`[files] ${who(c)} が添付 ${name} を保存（${Math.ceil(buf.length / 1024)} KB）`);
     return c.json({ url: `/f/${name}` });
   });
 

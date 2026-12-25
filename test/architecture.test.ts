@@ -56,7 +56,7 @@ const FEATURE_USES: Record<string, string[]> = {
 const STORE_DOORS = ["index", "jump", "search", "search.worker", "useStore", "remote/types"].map((f) => `src/store/${f}.ts`);
 
 /** サーバーの機能どうしで使ってよい相手。main・app は組み立て役、http・db・live は土台なので除く */
-const SERVER_USES: Record<string, string[]> = { ops: ["due", "m365"], pages: ["files"] };
+const SERVER_USES: Record<string, string[]> = { accounts: ["ops"], ops: ["due", "m365"], pages: ["files"] };
 
 /** 起動の時に読み込むと遅くなるもの。使う時に import() で読む */
 const LAZY = ["@codemirror/", "@lezer/", "mermaid", "fflate"];
@@ -212,7 +212,7 @@ describe("アーキテクチャ", () => {
   });
 
   it("使われていないファイルが無い", () => {
-    const used = reach(["src/main.tsx", "server/main.ts", "server/accounts/cli.ts"], ["static", "type", "dynamic"]);
+    const used = reach(["src/main.tsx", "server/main.ts", "server/accounts/cli.ts", "server/ops/restore.ts", "server/ops/backup.worker.ts"], ["static", "type", "dynamic"]);
     expect(files.filter((f) => !used.has(f) && !f.endsWith(".d.ts"))).toEqual([]);
   });
 

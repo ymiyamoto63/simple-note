@@ -61,7 +61,9 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - name: README のとおりに起動し、調子が良くなるまで待つ
-        run: docker compose up -d --build --wait --wait-timeout 90
+        run: |
+          echo BACKUP_HOUR=0 > .env # 下の復元の確認で、何時に動いても毎晩の分と1時間おきの分の両方を取らせる
+          docker compose up -d --build --wait --wait-timeout 90
       - name: 自動で作った証明書で https につなぎ、保存した内容が再起動しても残る
         run: |
           set -euo pipefail
@@ -76,6 +78,18 @@ jobs:
           docker compose restart
           docker compose up -d --wait --wait-timeout 60
           curl -fsS --cacert ca.crt -b cookies 'https://localhost:8443/api/pages?since=0' | grep -q 残る本文
+      - name: README のとおりに、バックアップから1コマンドで戻せる
+        run: |
+          set -euo pipefail
+          for i in $(seq 30); do ./restore.sh | grep -qE '[0-9]{4}(-[0-9]{2}){3} ' && break; sleep 2; done
+          curl -fsS --cacert ca.crt -b cookies -X PUT https://localhost:8443/api/pages/01JCICHECK0000000000000001 \
+            -H 'content-type: application/json' -d '{"title":"後","body":"戻すと消える本文","baseEtag":null}'
+          ./restore.sh latest
+          docker compose up -d --wait --wait-timeout 60
+          curl -fsS --cacert ca.crt -b cookies 'https://localhost:8443/api/pages?since=0' > after.json
+          grep -q 残る本文 after.json
+          if grep -q 戻すと消える本文 after.json; then exit 1; fi
+          docker compose exec -T notes sh -c 'cat /data/logs/*.log' | grep -F '[restore]'
       - name: サーバーのログ
         if: failure()
         run: docker compose logs

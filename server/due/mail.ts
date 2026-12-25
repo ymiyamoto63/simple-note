@@ -2,7 +2,7 @@ import { createTransport } from "nodemailer";
 import { daysLeft, dueLabel } from "../../shared/due.ts";
 import type { DueItem, DueList } from "./list.ts";
 
-/** 社内のメールサーバーで、Teams のチャネルのメールアドレスへ送る */
+/** 社内のメールサーバーで、Teams のチャネルのメールアドレスや、管理者へ送る */
 export type MailConfig = {
   host: string;
   port: number;
@@ -18,7 +18,7 @@ export type SendMail = (mail: Mail) => Promise<void>;
 
 const MAX_ITEMS = 40;
 const cut = (s: string, n: number) => ([...s].length > n ? `${[...s].slice(0, n - 1).join("")}…` : s);
-const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+export const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 /** 送る1通。origin はノートを開く時の先頭で、無ければリンクを付けない */
 export function dueMail(list: DueList, origin: string | null, now: Date): Mail {
@@ -93,11 +93,11 @@ export function mailSender(cfg: MailConfig, waitMs = 60_000): SendMail {
   };
 }
 
-/** .env から読む。送り先が無ければ null（使わない）、足りなければ何が足りないかを返す */
-export function mailConfig(env: Record<string, string | undefined>): MailConfig | { missing: string } | null {
-  const to = env.TEAMS_CHANNEL_MAIL?.trim();
+/** .env から読む。name は送り先を書く項目。送り先が無ければ null（使わない）、足りなければ何が足りないかを返す */
+export function mailConfig(env: Record<string, string | undefined>, name = "TEAMS_CHANNEL_MAIL"): MailConfig | { missing: string } | null {
+  const to = env[name]?.trim();
   if (!to) return null;
-  if (!/^[^\s@,;<>]+@[^\s@,;<>]+$/.test(to)) return { missing: "TEAMS_CHANNEL_MAIL（name@… の形のアドレス1つ）" };
+  if (!/^[^\s@,;<>]+@[^\s@,;<>]+$/.test(to)) return { missing: `${name}（name@… の形のアドレス1つ）` };
   const { SMTP_HOST: host, SMTP_FROM: from } = env;
   if (!host || !from) return { missing: [host ? "" : "SMTP_HOST", from ? "" : "SMTP_FROM"].filter(Boolean).join("・") };
   return { host, port: Number(env.SMTP_PORT || 25), tls: env.SMTP_TLS === "off" ? "off" : "auto", user: env.SMTP_USER || undefined, password: env.SMTP_PASSWORD, from, to };

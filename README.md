@@ -68,11 +68,23 @@ TLS_KEY=/data/tls/company.key
 
 ### バックアップ
 
-毎晩3時以降に1回、`./backups/` へ自動で取ります（`notes-YYYY-MM-DD.db` を14日分と、添付の `files/`、設定の `settings/`）。初めは本体と同じディスクなので、`.env` の `BACKUP_PATH=/mnt/nas/notes-backups` のように、NAS など別のディスクを指してください（同じディスクの間は、画面の「設定」に案内が出ます）。時刻と日数は `.env` の `BACKUP_HOUR` / `BACKUP_KEEP_DAYS` で変えられます。
+毎晩3時以降に1回と、ページなどに変更があった時は1時間おきに、`./backups/` へ自動で取ります。
 
-戻すとき: `docker compose down` → `./data/notes.db` と、あれば `notes.db-wal`・`notes.db-shm` を消して、戻したい日の `notes-….db` を `./data/notes.db` としてコピー、`./backups/files/` の中身を `./data/files/` にコピー → `docker compose up -d`。
+- 毎晩の分は `notes-YYYY-MM-DD.db`、1時間おきの分は `notes-YYYY-MM-DD-HH.db` です。どちらも**2週間（14日）を過ぎると自動で消します**。添付は `files/`、設定は `settings/` に入ります。
+- 初めは本体と同じディスクなので、`.env` の `BACKUP_PATH=/mnt/nas/notes-backups` のように、NAS など別のディスクを指してください（同じディスクの間は、画面の「設定」に案内が出ます）。
+- 1回分が DB と同じ大きさです。1日10回変更があると、DB が 100MB の時に2週間で約 15GB になります。足りない時は `BACKUP_HOURLY_DAYS=2` のように、1時間おきの分だけを短くできます（`0` で毎晩だけ）。時刻と日数は `BACKUP_HOUR` / `BACKUP_KEEP_DAYS` で変えられます。
 
-サーバーごと作り直すときは、これに加えて `settings/env.txt` を `.env` に、`settings/tls/` の中身を `./data/tls/` にコピーします。証明書が同じなので、各 PC・スマホへの入れ直しは要りません。`M365_CLIENT_SECRET`・`TEAMS_CHANNEL_MAIL`・`SMTP_PASSWORD` だけは控えていません。戻し方は `env.txt` に書いてあります。`settings/tls/` には CA の秘密鍵が入ります。**バックアップ先は、サーバーの管理者だけが読めるようにしてください**（NAS では、ファイルの権限が効かないことがあります）。
+**戻すとき**は、サーバーで次の1つを実行します。止める・戻す・動かすところまで行います。
+
+```sh
+./restore.sh                 # 戻せるバックアップの一覧（サーバーは止めません）
+./restore.sh latest          # いちばん新しい分に戻す
+./restore.sh 2026-12-25-14   # 一覧の名前を指定して戻す（この例は 12/25 の14時台）
+```
+
+壊れていないかを確かめてから入れ替えます。戻す前の DB は `./data/before-restore-…/` に残るので、戻しすぎた時は、サーバーを止めてその中の `notes.db` を `./data/` に戻せます（14日を過ぎると自動で消えます）。Docker を使わない時は、サーバーを止めてから `node server/ops/restore.ts` を同じ引数で実行します。
+
+サーバーごと作り直すときは、先に `settings/env.txt` を `.env` としてコピーし、`BACKUP_PATH` の場所にバックアップがあることを確かめてから `./restore.sh latest` を実行します。添付と証明書（`settings/tls/`）も戻るので、各 PC・スマホへの証明書の入れ直しは要りません。`M365_CLIENT_SECRET`・`TEAMS_CHANNEL_MAIL`・`SMTP_PASSWORD` だけは控えていません。戻し方は `env.txt` に書いてあります。`settings/tls/` には CA の秘密鍵が入ります。**バックアップ先は、サーバーの管理者だけが読めるようにしてください**（NAS では、ファイルの権限が効かないことがあります）。
 
 戻すと、各ブラウザは次に同期した時に全ページを取り直します。バックアップより後に**新しく作った**ページは、残っている端末があれば自動で送り直されます。前からあるページは、バックアップの時点の内容に戻ります。
 
@@ -85,6 +97,26 @@ docker compose exec notes node -e "new (require('node:sqlite').DatabaseSync)('/d
 ```
 
 SharePoint への自動コピー（下記）を有効にすると、全ページが `.md` で SharePoint にも残ります。
+
+### 異常の知らせと記録
+
+**管理者へのメール**: `.env` に `ADMIN_MAIL`（宛先1つ。複数人なら社内のメーリングリスト）と、社内のメールサーバー（`SMTP_HOST`・`SMTP_FROM` など。期限の知らせと共通）を書くと、次の事をメールで知らせます。設定して起動すると、つながったことを確かめるメールが1通届きます。
+
+- バックアップの失敗、ディスクの空き不足、証明書の期限（会社の証明書は30日前から）、SharePoint・Teams への送信の失敗: 起きた時と、続く間は1日1回。直るともう1通送ります。
+- サーバーの処理のエラー、利用者の画面で起きたエラー、前回の異常な止まり方: まとめて、多くても6時間に1通。
+
+サーバーが止まっている間は送れません。止まったこと自体に気付くには、別の機械から `/api/health` を見張ってください。
+
+**記録（ログ）**: 操作とエラーを `./data/logs/app-YYYY-MM-DD.log` に残します（`docker compose logs notes` にも同じ物が出ます）。
+
+- 残す物: ログイン・ログインの失敗・ログアウト、アカウントの作成・削除、名前とパスワードの変更、ページの作成・ゴミ箱への移動・復元・完全な削除、ワークスペースの追加と削除、添付の保存と削除、バックアップと復元、サーバーと画面のエラー。ページの書き換えは、ページの「履歴」に残ります。
+- 名前・メールアドレス・ページの題名・接続元の IP アドレスが入ります。本文とパスワードは書きません。Docker の構成によっては、接続元がどれも同じアドレスになります。
+- 日ごとに分け、10MB を超えると次のファイルに続けます。90日（`LOG_KEEP_DAYS`）を過ぎた物と、全部で 500MB を超えた分は、古い順に自動で消します。
+
+```sh
+docker compose exec notes sh -c "grep -h '失敗' /data/logs/*.log"         # ログインの失敗など
+docker compose exec notes sh -c "grep -h '完全に削除' /data/logs/*.log"   # 完全に消したページと添付
+```
 
 ### Markdown の形式（OKF）
 

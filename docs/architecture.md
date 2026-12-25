@@ -25,7 +25,7 @@ server/
   http/                 土台（証明書・圧縮・開ける名前の確認・画面の配信）
   accounts/             ログインとプロファイル。ほかの API と添付の手前に置く
   pages/ files/ reads/  機能ごとの API
-  ops/ export/ m365/    運用（バックアップ・状態）、フォルダへの書き出し、Microsoft 365 連携
+  ops/ export/ m365/    運用（バックアップと復元・状態・記録・管理者へのメール）、フォルダへの書き出し、Microsoft 365 連携
   due/                  やることの期限を、メールで Teams のチャネルへ知らせる
 ```
 

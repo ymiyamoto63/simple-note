@@ -148,14 +148,14 @@ describe("SharePoint への自動コピー", () => {
     db.save({ ...base, id: "B".repeat(26), title: "good" }, null, "x");
     expect(await sp.run()).toMatchObject({ pages: 1 });
     const cfg = { dataDir: dir, backupDir: null, keepDays: 0, startedAt: 0, sharepoint: true };
-    expect(serverStatus(db, cfg).skipped).toMatchObject([{ title: "bad" }]);
-    expect(serverStatus(db, cfg).warnings.join()).toContain("SharePoint");
+    expect((await serverStatus(db, cfg)).skipped).toMatchObject([{ title: "bad" }]);
+    expect((await serverStatus(db, cfg)).warnings.join()).toContain("SharePoint");
     status = 503;
     await expect(sp.run()).rejects.toThrow();
-    expect(serverStatus(db, cfg).skipped).toHaveLength(1);
+    expect((await serverStatus(db, cfg)).skipped).toHaveLength(1);
     status = 200;
     expect(await sp.run()).toMatchObject({ pages: 1 });
-    expect(serverStatus(db, cfg).skipped).toEqual([]);
+    expect((await serverStatus(db, cfg)).skipped).toEqual([]);
     expect(done).toHaveLength(1);
   });
 });

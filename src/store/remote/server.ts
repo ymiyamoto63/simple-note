@@ -127,6 +127,9 @@ export const serverRemote: Remote = {
     const res = await api("/api/status");
     return res.ok ? ((await res.json()) as ServerStatus) : null;
   },
+  async sendError(e) {
+    await api("/api/errors", { method: "POST", signal: AbortSignal.timeout(SEND_TIMEOUT), headers: { "content-type": "application/json" }, body: JSON.stringify(e) });
+  },
   async keepVersion(p) {
     await api(`/api/pages/${p.id}/versions`, { method: "POST", signal: AbortSignal.timeout(SEND_TIMEOUT), headers: { "content-type": "application/json" }, body: JSON.stringify({ title: p.title, body: p.body }) });
   },

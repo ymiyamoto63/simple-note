@@ -17,7 +17,7 @@
 
 - `server/` Node.js 24 が TypeScript をそのまま実行（ビルドなし）。Hono + `node:sqlite` + ws。DB は生 SQL（ORM なし）。
   - `main.ts` 起動（http/https）と定期処理、`app.ts` API の組み立て、`live.ts` WebSocket、`db.ts` SQLite
-  - `http/` 証明書（ローカル CA を node:crypto で発行）・開ける名前の確認・圧縮・画面の配信、`accounts/` ログインとプロファイル（管理者の道具は `cli.ts`）、`pages/` `files/` `reads/` 機能ごとの API、`ops/` バックアップと状態、`export/` フォルダへの書き出し、`m365/` M365 連携、`due/` 期限の知らせ
+  - `http/` 証明書（ローカル CA を node:crypto で発行）・開ける名前の確認・圧縮・画面の配信、`accounts/` ログインとプロファイル（管理者の道具は `cli.ts`）、`pages/` `files/` `reads/` 機能ごとの API、`ops/` バックアップ（別スレッド）と復元・状態・記録（ログ）・管理者へのメール、`export/` フォルダへの書き出し、`m365/` M365 連携、`due/` 期限の知らせ
 - `shared/` サーバーと画面で共有する型・書き出すファイルの形式（`okf.ts`）・やることと期限の読み方（`tasks.ts`・`due.ts`・`holiday.ts`・`people.ts`）
 - `src/` 画面。Preact + CodeMirror 6、Vite でビルド
   - `note/` 本文（Markdown）の読み方・書き換え方。DOM もストアも使わない
@@ -63,6 +63,8 @@ Node.js 22.18 以上（TS 直接実行のため）。Docker イメージは Node
 - ページがどのワークスペースにあるかは `pages.folder`（`/` 区切りで入れ子）が決める（`src/note/workspace.ts`）。空になっても残すため、名前の一覧と手で並べた位置だけを `workspaces` 表に持つ。消すのは利用者の削除と改名だけ（`src/store/workspaces.ts`・`kept.ts`）。ノートブック（切り替えて使うまとまり）は、`workspaces.notebook` の印が付いた一番上の段のワークスペースで、別の表は持たない。どれを見ているかは端末ごと（`src/store/notebooks.ts`）。ページの並び順は全員で共通で `pages.position`（手で並べた所だけに入り、無い物は下に名前の順）。並べ替えただけの保存は、書いた人と更新日時を変えない。タグは廃止済み（DB の `tags` 列は過去の値を残すためだけにある）。
 - ピン留め・見守り（ページとワークスペース）・お知らせ・「前に見た時からの変更」は端末ごとの記録で、サーバーには送らない（`src/store/personal.ts`・`mine.ts`・`notices.ts`・`seen.ts`）。`pages.pinned` は以前の共通ピンの値を残すためだけにある。
 - バックアップの DB には元と違う `epoch`（kv）を付ける。戻したことにブラウザが気付いて全件を取り直すための印なので、消さない（`db.ts`・`src/store/pull.ts` の `reconcile`）。
+- バックアップは2週間で必ず消す（1時間おきの分も）。戻すのは `restore.sh`（中身は `server/ops/restore.ts`）。
+- 操作の記録は、`console.info("[種類] だれが何をした")` と書けば `data/logs` に残る（`server/ops/log.ts`）。本文・パスワード・トークンは書かない。取り消せない操作や権限に関わる操作を足したら、記録も足す。
 - 添付を消すのは `server/files/remove.ts` の `removeFile` だけ。バックアップ・SharePoint・書き出し先からは `removed_files` 表を見て後から消す。
 - `.md` を書き出す所はすべて `shared/okf.ts` の OKF v0.3 を通す。ページごとのメタデータ（type・description・status など）は本文の先頭の `---` の中にあり、DB の列は増やさない。知らない項目を落とさず、必ず YAML として読める形で書く。
 - ほかのページから集めて見せる物（やること・決定事項・用語集・見直し・差し込み・単価表・実績表）は、本文を読むだけで専用の表を持たない。例外は「読んだ確認」（`read_asks`・`read_marks`）で、押すたびにページの版や更新日時が動かないよう本文と分ける。

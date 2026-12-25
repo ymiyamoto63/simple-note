@@ -15,6 +15,8 @@ const gz = promisify(gzip);
 
 const accepts = (header: string, name: string) => new RegExp(`(?:^|,)\\s*${name}\\s*(?:;\\s*q=(?!0(?:\\.0*)?\\s*(?:,|$))[\\d.]+\\s*)?(?:,|$)`, "i").test(header);
 
+export const acceptsGzip = (header: string | undefined) => accepts(header ?? "", "gzip");
+
 export function compress(): MiddlewareHandler {
   const kept = new Map<string, Promise<Buffer>>();
   return async (c, next) => {
