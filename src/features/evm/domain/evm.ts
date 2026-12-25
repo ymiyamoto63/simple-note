@@ -53,12 +53,14 @@ export const round2 = (n: number) => Math.round(n * 100) / 100;
 /** SPI・CPI の良し悪し。画面に出す小数2桁の値で決める */
 export const levelOf = (index: number | null): "" | "warn" | "bad" => (index === null || round2(index) >= 1 ? "" : round2(index) >= 0.9 ? "warn" : "bad");
 
-export type Issue = "badEffort" | "badProgress" | "noDate" | "badDate" | "noPlan" | "both" | "noProgress" | "noRate" | "standard";
+export type Issue = "badEffort" | "badProgress" | "noDate" | "badDate" | "badActualDate" | "notDone" | "noPlan" | "both" | "noProgress" | "noRate" | "standard";
 export const ISSUE_TEXT: Record<Issue, string> = {
   badEffort: "工数を数として読めません（0 として計算）",
   badProgress: "進捗を読めません（0% として計算）",
   noDate: "日付が無いので、PV に入れていません",
   badDate: "日付を読めないか、終了が開始より前なので、PV に入れていません",
+  badActualDate: "実績の日付を読めないか、終了が開始より前です（指標には影響しません）",
+  notDone: "実績終了があるのに、進捗が 100% ではありません（進捗のとおりに計算）",
   noPlan: "計画工数が無いのに、実績工数があります",
   both: "下の作業にも工数があるので、この行の工数は数えていません",
   noProgress: "実績工数があるのに、進捗が空です（0% として計算）",
@@ -121,13 +123,14 @@ export function readEvm(rows: string[][], col: EvmColumns, basis: Date, rates: R
     };
     const [plan, actual] = [effort(col.plan), effort(col.actual)];
     const [a, b] = [at(row, col.start), at(row, col.end)];
+    const [doneA, doneB] = [at(row, col.doneStart), at(row, col.doneEnd)];
     const no = at(row, col.no).normalize("NFKC").replace(/\.$/, "");
-    return { row, no, plan, actual, a, b, issues, hasEffort: plan !== null || actual !== null || issues.length > 0, name: at(row, col.name) || no };
+    return { row, no, plan, actual, a, b, doneA, doneB, dated: !!(a || b || doneA || doneB), issues, hasEffort: plan !== null || actual !== null || issues.length > 0, name: at(row, col.name) || no };
   });
 
   const isHead = (i: number) => {
     const r = read[i];
-    return !!r && !!r.name && !r.a && !r.b && !r.hasEffort;
+    return !!r && !!r.name && !r.dated && !r.hasEffort;
   };
   /** その行がまとめている作業の番号。番号（1 → 1.1）か、無ければ次の見出しまで */
   const under = read.map((r, i) => {
@@ -145,7 +148,7 @@ export function readEvm(rows: string[][], col: EvmColumns, basis: Date, rates: R
       if (r.hasEffort) issues.splice(0, issues.length, "both");
       return { ...base, kind: "group", effort: ZERO, money: null };
     }
-    if (!r.a && !r.b && !r.hasEffort) return { ...base, kind: null, effort: ZERO, money: null };
+    if (!r.dated && !r.hasEffort) return { ...base, kind: null, effort: ZERO, money: null };
     const span = readSpan(r.a, r.b, now);
     const plan = r.plan ?? 0;
     const ac = r.actual ?? 0;
@@ -158,6 +161,8 @@ export function readEvm(rows: string[][], col: EvmColumns, basis: Date, rates: R
     const to = span.to ?? span.from;
     if (plan && span.bad) issues.push("badDate");
     else if (plan && !from) issues.push("noDate");
+    if (readSpan(r.doneA, r.doneB, now, false).bad) issues.push("badActualDate");
+    else if (r.doneB && (progress ?? 0) < 100) issues.push("notDone");
     const effort: Sums = { bac: plan, pv: !span.bad && from && to ? plan * plannedShare(from, to, basis) : 0, ev: (plan * (progress ?? 0)) / 100, ac };
     let money: Sums | null = ZERO;
     if (plan || ac) {
@@ -190,14 +195,14 @@ export function basisOf(text: string | null, now = new Date()): { day: Date; bad
 export function evmTable(now = new Date()) {
   const day = (n: number) => dayKey(addDays(now, n));
   const rows = [
-    ["No", "作業", "担当", "開始", "終了", "計画工数(人日)", "実績工数(人日)", "進捗"],
-    ["---", "---", "---", "---", "---", "---:", "---:", "---:"],
-    ["1", "設計", "", "", "", "", "", ""],
-    ["1.1", "要件定義", "", day(0), day(6), "5", "", "0%"],
-    ["1.2", "基本設計", "", day(7), day(16), "8", "", "0%"],
-    ["2", "開発", "", "", "", "", "", ""],
-    ["2.1", "実装", "", day(17), day(38), "15", "", "0%"],
-    ["2.2", "テスト", "", day(39), day(48), "8", "", "0%"],
+    ["No", "作業", "担当", "計画開始", "計画終了", "実績開始", "実績終了", "計画工数(人日)", "実績工数(人日)", "進捗"],
+    ["---", "---", "---", "---", "---", "---", "---", "---:", "---:", "---:"],
+    ["1", "設計", "", "", "", "", "", "", "", ""],
+    ["1.1", "要件定義", "", day(0), day(6), "", "", "5", "", "0%"],
+    ["1.2", "基本設計", "", day(7), day(16), "", "", "8", "", "0%"],
+    ["2", "開発", "", "", "", "", "", "", "", ""],
+    ["2.1", "実装", "", day(17), day(38), "", "", "15", "", "0%"],
+    ["2.2", "テスト", "", day(39), day(48), "", "", "8", "", "0%"],
   ];
   return rows.map((r) => `| ${r.join(" | ")} |`).join("\n");
 }

@@ -17,7 +17,7 @@ describe("予定表として読む", () => {
   });
 
   it("開始と終了の列がある表だけが対象", () => {
-    expect(scheduleColumns(HEAD)).toEqual({ no: 0, name: 1, who: 2, start: 3, end: 4, progress: 5 });
+    expect(scheduleColumns(HEAD)).toEqual({ no: 0, name: 1, who: 2, start: 3, end: 4, doneStart: -1, doneEnd: -1, progress: 5 });
     expect(scheduleColumns(["機能", "**開始日**", "期限"])).toMatchObject({ name: 0, start: 1, end: 2, who: -1 });
     expect(scheduleColumns(["日付", "内容"])).toBeNull();
     expect(["No.", "番号", "WBS"].every(isNumberColumn)).toBe(true);
@@ -58,6 +58,32 @@ describe("予定表として読む", () => {
     expect(s.rows[0].progress).toBe(100);
     expect(ymd(s.to)).toBe("2026-12-6");
     expect(readSchedule([["", "A", "", "", "", ""]], scheduleColumns(HEAD)!, now)).toBeNull();
+  });
+
+  it("計画と実績の日付を分けた表では、計画で棒を出し、実績を別に持つ", () => {
+    const head = ["作業", "計画開始", "計画終了", "実績開始", "実績終了", "進捗"];
+    expect(scheduleColumns(head)).toMatchObject({ name: 0, start: 1, end: 2, doneStart: 3, doneEnd: 4 });
+    expect(scheduleColumns(["作業", "開始(実績)", "開始(計画)", "終了(実績)", "終了(計画)"])).toMatchObject({ start: 2, end: 4, doneStart: 1, doneEnd: 3 });
+    expect(scheduleColumns(["作業", "開始", "終了", "実績開始日", "実績完了日", "実績工数"])).toMatchObject({ start: 1, end: 2, doneStart: 3, doneEnd: 4 });
+    expect(scheduleColumns(["作業", "開始実績", "終了実績"])).toMatchObject({ start: 1, end: 2, doneStart: -1, doneEnd: -1 });
+    const { rows, to } = read(
+      [
+        ["A", "12/1", "12/4", "12/2", "12/8", "100%"],
+        ["B", "12/7", "12/11", "12/9", "", "50%"],
+        ["C", "12/14", "12/30", "", "", ""],
+        ["計画外", "", "", "12/20", "12/27", ""],
+        ["D", "12/14", "12/18", "12/18", "12/15", "0%"],
+      ],
+      head,
+    );
+    expect(rows.map((r) => [r.kind, ymd(r.from), r.actual && ymd(r.actual.from), r.actual && ymd(r.actual.to), r.actual?.open, r.badActual, r.late])).toEqual([
+      ["task", "2026-12-1", "2026-12-2", "2026-12-8", false, false, false],
+      ["task", "2026-12-7", "2026-12-9", "2026-12-24", true, false, true],
+      ["task", "2026-12-14", null, null, undefined, false, false],
+      ["task", null, "2026-12-20", "2026-12-27", false, false, false],
+      ["task", "2026-12-14", null, null, undefined, true, false],
+    ]);
+    expect(ymd(to)).toBe("2027-1-2");
   });
 
   it("目盛りは期間の長さで変わる", () => {

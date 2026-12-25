@@ -940,6 +940,9 @@ body.side-resizing, body.side-resizing * { cursor: col-resize !important; user-s
 .is-late .cm-sch-bar { background: color-mix(in srgb, var(--warn) 35%, var(--panel)); }
 .is-late .cm-sch-fill, .is-milestone.is-late .cm-sch-bar { background: var(--warn); }
 .is-milestone.is-done .cm-sch-bar { background: var(--ok); }
+/* 実績。計画の棒のすぐ下。終わっていなければ点線 */
+.cm-sch-actual { position: absolute; z-index: 1; top: 25px; height: 0; border-top: 3px solid var(--fg); }
+.cm-sch-actual.is-open { border-top-style: dashed; }
 .cm-sch-note { position: absolute; z-index: 2; top: 7px; left: 8px; padding: 0 2px; background: var(--panel); color: var(--muted); font-size: 12px; white-space: nowrap; }
 .is-late .cm-sch-note, .is-bad .cm-sch-note { color: var(--warn); }
 @media (max-width: 640px) { .cm-schedule { --name: 128px; } .cm-sch-who { display: none; } }
