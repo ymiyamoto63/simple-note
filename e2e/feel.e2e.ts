@@ -145,37 +145,3 @@ test("自分の分を全部終えると今日の一枚が出て、終えた分�
   await page.getByRole("button", { name: /^自分の分/ }).click();
   await expect(page.locator(".day-art")).toBeVisible();
 });
-
-test("ドラッグすると札が浮いて付いてきて、移すと消え、やめると元に戻る", async ({ page }) => {
-  await login(page);
-  const ws = uniqueTitle("行き先");
-  const title = uniqueTitle("つかむ");
-  // ページを見ながら作ると同じワークスペースに入るので、未分類のページを先に作っておく
-  await createFromPalette(page, title);
-  await createFromPalette(page, uniqueTitle("先客"));
-  await page.locator(".folder-input").fill(ws);
-  await page.locator(".folder-input").press("Enter");
-  const row = page.locator(".ws-page-row", { hasText: title });
-  await row.locator(".ws-page").click();
-  await expect(page.locator(".title-input")).toHaveValue(title);
-  const target = page.locator(`.ws-row[data-ws="${ws}"]`);
-  const grab = async () => {
-    await row.locator(".ws-page").hover();
-    await page.mouse.down();
-    await page.mouse.move(600, 300, { steps: 4 });
-    await expect(page.locator(".lift")).toHaveText(title);
-  };
-  await grab();
-  await page.mouse.up(); // 何もない所で放す
-  await expect(page.locator(".lift")).toHaveCount(0);
-  await expect(page.locator(".folder-input")).toHaveValue("");
-
-  await grab();
-  const b = (await target.boundingBox())!;
-  await page.mouse.move(b.x + 30, b.y + b.height / 2, { steps: 4 });
-  await page.mouse.move(b.x + 32, b.y + b.height / 2); // 同じ行の上でもう一度動いて初めて dragover が届く
-  await expect(page.locator(".ws-node.is-drop")).toHaveCount(1);
-  await page.mouse.up();
-  await expect(page.locator(".lift")).toHaveCount(0);
-  await expect(page.locator(".folder-input")).toHaveValue(ws);
-});

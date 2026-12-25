@@ -1,10 +1,12 @@
 import { normalizeWorkspace } from "../../shared/frontmatter";
 import type { Page } from "../../shared/types";
+import { byText } from "../../shared/collate";
 import { ulid } from "../../shared/ulid";
 import { abandonUploads } from "../features/files/domain/uploads";
 import { setRunTask } from "../features/runs/domain/runs";
 import type { Task } from "../../shared/tasks";
 import { renameLinks } from "../note/links";
+import { type Spot, byPlace, reorder } from "../note/workspace";
 import { peopleOf } from "../../shared/people";
 import { indexSoon, toSearchDoc } from "./indexing";
 import { markMine } from "./mine";
@@ -115,30 +117,57 @@ export function copyPages(ids: Iterable<string>, folder: string | null): Page[] 
   return copies;
 }
 
-/** 選んだページをまとめて移す。動いたページ数を返す */
-export function movePages(ids: Iterable<string>, folder: string | null): number {
-  const before = new Map<string, string | null>();
-  for (const id of ids) {
+type Place = Pick<Page, "folder" | "position">;
+
+/** 置き場所と位置をまとめて変える。取り消しとやり直しもできる。並べ替えただけのページは、だれかが消していたら消えたままにする */
+function setPlaces(next: Map<string, Place>) {
+  const before = new Map<string, Place>();
+  for (const id of next.keys()) {
     const p = state.pages.get(id);
-    if (!p || p.folder === folder) continue;
-    before.set(id, p.folder);
-    editPage(id, { folder });
+    if (p) before.set(id, { folder: p.folder, position: p.position ?? null });
   }
-  if (before.size)
-    recordUndo({
-      undo: () => before.forEach((f, id) => editPage(id, { folder: f })),
-      redo: () => before.forEach((_, id) => editPage(id, { folder })),
-    });
-  return before.size;
+  const apply = (places: Map<string, Place>) => {
+    for (const [id, { folder, position }] of places) {
+      const p = state.pages.get(id);
+      if (!p) continue;
+      if (p.folder === folder) editPage(id, { position }, { auto: true });
+      else editPage(id, { folder, position });
+    }
+  };
+  apply(next);
+  if (before.size) recordUndo({ undo: () => apply(before), redo: () => apply(next) });
+}
+
+/** 選んだページをまとめて移す。at があればその位置へ、無ければ移した先の名前の順の所へ。動いたページ数を返す */
+export function movePages(ids: Iterable<string>, folder: string | null, at?: Spot): number {
+  const moved = [...new Set(ids)].flatMap((id) => state.pages.get(id) ?? []);
+  const next = new Map<string, Place>();
+  if (at) {
+    moved.sort((a, b) => byText(a.folder ?? "", b.folder ?? "") || byPlace(a, b));
+    const there = [...state.pages.values()].filter((p) => p.folder === folder).sort(byPlace);
+    for (const [id, position] of reorder(there, moved, at)) next.set(id, { folder, position });
+  } else for (const p of moved) if (p.folder !== folder) next.set(p.id, { folder, position: null });
+  setPlaces(next);
+  return moved.filter((p) => next.has(p.id)).length;
+}
+
+/** 手で並べた順をやめて、名前の順に戻す */
+export function resetOrder(folder: string | null) {
+  const placed = [...state.pages.values()].filter((p) => p.folder === folder && typeof p.position === "number");
+  setPlaces(new Map(placed.map((p) => [p.id, { folder, position: null }])));
 }
 
 /** 書き換えた後のページを返す。もう無いページなら null */
-export function editPage(id: string, patch: Partial<Pick<Page, "title" | "body" | "folder">>, opts: { auto?: boolean } = {}): Page | null {
+export function editPage(id: string, patch: Partial<Pick<Page, "title" | "body" | "folder" | "position">>, opts: { auto?: boolean } = {}): Page | null {
   const cur = state.pages.get(id);
   if (!cur) return null;
   if (patch.title !== undefined && patch.title !== cur.title) scheduleRenameFollow(id, cur.title);
   if (patch.folder !== undefined) patch = { ...patch, folder: normalizeWorkspace(patch.folder) };
-  const next: Page = { ...cur, ...patch, updatedAt: Date.now(), updatedBy: state.me };
+  // 前の置き場所での位置は、移した先では意味が無い
+  if (patch.folder !== undefined && patch.folder !== cur.folder && patch.position === undefined) patch = { ...patch, position: null };
+  // 並べ替えただけなら、書いた人と更新日時は変えない（サーバーと同じ）
+  const onlyOrder = Object.keys(patch).every((k) => k === "position");
+  const next: Page = { ...cur, ...patch, ...(onlyOrder ? {} : { updatedAt: Date.now(), updatedBy: state.me }) };
   putPage(next);
   if (!opts.auto && (patch.body !== undefined || patch.title !== undefined)) markMine(id);
   const o = state.outbox.get(id);
@@ -146,7 +175,7 @@ export function editPage(id: string, patch: Partial<Pick<Page, "title" | "body" 
   putOutbox(
     o
       ? { ...o, rev: o.rev + 1, auto, error: undefined }
-      : { id, baseEtag: cur.etag, baseTitle: cur.title, baseBody: cur.body, baseFolder: cur.folder, rev: 1, auto },
+      : { id, baseEtag: cur.etag, baseTitle: cur.title, baseBody: cur.body, baseFolder: cur.folder, basePosition: cur.position, rev: 1, auto },
   );
   state.saveState = "pending";
   indexSoon(next);

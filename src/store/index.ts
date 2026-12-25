@@ -13,7 +13,7 @@ export { watchPresence, pingEditing, editorsOf } from "./presence";
 export { saveNow, unsavedPages, retrySave, chooseVersion } from "./send";
 export { pull } from "./pull";
 export { deletePage, restorePage, listTrash, purgePage } from "./trash";
-export { checkTask, people, createPage, copyPages, movePages, editPage, reviseBody, replaceInPage, restoreFromHistory } from "./pages";
+export { checkTask, people, createPage, copyPages, movePages, resetOrder, editPage, reviseBody, replaceInPage, restoreFromHistory } from "./pages";
 export { renameWorkspace, deleteWorkspace } from "./workspaces";
 export { backlinksOf, mentionsOf } from "./links";
 export { TEMPLATE_FOLDER } from "../../shared/tasks";

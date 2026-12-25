@@ -87,7 +87,7 @@ export const serverRemote: Remote = {
       method: "PUT",
       signal: AbortSignal.timeout(SEND_TIMEOUT),
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ title: p.title, body: p.body, folder: p.folder, pinned: p.pinned, createdAt: p.createdAt, baseEtag, keep }),
+      body: JSON.stringify({ title: p.title, body: p.body, folder: p.folder, position: p.position, pinned: p.pinned, createdAt: p.createdAt, baseEtag, keep }),
     });
     if (res.status === 409) return { ok: false, current: ((await res.json()) as { current: Page | null }).current };
     const j = (await res.json()) as { etag: string; updatedAt: number };

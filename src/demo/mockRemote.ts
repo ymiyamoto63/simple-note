@@ -70,7 +70,10 @@ function write(p: Page, author: string, baseEtag: string | null): SaveResult {
   // 保存のたびに前の版が履歴に残る
   const versions = f ? [{ id: `v${++db.n}`, title: f.page.title, body: f.page.body, author: f.page.updatedBy, at: f.page.updatedAt }, ...f.versions] : [];
   const etag = `"e${++db.n}"`;
-  db.files[p.id] = { page: { ...p, etag, updatedBy: author, updatedAt: now }, trashed: null, versions };
+  // 並べ替えただけなら、書いた人と更新日時は変えない（サーバーと同じ）
+  const old = f && !f.trashed ? f.page : null;
+  const onlyOrder = old && old.title === p.title && old.body === p.body && old.folder === p.folder && (old.position ?? null) !== (p.position ?? null);
+  db.files[p.id] = { page: { ...p, etag, updatedBy: onlyOrder ? old.updatedBy : author, updatedAt: onlyOrder ? old.updatedAt : now }, trashed: null, versions };
   persist();
   return { ok: true, etag, updatedAt: now };
 }
