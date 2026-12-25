@@ -62,6 +62,11 @@ export async function saveProfile(p: Profile) {
   setAccount(await (await connect()).saveProfile(p));
 }
 
+/** null なら画像を外す */
+export async function saveAvatar(image: Blob | null) {
+  setAccount(await (await connect()).saveAvatar(image));
+}
+
 export async function changePassword(current: string, next: string) {
   await (await connect()).changePassword?.(current, next);
 }

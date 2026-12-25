@@ -30,7 +30,7 @@ test("アカウントを作ると開いていたページから始まり、ロ�
   await join(page, name, email);
   await expect(page.locator(".title-input")).toHaveValue(title);
 
-  await page.getByRole("link", { name: "設定" }).first().click();
+  await page.getByRole("button", { name: `${name}さんのメニュー` }).click();
   await page.getByRole("button", { name: "ログアウト" }).click();
   await expect(page.getByRole("heading", { name: "ログイン" })).toBeVisible();
   const left = `new Promise((ok) => { const r = indexedDB.open("light-notes-v3"); r.onsuccess = () => { const q = r.result.transaction("pages").objectStore("pages").count(); q.onsuccess = () => ok(q.result); }; })`;
@@ -39,7 +39,8 @@ test("アカウントを作ると開いていたページから始まり、ロ�
   await enter(page, email, "wrong wrong");
   await expect(page.getByRole("alert")).toContainText("メールアドレスかパスワードが違います");
   await enter(page, email);
-  await expect(page.getByLabel("お名前")).toHaveValue(name);
+  await expect(page.getByRole("button", { name: `${name}さんのメニュー` })).toBeVisible();
+  await expect(page.locator(".title-input")).toHaveValue(title);
 });
 
 test("プロファイルを書き換えると、ほかの人のメンバーの一覧に出る。使われている名前には変えられない", async ({ page, browser }) => {
@@ -51,7 +52,8 @@ test("プロファイルを書き換えると、ほかの人のメンバーの�
   const other = await browser.newContext();
   const p2 = await other.newPage();
   await login(p2, uniqueTitle("別人"));
-  await p2.getByRole("link", { name: "設定" }).first().click();
+  await p2.getByRole("button", { name: "さんのメニュー" }).click();
+  await p2.getByRole("button", { name: "プロファイル", exact: true }).click();
   await p2.getByLabel("お名前").fill(taken);
   await p2.getByRole("button", { name: "保存する" }).click();
   await expect(p2.getByRole("alert")).toContainText("すでに使っています");
@@ -61,12 +63,20 @@ test("プロファイルを書き換えると、ほかの人のメンバーの�
   await p2.getByLabel("ランク").selectOption(`${rank}乙`);
   await p2.getByRole("button", { name: "保存する" }).click();
   await expect(p2.locator(".toast")).toContainText("保存しました");
+  // 縦長の写真も正方形に縮めて送る。読めない物は断る
+  const face = p2.locator(".account-btn img");
+  await p2.getByLabel("プロファイル画像").setInputFiles({ name: "memo.png", mimeType: "image/png", buffer: Buffer.from("画像ではない") });
+  await expect(p2.getByRole("alert")).toContainText("読めませんでした");
+  await expect(face).toBeHidden();
+  await p2.getByLabel("プロファイル画像").setInputFiles({ name: "face.png", mimeType: "image/png", buffer: await p2.screenshot({ clip: { x: 0, y: 0, width: 200, height: 500 } }) });
+  await expect.poll(() => face.evaluate((el) => [(el as any).naturalWidth, (el as any).naturalHeight])).toEqual([256, 256]);
   await p2.getByRole("link", { name: "ノート" }).first().click();
   await expect(p2.locator(".home-foot")).toContainText(next);
   await other.close();
 
   await page.goto("/members");
   await expect(page.locator(".member", { hasText: next })).toContainText(`営業部・${rank}乙`);
+  await expect(page.locator(".member", { hasText: next }).locator("img")).toBeVisible();
 });
 
 test("書いている途中でログインが切れても、ログインし直すと続きが届く", async ({ page, context }) => {

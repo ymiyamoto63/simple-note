@@ -21,6 +21,7 @@ import { lazy, memo, Suspense } from "preact/compat";
 import { askNotes } from "../features/copilot/askNotes";
 import { copilotUrl } from "../features/copilot/promptPage";
 import { openCopilot } from "../features/copilot/window";
+import { AccountMenu } from "../features/account/AccountMenu";
 import { Notices } from "../features/notices/Notices";
 import { currentFolder, newPage } from "../features/page/newPage";
 import { exportZip } from "../features/transfer/export";
@@ -36,10 +37,11 @@ const DemoBar = import.meta.env.VITE_DEMO === "1" ? lazy(() => import("../demo/D
 const Help = lazy(() => import("./Help").then((m) => ({ default: m.Help })));
 const Ask = lazy(() => import("../features/copilot/Ask").then((m) => ({ default: m.Ask })));
 const SignIn = lazy(() => import("../features/account/SignIn").then((m) => ({ default: m.SignIn })));
+const ProfileScreen = lazy(() => import("../features/account/ProfileScreen").then((m) => ({ default: m.ProfileScreen })));
 const Members = lazy(() => import("../features/account/Members").then((m) => ({ default: m.Members })));
 const Timesheet = lazy(() => import("../features/evm/Timesheet").then((m) => ({ default: m.Timesheet })));
 const RecapPaste = lazy(() => import("../features/teams/RecapPaste").then((m) => ({ default: m.RecapPaste })));
-const SCREEN_TITLES: Record<string, string> = { "/ask": "ノートに質問する", "/minutes": "Teamsの要約から議事録を作る", "/tasks": "やること", "/timesheet": "実績の入力", "/decisions": "決定事項", "/review": "見直し", "/trash": "ゴミ箱", "/settings": "設定", "/members": "メンバー", "/help": "使い方" };
+const SCREEN_TITLES: Record<string, string> = { "/ask": "ノートに質問する", "/minutes": "Teamsの要約から議事録を作る", "/tasks": "やること", "/timesheet": "実績の入力", "/decisions": "決定事項", "/review": "見直し", "/trash": "ゴミ箱", "/settings": "設定", "/profile": "プロファイル", "/members": "メンバー", "/help": "使い方" };
 
 /** どの画面からでも、検索欄に名前を打って呼べる操作 */
 function commands(): Command[] {
@@ -54,8 +56,9 @@ function commands(): Command[] {
     to("見直し", "review みなおし 古いページ", "/review"),
     to("使い方", "help つかいかた ヘルプ ショートカット", "/help"),
     to("EVM の用語の説明", "evm 用語集 ようご 指標 SPI CPI EAC PV EV AC BAC SV CV ETC VAC TCPI 工数管理表", "/help#evm"),
-    to("メンバー", "members めんばー 部署 役職 ランク 内線 連絡先 名簿 プロファイル", "/members"),
-    to("設定", "settings せってい 名前を変える プロファイル プロフィール パスワード ログアウト logout バックアップ サーバーの状態", "/settings"),
+    to("プロファイル", "profile ぷろふぁいる プロフィール 名前を変える 画像 写真 アイコン 部署 役職 ランク パスワード ログアウト logout", "/profile"),
+    to("メンバー", "members めんばー 部署 役職 ランク 内線 連絡先 名簿", "/members"),
+    to("設定", "settings せってい 明るさ バックアップ サーバーの状態", "/settings"),
     to("ゴミ箱", "trash ごみばこ 削除したページ", "/trash"),
     { label: "新しいページ", keys: "new しんき 新規作成", run: () => newPage("", currentFolder()) },
     { label: "Markdownを取り込む", keys: "import とりこみ 取り込み notion zip インポート", run: () => pickNotes(currentFolder()) },
@@ -249,6 +252,7 @@ export function App() {
         <ThemeToggle />
         {!state.needLogin && <Notices />}
         <SaveStatus />
+        {!state.needLogin && <AccountMenu />}
       </header>
       {DemoBar && (
         <Suspense fallback={null}>
@@ -292,6 +296,10 @@ export function App() {
               <Review />
             ) : path === "/settings" ? (
               <Settings />
+            ) : path === "/profile" ? (
+              <Suspense fallback={null}>
+                <ProfileScreen />
+              </Suspense>
             ) : path === "/members" ? (
               <Suspense fallback={null}>
                 <Members />

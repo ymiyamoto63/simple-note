@@ -18,7 +18,8 @@ export type Page = {
 export const PROFILE_FIELDS = ["department", "title", "rank", "extension", "about"] as const;
 export type Profile = { name: string } & Record<(typeof PROFILE_FIELDS)[number], string>;
 /** アカウントを作った人。プロファイルは、ログインした全員に見える */
-export type Member = Profile & { id: string; email: string };
+/** avatar はプロファイル画像の URL（無ければ空） */
+export type Member = Profile & { id: string; email: string; avatar: string };
 
 /** サーバーの調子（/api/status）。disk の単位はバイト。取れない環境では null */
 export type DiskSpace = { free: number; total: number } | null;

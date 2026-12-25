@@ -17,8 +17,9 @@ const SATO = { email: "Sato@Example.com ", password: "correct horse", name: "佐
 /** クッキーを覚えるブラウザの代わり */
 function browser(app: ReturnType<typeof createApp>, origin = "http://notes") {
   const jar = new Map<string, string>();
+  /** body が Uint8Array なら、そのままのバイト列で送る */
   const call = async (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) => {
-    const res = await app.request(origin + path, { method, headers: { ...headers, cookie: [...jar].map(([k, v]) => `${k}=${v}`).join("; ") }, body: body === undefined ? undefined : JSON.stringify(body) });
+    const res = await app.request(origin + path, { method, headers: { ...headers, cookie: [...jar].map(([k, v]) => `${k}=${v}`).join("; ") }, body: body instanceof Uint8Array ? new Uint8Array(body) : body === undefined ? undefined : JSON.stringify(body) });
     for (const c of res.headers.getSetCookie()) {
       const [, name, value] = /^([^=]+)=([^;]*)/.exec(c)!;
       if (value) jar.set(name, value);
@@ -151,6 +152,48 @@ describe("プロファイル", () => {
     const members = (await (await a.call("GET", "/api/members")).json()) as { name: string; rank: string }[];
     expect(members.map((m) => [m.name, m.rank])).toEqual([["佐藤", ""], ["鈴木", "A"]]);
     expect(await (await a.call("GET", "/api/names")).json()).toEqual(["佐藤", "鈴木"]); // まだ何も書いていない人も候補に出る
+  });
+
+  it("画像は本人が付け替え、ログインした全員に見える。変えると URL も変わる", async () => {
+    const { app, db } = setup();
+    const [a, b] = [browser(app), browser(app)];
+    const { id } = (await (await a.call("POST", "/api/accounts", SATO)).json()) as { id: string };
+    await b.call("POST", "/api/accounts", { ...SATO, email: "suzuki@example.com", name: "鈴木" });
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]);
+    const put = async (data: Buffer) => (await (await a.call("PUT", "/api/me/avatar", data)).json()) as { avatar: string; name: string };
+
+    const first = await put(png);
+    expect(first).toMatchObject({ name: "佐藤", avatar: expect.stringContaining(`/api/avatars/${id}?v=`) });
+    const res = await b.call("GET", first.avatar);
+    expect([res.headers.get("content-type"), res.headers.get("x-content-type-options"), res.headers.get("cache-control")]).toEqual(["image/png", "nosniff", expect.stringContaining("immutable")]);
+    expect(Buffer.from(await res.arrayBuffer())).toEqual(png);
+    expect((await app.request(first.avatar)).status).toBe(401);
+
+    const second = await put(Buffer.from([0xff, 0xd8, 0xff, 1]));
+    expect(second.avatar).not.toBe(first.avatar);
+    expect((await b.call("GET", first.avatar)).headers.get("cache-control")).toBe("private, no-cache");
+    // プロファイルを書き換えても画像は残り、画像の URL は自分では書けない
+    expect(await (await a.call("PUT", "/api/me", { name: "佐藤", avatar: "https://example.com/x.png" })).json()).toMatchObject({ avatar: second.avatar });
+    expect(((await (await b.call("GET", "/api/members")).json()) as { avatar: string }[]).map((m) => m.avatar)).toEqual([second.avatar, ""]);
+
+    expect(await (await a.call("DELETE", "/api/me/avatar")).json()).toMatchObject({ avatar: "" });
+    expect((await b.call("GET", second.avatar)).status).toBe(404);
+    await put(png);
+    db.removeUser(id);
+    expect(db.avatar(id)).toBeNull();
+  });
+
+  it.each([
+    ["SVG", Buffer.from("<svg xmlns='http://www.w3.org/2000/svg'><script/></svg>"), 400],
+    ["空", Buffer.alloc(0), 400],
+    ["大きすぎる画像", Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(300 * 1024)]), 413],
+  ])("画像として受け付けない: %s", async (_, data, status) => {
+    const { app, db } = setup();
+    const b = browser(app);
+    await b.call("POST", "/api/accounts", SATO);
+    const res = await b.call("PUT", "/api/me/avatar", data, { "content-type": "image/png" });
+    expect([res.status, typeof (await res.json()).error]).toEqual([status, "string"]);
+    expect(db.members()[0]?.avatar).toBe("");
   });
 
   it("パスワードを変えると、ほかの端末だけログインし直しになる", async () => {

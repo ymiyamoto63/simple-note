@@ -53,6 +53,7 @@ Node.js 22.18 以上（TS 直接実行のため）。Docker イメージは Node
 
 - `/api/` と `/f/` は、`accountRoutes`（`server/app.ts`）より後に登録した物がすべてログイン必須になる。だれが書いたかは `who(c)` で取り、ブラウザから届いた名前を信じない。
 - ページ・担当・読んだ確認と人とは、アカウントの id ではなく名前でつながる（`shared/people.ts`）。名前はアカウントどうしで重ならない。
+- プロファイル画像は `avatars` 表の中（`server/accounts/avatar.ts`）。ページの添付（`files`）とは別で、書き出しやコピーの対象にしない。
 - ログインが切れても、手元のページと送り残しは消さない（消すのは「ログアウト」だけ）。401 は「受け付けられない」ではなく「ログインし直せば送れる」として扱う（`ServerError.refused`）。
 - `data/`・`backups/`・`.env` はコミットしない（.gitignore 済み）。
 - 変更したら `npm test`・`npm run typecheck`・`npm run lint` を通す。PR は CI がすべて通ってからマージする。画面の動きを変えたら `npm run test:e2e` も。

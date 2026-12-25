@@ -119,6 +119,17 @@ kbd { font-family: var(--font); font-size: 11px; padding: 2px 6px; border: 1px s
 .settings details { margin: 12px 0; }
 .settings details .fields { margin-top: 12px; }
 .plain-button { padding: 7px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); font-size: 14px; }
+/* プロファイル画像。画像が無い人は名前の1文字目 */
+.avatar { display: inline-flex; align-items: center; justify-content: center; flex: none; overflow: hidden; border-radius: 50%; background: var(--accent-soft); color: var(--banner-fg); font-weight: 650; line-height: 1; user-select: none; }
+.avatar img { width: 100%; height: 100%; object-fit: cover; }
+.avatar-picker { display: flex; align-items: center; gap: 16px; margin-bottom: 18px; }
+.avatar-picker p { margin: 8px 0 0; }
+.account-btn { display: inline-flex; align-items: center; justify-content: center; padding: 1px; border: 0; border-radius: 50%; background: none; transition: box-shadow .1s; }
+.account-btn:hover, .account-btn[aria-expanded="true"] { box-shadow: 0 0 0 2px var(--line); }
+.account-menu { top: calc(100% + 6px); width: 260px; }
+.account-who { display: flex; align-items: center; gap: 10px; padding: 8px 10px 10px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.account-who > div { min-width: 0; font-size: 14px; overflow-wrap: anywhere; }
+.account-who small { display: block; color: var(--muted); font-size: 12px; }
 .member h2 a { margin-left: auto; font-size: 13px; font-weight: 400; }
 .member-line, .member-about { margin: 0; font-size: 14px; line-height: 1.7; }
 .member-about { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -455,7 +466,7 @@ input:focus-visible, .cm-content:focus-visible { outline: none; }
   .cm-toggle-arrow { width: 32px; height: 32px; margin: -5px -5px -5px -5px; }
   .cm-toggle-summary { cursor: pointer; }
   /* 上の帯のボタンとチェックは指の大きさに合わせる（見た目は変えず、押せる範囲を広げる） */
-  .icon, .notice-btn, .copilot-trigger, .side-toggle { min-width: 36px; height: 40px; }
+  .icon, .notice-btn, .copilot-trigger, .side-toggle, .account-btn { min-width: 36px; height: 40px; }
   .who, .last-edit, .folder-input { min-height: 40px; }
   .folder-input { padding-block: 10px; }
   .last-edit { margin-bottom: 0; }
@@ -514,6 +525,10 @@ input:focus-visible, .cm-content:focus-visible { outline: none; }
   .welcome-note { margin-bottom: 22px; }
   .name-input { flex: none; }
 }
+
+/* 幅の狭いスマホで「未保存」が出ても、右端のアイコンが画面の外へ出ないようにする（赤い点と件数は残す） */
+@media (max-width: 420px) { .save-word { display: none; } .save-btn.is-troubled { padding: 0 4px; } }
+@media (max-width: 360px) { .topbar { gap: 2px; padding: 0 4px; } .search-label { display: none; } .search-trigger { justify-content: center; padding: 0; min-width: 34px; } }
 
 /* ---- デモ版 ---- */
 .demo-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 9px 20px; background: color-mix(in srgb, var(--accent-soft) 46%, var(--bg)); font-size: 13px; border-bottom: 1px solid var(--line); }

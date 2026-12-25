@@ -47,7 +47,6 @@ const FEATURE_USES: Record<string, string[]> = {
   overview: ["copilot", "page", "tasks", "teams"],
   page: ["copilot", "diagrams", "files", "history", "reads", "slides", "teams", "transfer", "voice", "workspace"],
   search: ["copilot", "notices", "page"],
-  settings: ["account"],
   teams: ["copilot"],
   transfer: ["files"],
   workspace: ["page", "transfer"],

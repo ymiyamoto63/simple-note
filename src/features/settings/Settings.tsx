@@ -1,17 +1,15 @@
 import { useEffect, useState } from "preact/hooks";
 import type { DiskSpace, ServerStatus } from "../../../shared/types";
 import { errorText } from "../../kit/errorText";
-import { serverStatus, state } from "../../store";
+import { serverStatus } from "../../store";
 import { setTheme } from "../../kit/theme";
-import { ProfileForm } from "../account/ProfileForm";
-import { SignedIn } from "../account/SignedIn";
 import { useTheme } from "../../kit/useTheme";
 import { fileSize as size, timeAgo } from "../../kit/util";
 
 const when = (t: number) => new Date(t).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
 const space = (d: DiskSpace) => (d ? `空き ${size(d.free)} / ${size(d.total)}` : "分かりません");
 
-/** プロファイルとログイン、サーバーの調子（バックアップ・ディスク） */
+/** 画面の明るさと、サーバーの調子（バックアップ・ディスク） */
 export function Settings() {
   const [status, setStatus] = useState<ServerStatus | null | undefined>(undefined);
   const [err, setErr] = useState("");
@@ -23,16 +21,7 @@ export function Settings() {
   return (
     <div class="home settings">
       <h1>設定</h1>
-      <section>
-        <h2>プロファイル</h2>
-        {state.account && <ProfileForm key={state.account.id} me={state.account} />}
-      </section>
-      {state.account && import.meta.env.VITE_DEMO !== "1" && (
-        <section>
-          <h2>ログイン</h2>
-          <SignedIn me={state.account} />
-        </section>
-      )}
+      <p class="muted">プロファイル・パスワード・ログアウトは、右上のアイコンから開けます。</p>
       <section>
         <h2>画面の明るさ</h2>
         <div class="seg">
