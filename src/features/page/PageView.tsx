@@ -40,6 +40,7 @@ import {
   getTick,
   getWorkspaceTick,
   getReferenceTick,
+  hiddenTotals,
   pins,
   people,
   setViewing,
@@ -176,6 +177,10 @@ export function PageView({ id }: { id: string }) {
           open: () => openCopilot(copilotUrl()),
           editPrompts: openPromptPage,
           start: startCopilot,
+        },
+        totals: {
+          isHidden: (table, part) => hiddenTotals.has(`${id}\n${table}\n${part}`),
+          setHidden: (table, part, on) => hiddenTotals.set(`${id}\n${table}\n${part}`, on),
         },
         toggles: { get: () => toggles, save: (v) => saveToggles(id, (toggles = v)) },
       },
