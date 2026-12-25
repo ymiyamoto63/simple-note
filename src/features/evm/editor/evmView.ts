@@ -1,4 +1,5 @@
 import { type EvmRow, isHandIssue, isMoneyIssue, ISSUE_TEXT, type Issue, levelOf, type Logged, metrics, type Metrics, round2, type Sums } from "../domain/evm";
+import { isMoved, JUDGE_KEYS, type Judged, type Level } from "../domain/judge";
 import { TERM_EXAMPLE_TEXT, TERM_GROUPS, TERM_INTRO, type TermKey, termName, termTitle } from "../domain/terms";
 
 /** 工数管理表の上に出す指標の帯と、表の右に足す計算の列。数字を作る計算は domain/evm.ts */
@@ -63,10 +64,28 @@ function drawTerms(m: Metrics | null, money: boolean) {
   return box;
 }
 
-function tile(k: TermKey, m: Metrics, money: boolean) {
+const COLOR: Record<Level, string> = { 青: "is-blue", 黄: "is-yellow", 赤: "is-red" };
+const levelTag = (level: Level) => tag("span", `judge-level ${COLOR[level]}`, level);
+
+function tile(k: TermKey, m: Metrics, money: boolean, judged: Judged | null) {
   const box = tag("div", "cm-evm-tile");
   box.title = `${k.toUpperCase()}：${termTitle(k)}`;
-  box.append(tag("span", "cm-evm-key", k.toUpperCase()), valueOf(k, m, money), tag("small", "", termName(k)));
+  const key = JUDGE_KEYS.find((x) => x === k);
+  const v = key && judged?.items.get(key);
+  const old = !!v && isMoved(key, v.value, m[key]);
+  const value = valueOf(k, m, money);
+  // 評価がある時は、数字の色と記号を出さない。Copilot の評価と違う色が並ぶと、どちらを見ればよいか分からない
+  if (v && !old) {
+    value.textContent = isRatio(k) ? ratio(m[k]) : amount(m[k], money);
+    value.className = "";
+  }
+  box.append(tag("span", "cm-evm-key", k.toUpperCase()), value, tag("small", "", termName(k)));
+  if (v) {
+    const level = levelTag(v.level);
+    level.classList.toggle("is-old", old);
+    level.title = `Copilot の評価：${v.reason}`;
+    box.append(level);
+  }
   return box;
 }
 
@@ -91,10 +110,12 @@ export type Band = {
   lost: { label: string; hours: number }[];
   /** 実績表に読めない行のある人 */
   unread: string[];
+  /** 本文に残してある、Copilot の評価 */
+  judged: Judged | null;
 };
 /** セルに出す、だれが何時間かけたか */
 export const loggedText = (list: Logged[]) => (list.length ? `${list.map((x) => `${x.who} ${num(x.hours, 2)}時間`).join("、")}（各人の実績表の合計）` : "基準日までの入力はありません");
-export type BandAction = "effort" | "money" | "detail" | "terms" | "record" | "log" | "today" | "clearUsed" | "clearUnused" | "toHours";
+export type BandAction = "effort" | "money" | "detail" | "terms" | "record" | "log" | "today" | "clearUsed" | "clearUnused" | "toHours" | "judge";
 
 /**
  * 基準日の入力欄。帯は数字が変わるたびに描き直すので、打っている途中で外れないよう、1つを使い続ける。
@@ -124,6 +145,16 @@ export function updateBand(band: HTMLElement, next: HTMLElement) {
   head.append(...newHead.childNodes);
   newHead.remove();
   band.append(...next.childNodes);
+}
+
+/** 総合の評価と、いつの評価か */
+function drawJudged({ day, items }: Judged, m: Metrics) {
+  const p = tag("p", "cm-evm-judged");
+  const all = items.get("all");
+  if (all) p.append(tag("b", "", "総合"), levelTag(all.level), tag("span", "", all.reason));
+  const moved = JUDGE_KEYS.some((k) => isMoved(k, items.get(k)?.value ?? m[k], m[k]));
+  p.append(tag("small", "", `${day.getFullYear()}/${day.getMonth() + 1}/${day.getDate()} 時点の Copilot の評価${moved ? "。その後に数字が変わったので、薄い色の評価は今の値と合わないことがあります" : ""}`));
+  return p;
 }
 
 /** input が null なら、基準日の欄を除いて作る（updateBand で今の帯に入れる分） */
@@ -166,6 +197,9 @@ export function drawBand(b: Band, input: HTMLInputElement | null, act: (a: BandA
   head.append(terms);
   head.append(button("自分の実績を入れる", "log", "週ごと・作業ごとに、かけた時間を入れる。実績工数は全員の合計になる"));
   if (b.canRecord) {
+    const judge = button("Copilotで評価", "judge", "指標ごとに、青・黄・赤と理由を Copilot に付けてもらう（絞り込みに関係なく全体を評価）");
+    judge.dataset.judge = "";
+    head.append(judge);
     const record = button("この時点を記録", "record", "今の PV・EV・AC を、下の「推移の記録」の表に1行足す（絞り込みに関係なく全体を記録）");
     record.dataset.record = "";
     head.append(record);
@@ -178,9 +212,12 @@ export function drawBand(b: Band, input: HTMLInputElement | null, act: (a: BandA
     return root;
   }
   const m = metrics(b.total);
+  // 評価は、全体の工数で付けた物
+  const judged = b.money || b.filtered ? null : b.judged;
   const tiles = tag("div", "cm-evm-tiles");
-  tiles.append(...[...MAIN, ...(b.detail ? MORE : [])].map((k) => tile(k, m, b.money)));
+  tiles.append(...[...MAIN, ...(b.detail ? MORE : [])].map((k) => tile(k, m, b.money, judged)));
   root.append(tiles);
+  if (judged) root.append(drawJudged(judged, m));
   if (b.terms) root.append(drawTerms(m, b.money));
 
   const notes: [text: string, rows: string[], clear?: BandAction][] = [];

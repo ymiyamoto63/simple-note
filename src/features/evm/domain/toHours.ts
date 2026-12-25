@@ -3,6 +3,7 @@ import { cellToText, isTableRule, setCell, splitRow } from "../../tables/domain/
 import { parseNum } from "../../tables/domain/tableView";
 import { evmColumns, isEffort, round2 } from "./evm";
 import { daysIn, type Rates, type Unit } from "./rates";
+import { judgeColumns, scaleJudged } from "./judge";
 import { recordColumns } from "./record";
 
 /**
@@ -46,6 +47,12 @@ export function toHours(lines: string[], start: number, rates: Pick<Rates, "mont
     if (evmColumns(header)) break;
     const col = recordColumns(header);
     if (col?.unit === unit) i = convert(i, Object.values(col.effort).filter((c) => c >= 0)) - 1;
+    // Copilot の評価の表も、直さないと「評価の後に数字が変わった」ことになる
+    const judged = judgeColumns(header);
+    if (judged && header[judged.value]?.includes(unit)) {
+      out.set(i, setCell(lines[i] ?? "", judged.value, headOf(header[judged.value] ?? "", unit)));
+      for (let j = i + 2; /^\s*\|/.test(lines[j] ?? ""); j++) out.set(j, scaleJudged(lines[j] ?? "", header, times));
+    }
   }
   return out;
 }

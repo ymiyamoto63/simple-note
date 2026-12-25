@@ -8,7 +8,7 @@ import { useDismiss } from "../../kit/useDismiss";
 import { nextBody, nextTitle } from "../../note/nextPage";
 import { isBlankNote } from "../../note/newNote";
 import { checkTask, createPage, isWatched, setWatched, state } from "../../store";
-import { type PanelKind, PANELS } from "../copilot/domain/panels";
+import { type PanelKind, panelsFor } from "../copilot/domain/panels";
 import { pageStale } from "../review/domain/stale";
 import { pageKind } from "./domain/pageKind";
 import { removePage } from "./removePage";
@@ -160,7 +160,7 @@ function groupsOf({ page, onCopyLink, onHistory, onFiles, onSlides, onAskRead, o
     {
       name: COPILOT,
       // 何も書いていないページから作れるのは、図だけ
-      actions: PANELS.filter((p) => p.kind === "draft" || !isBlankNote(page.body)).map(({ kind: panel, ...p }) => ({ ...p, main: panel === (kind === "design" ? "review" : kind), run: () => onCopilot(panel) })),
+      actions: panelsFor(page.body).filter((p) => p.kind === "draft" || !isBlankNote(page.body)).map(({ kind: panel, ...p }) => ({ ...p, main: panel === (kind === "design" ? "review" : kind), run: () => onCopilot(panel) })),
     },
     {
       name: "見せる・渡す",

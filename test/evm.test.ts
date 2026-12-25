@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { Page } from "../shared/types";
 import { basisOf, basisText, evmColumns, evmTable, isHandIssue, isMoneyIssue, levelOf, metrics, plannedShare, readEvm, round2, totalOf } from "../src/features/evm/domain/evm";
 import { buildRates, rateFor, ratesOf, readSheet, sameRank } from "../src/features/evm/domain/rates";
+import { isMoved, judgedAt, judgePrompt, putJudge, readAnswer, readBook } from "../src/features/evm/domain/judge";
+import type { Timesheets } from "../src/features/evm/domain/timesheet";
 import { pointsOf, recordChange, recordColumns } from "../src/features/evm/domain/record";
 import { toHours } from "../src/features/evm/domain/toHours";
 import { TERM_EXAMPLE, TERM_GROUPS } from "../src/features/evm/domain/terms";
@@ -240,5 +242,69 @@ describe("人時に直す", () => {
     expect(splitRow(run(page("（人月）").map((l) => l.replace("1,000", "0.5")))[3])[5]).toBe("70");
     expect(splitRow(run(page("(人月)"))[10])[1]).toBe("10"); // 単位の違う記録はそのまま
     expect(toHours(page("(人日)").map((l) => l.replace("実績工数(人日)", "実績工数(人時)")), 0, rates).size).toBe(0);
+  });
+});
+
+describe("Copilot の評価", () => {
+  const body = ["基準日：2026-12-25", "", "| No | 作業 | 担当 | 開始 | 終了 | 計画工数(人時) | 実績工数(人時) | 進捗 |", "|---|---|---|---|---|---:|---:|---:|", "| 1 | 設計 | 佐藤 | | | | | |", "| 1.1 | 要件 | | 12/7 | 12/11 | 70 | 77 | 100% |", "| 1.2 | 基本設計 | | 12/14 | 12/25 | 140 | 126 | 80% |", "", "**推移の記録**", "", "| 基準日 | BAC(人時) | PV(人時) | EV(人時) | AC(人時) |", "|---|---|---|---|---|", "| 2026-12-18 | 210 | 140 | 100 | 110 |", "", "後の文"].join("\n");
+  const sheets = { byTarget: new Map() } as unknown as Timesheets;
+  const book = (text = body, basis: Date | null = null) => readBook(text, 0, basis, { id: "p1", title: "案件" }, rates, sheets, now)!;
+  const answer = "はい、評価しました。\n\n| 指標 | 評価 | 理由 |\n| --- | --- | --- |\n| 総合 | 黄 | 基本設計が遅れ気味。次に\\|残りを確かめる |\n| **SPI** | 🟡 黄 | 0.87 |\n| CPI | 赤 | 超過 |\n| 備考 | 青 | 無関係 |";
+
+  it("頼む文に、全体と作業の値・推移を入れ、担当の名前と金額は入れない", () => {
+    const text = judgePrompt(book(), "来週1人増える");
+    expect(text).toContain("基準日：2026-12-25、単位：人時");
+    expect(text).toMatch(/\| SPI \| 0\.87 \|/);
+    expect(text).toContain("| 基本設計 | 12/14〜12/25 | 140 | 140 | 112 | 126 | 0.80 | 0.89 |");
+    expect(text).toContain("| 2026-12-18 | 140 | 100 | 110 |");
+    expect(text).toContain("補足：来週1人増える");
+    expect(text).not.toContain("佐藤");
+    expect(text).not.toContain("円");
+  });
+  it("選んだ基準日で計算する", () => {
+    expect(book(body, new Date(2026, 11, 11)).total.pv).toBe(70);
+  });
+  it("表・タブ区切り・箇条書きの答えを読み、「緑」は青とみなす", () => {
+    const got = readAnswer(answer);
+    expect([...got]).toEqual([["all", { level: "黄", reason: "基本設計が遅れ気味。次に|残りを確かめる" }], ["spi", { level: "黄", reason: "0.87" }], ["cpi", { level: "赤", reason: "超過" }]]);
+    expect(readAnswer("指標\t評価\t理由\nSPI\t緑\t順調").get("spi")).toEqual({ level: "青", reason: "順調" });
+    expect(readAnswer("- **CPI**：赤。工数が超過").get("cpi")).toEqual({ level: "赤", reason: "工数が超過" });
+    expect(readAnswer("評価できませんでした。SPI が低いです").size).toBe(0);
+  });
+  it("頼む文そのものを貼っても、評価とみなさない", () => {
+    expect(readAnswer(judgePrompt(book(), "")).size).toBe(0);
+  });
+  it("表のすぐ下に残し、読み直せて、ほかの行は変えない。入れ替えると1つのまま", () => {
+    const one = putJudge(body, 0, book(), readAnswer(answer), true)!;
+    expect(body.split("\n").every((l) => one.includes(l))).toBe(true);
+    const got = judgedAt(one, 0)!;
+    expect(got.day).toEqual(new Date(2026, 11, 25));
+    expect(got.items.get("spi")).toEqual({ level: "黄", reason: "0.87", value: 0.87 });
+    expect(got.items.get("all")?.reason).toContain("次に|残り");
+    expect(isMoved("spi", 0.87, book().total.spi)).toBe(false);
+    expect(isMoved("spi", 0.87, 0.9)).toBe(true);
+    const next = readAnswer("SPI：青。戻った");
+    const swapped = putJudge(one, 0, book(), next, true)!;
+    expect(swapped.match(/評価（/g)).toHaveLength(1);
+    expect(judgedAt(swapped, 0)?.items.get("spi")?.level).toBe("青");
+    const added = putJudge(one, 0, book(), next, false)!;
+    expect(added.match(/評価（/g)).toHaveLength(2);
+    expect(judgedAt(added, 0)?.items.get("spi")?.level).toBe("青");
+    // 下の記録も、評価の表を挟んで読める
+    expect(book(one).points).toHaveLength(1);
+  });
+  it("次の工数管理表の評価は、そちらの物", () => {
+    const two = `${body}\n\n${body}`;
+    const out = putJudge(two, 1, readBook(two, 1, null, { id: "p1", title: "案件" }, rates, sheets, now)!, readAnswer(answer), true)!;
+    expect(judgedAt(out, 0)).toBeNull();
+    expect(judgedAt(out, 1)?.items.size).toBe(3);
+  });
+  it("人日の表を人時に直すと、評価の値も一緒に直る", () => {
+    const days = body.replaceAll("人時", "人日");
+    const lines = putJudge(days, 0, book(days), readAnswer(`${answer}\n| SV | 赤 | 遅れ |`), true)!.split("\n");
+    const next = toHours(lines, 2, rates);
+    const got = judgedAt(lines.map((l, i) => next.get(i) ?? l).join("\n"), 0)!;
+    expect(got.items.get("sv")?.value).toBe(-196);
+    expect(got.items.get("spi")?.value).toBe(0.87);
   });
 });

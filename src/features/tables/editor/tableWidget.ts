@@ -12,6 +12,7 @@ import { toast } from "../../../kit/toast";
 import { autoColumns, basisOf, evmColumns, type EvmRow, type Issue, readEvm, round2, totalOf } from "../../evm/domain/evm";
 import { hasRates } from "../../evm/domain/rates";
 import { evmTables, loggedRows, payOf, sheetOwner, workItems } from "../../evm/domain/timesheet";
+import { judgeColumns, type Judged } from "../../evm/domain/judge";
 import { toHours } from "../../evm/domain/toHours";
 import { pointsOf, recordChange, recordColumns } from "../../evm/domain/record";
 import { amount, calcCells, calcExport, calcExportHeads, calcHeads, basisInput, drawBand, loggedText, updateBand } from "../../evm/editor/evmView";
@@ -107,18 +108,20 @@ const CHEVRON = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" str
 const CROSS = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>`;
 const PENCIL = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/></svg>`;
 
+const judgedKey = (j: Judged | null) => j && JSON.stringify([j.day, [...j.items]]);
+
 export class TableWidget extends WidgetType {
-  constructor(readonly source: string, readonly from: number, readonly to: number, readonly marks = "", readonly key = "", /** 工数管理表の基準日として書いてある文字 */ readonly basis: string | null = null) {
+  constructor(readonly source: string, readonly from: number, readonly to: number, readonly marks = "", readonly key = "", /** 工数管理表の基準日として書いてある文字 */ readonly basis: string | null = null, readonly judged: Judged | null = null) {
     super();
   }
   eq(o: TableWidget) {
-    return o.source === this.source && o.key === this.key && o.from === this.from && o.marks === this.marks && o.basis === this.basis;
+    return o.source === this.source && o.key === this.key && o.from === this.from && o.marks === this.marks && o.basis === this.basis && judgedKey(o.judged) === judgedKey(this.judged);
   }
   /** 表より上が変わって位置だけずれた時は、描き直さない（編集中のセルや絞り込みの入力を保つ） */
   updateDOM(dom: HTMLElement, view: EditorView) {
     const w = drawn.get(dom);
     if (w) this.keepHidden(w, view);
-    if (w?.source !== this.source || w.key !== this.key || w.marks !== this.marks || w.basis !== this.basis) return false;
+    if (w?.source !== this.source || w.key !== this.key || w.marks !== this.marks || w.basis !== this.basis || judgedKey(w.judged) !== judgedKey(this.judged)) return false;
     drawn.set(dom, this);
     placeTable(dom, this.from, this.source);
     return true;
@@ -150,7 +153,8 @@ export class TableWidget extends WidgetType {
       return who && pay ? { who, ...pay } : null;
     };
     let pay = readPay();
-    const hasNumeric = numericCols.length > 0 && !evm && !record && !pay;
+    const isJudge = !!judgeColumns(header.map((h) => h.text));
+    const hasNumeric = numericCols.length > 0 && !evm && !record && !pay && !isJudge;
     // 印の付いた行・セルを探す（位置は本文の文字位置）
     const found = readMarks(this.marks);
     const lineHas = (cells: Cell[], list: number[]) => {
@@ -162,7 +166,7 @@ export class TableWidget extends WidgetType {
     const st = viewStateFor(view, this.key);
     const totals = env?.totals;
     const hides = (part: TotalPart) => !!totals?.isHidden(this.key, part);
-    const hasFoot = infos.some((i) => i.numeric) && body.length > 1 && !evm && !record;
+    const hasFoot = infos.some((i) => i.numeric) && body.length > 1 && !evm && !record && !isJudge;
 
     // 並べ替えなどで後から描き直す時には、表の位置がずれていることがある。印は今のうちに決めておく
     const looks = new Map(body.map((r) => [r, { row: rowClass(r.src), hits: r.src.map(isHit) }]));
@@ -551,7 +555,7 @@ export class TableWidget extends WidgetType {
       band = null;
       if (evm && costs) {
         const { list, effort, money } = shownCosts(shown);
-        const flags = { basis: basis.day, today: basisOf(null).day, basisBad: basis.bad, mixed: evm.mixed, unit: evm.unit, money: st.money, detail: st.detail, terms: st.terms, priced: hasRates(costs.rates), filtered: !!st.filter, canRecord: editable, lost: costs.lost, unread: costs.unread };
+        const flags = { basis: basis.day, today: basisOf(null).day, basisBad: basis.bad, mixed: evm.mixed, unit: evm.unit, money: st.money, detail: st.detail, terms: st.terms, priced: hasRates(costs.rates), filtered: !!st.filter, canRecord: editable, lost: costs.lost, unread: costs.unread, judged: this.judged };
         if (basisBox && document.activeElement !== basisBox) basisBox.value = dayKey(basis.day);
         const next = drawBand({ ...flags, rows: list, total: st.money ? money : effort }, old ? null : basisBox, (act) => {
           if (act === "today") {
@@ -561,6 +565,13 @@ export class TableWidget extends WidgetType {
           }
           if (act === "clearUsed" || act === "clearUnused") return clearHand(act);
           if (act === "toHours") return changeToHours();
+          if (act === "judge") {
+            const moved = settle("[data-judge]");
+            if (moved || !wrap.isConnected) return moved?.click();
+            const { doc } = view.state;
+            const line = doc.lineAt(tableFrom(wrap)).number - 1;
+            return env?.copilot.start("judge", { nth: evmTables(doc.toString()).findIndex((t) => t.line === line), basis: st.basis });
+          }
           if (act === "record") return recordNow();
           if (act === "log") {
             finishCell(view);

@@ -3,6 +3,7 @@ import { type EditorState, type Range, StateField, type Text } from "@codemirror
 import { Decoration, type DecorationSet, EditorView, keymap } from "@codemirror/view";
 import { MermaidWidget } from "../features/diagrams/editor/mermaidWidget";
 import { basisText, evmColumns } from "../features/evm/domain/evm";
+import { judgedBelow } from "../features/evm/domain/judge";
 import { splitRow } from "../features/tables/domain/table";
 import { tableEditing } from "../features/tables/editor/tableEdit";
 import { tableTab } from "../features/tables/editor/tableTab";
@@ -40,6 +41,9 @@ function compute(state: EditorState): Blocks {
   const toggles = findToggles(doc);
   const collapsed: [number, number][] = [];
   const isCollapsed = (pos: number) => collapsed.some(([a, b]) => pos >= a && pos <= b);
+
+  let all: string[] | null = null;
+  const lines = () => (all ??= doc.toString().split("\n"));
 
   const okf = okfRange(doc);
   const body = okf?.body ?? 0;
@@ -79,7 +83,8 @@ function compute(state: EditorState): Blocks {
         const from = doc.lineAt(node.from).from;
         const to = doc.lineAt(node.to).to;
         if (isCollapsed(from)) return false;
-        if (!inside(from, to)) out.push(Decoration.replace({ widget: new TableWidget(doc.sliceString(from, to), from, to, marksIn(state, from, to), `${header}#${nth}`, evmColumns(heads) && basisAbove(doc, from)), block: true }).range(from, to));
+        const isEvm = !!evmColumns(heads);
+        if (!inside(from, to)) out.push(Decoration.replace({ widget: new TableWidget(doc.sliceString(from, to), from, to, marksIn(state, from, to), `${header}#${nth}`, isEvm ? basisAbove(doc, from) : null, isEvm ? judgedBelow(lines(), doc.lineAt(from).number - 1) : null), block: true }).range(from, to));
         return false;
       }
       if (node.name === "Paragraph" && node.node.parent?.name === "Document") {
