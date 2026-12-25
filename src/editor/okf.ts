@@ -62,6 +62,7 @@ export class OkfWidget extends WidgetType {
     const stale = staleOf(this.okf);
     if (stale && !stale.at) add("cm-okf-status is-stale", `見直す日を確認: ${stale.raw}`);
     else if (stale?.at && Date.now() >= +stale.at) add("cm-okf-status is-stale", "見直しの時期です");
+    else if (stale?.at) add("cm-okf-status", `見直し ${stale.at.getFullYear()}/${stale.at.getMonth() + 1}/${stale.at.getDate()}`);
     for (const t of okfList(this.okf, "tags")) add("cm-okf-tag", t);
     const text = okfText(this.okf, "description");
     if (text) add("cm-okf-desc", text);

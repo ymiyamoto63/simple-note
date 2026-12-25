@@ -168,7 +168,7 @@ export function drawBand(b: Band, input: HTMLInputElement | null, act: (a: BandA
   root.append(head);
 
   if (b.money && !b.priced) {
-    root.append(tag("p", "cm-evm-empty", "単価表がありません。題名が「単価表」で終わるページに、ランクと単価、名前とランクの表を書くと金額が出ます。ひな形は、空のページの「開発文書…」にあります。"));
+    root.append(tag("p", "cm-evm-empty", "単価表がありません。題名が「単価表」で終わるページに、ランクと単価、名前とランクの表を書くと金額が出ます。ひな形は、空のページの「ほかのテンプレート…」にあります。"));
     if (b.terms) root.append(drawTerms(null, b.money));
     return root;
   }

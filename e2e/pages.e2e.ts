@@ -1,14 +1,10 @@
 import { readFileSync } from "node:fs";
 import { type Download, expect, type Page, test } from "@playwright/test";
 import { unzipSync } from "fflate";
-import { createFromPalette, editor, login, putPage, rewrite, savedPage, signIn, uniqueTitle, waitSaved } from "./helpers.ts";
+import { chooseAction, createFromPalette, editor, login, putPage, rewrite, savedPage, signIn, uniqueTitle, waitSaved } from "./helpers.ts";
 
 const text = async (d: Download) => readFileSync(await d.path(), "utf8");
 const idOf = (page: Page) => new URL(page.url()).pathname.slice(3);
-async function choose(page: Page, name: string) {
-  await page.locator(".page-meta").getByTitle("メニュー", { exact: true }).click();
-  await page.locator(".page-menu").getByRole("button", { name, exact: true }).click();
-}
 
 test("履歴で前の版との違いを見て戻せる。戻す前の版も履歴に残る", async ({ page, request }) => {
   await signIn(request, "直した人");
@@ -17,7 +13,7 @@ test("履歴で前の版との違いを見て戻せる。戻す前の版も履�
   await rewrite(request, id, (b) => b.replace("はじめの文", "書き換えた文"));
   await page.goto(`/p/${id}`);
   await expect(editor(page)).toContainText("書き換えた文");
-  await choose(page, "履歴");
+  await chooseAction(page, "履歴");
   const drawer = page.locator(".drawer");
   await expect(drawer.locator(".is-current")).toContainText("直した人");
   await drawer.locator("button.version").click();
@@ -71,7 +67,7 @@ test("ページを複製すると、元のページはそのままで、同じ�
   const id = await putPage(page.request, title, "写す本文", ws);
   await page.goto(`/p/${id}`);
   await expect(editor(page)).toBeVisible();
-  await choose(page, "このページを複製");
+  await chooseAction(page, "このページを複製");
   await expect(page.locator(".title-input")).toHaveValue(`${title} のコピー`);
   await expect(page.locator(".folder-input")).toHaveValue(ws);
   await editor(page).getByText("写す本文").click();
@@ -95,7 +91,7 @@ test("ゴミ箱の画面から、本文もワークスペースもそのまま�
 
   await page.goto(`/p/${id}`);
   await expect(editor(page)).toBeVisible();
-  await choose(page, "ゴミ箱へ移動");
+  await chooseAction(page, "ゴミ箱へ移動");
   await expect(page.locator(".home")).toBeVisible();
   await expect(p2.locator(".notfound")).toContainText("このページは見つかりません");
   await waitSaved(page);
@@ -115,7 +111,7 @@ test("見守ったページは、ほかの人が更新するとお知らせに�
   await login(page, uniqueTitle("見守る人"));
   await page.goto(`/p/${id}`);
   await expect(editor(page)).toContainText("はじめ");
-  await choose(page, "このページを見守る");
+  await chooseAction(page, "このページを見守る");
   await page.locator(".brand").click();
   await rewrite(request, id, (b) => `${b}\n\n二回目`);
   await expect(page.getByRole("button", { name: "お知らせ 1件" })).toBeVisible();
@@ -125,7 +121,7 @@ test("見守ったページは、ほかの人が更新するとお知らせに�
   await expect(editor(page)).toContainText("二回目");
   await expect(page.getByRole("button", { name: "お知らせ 0件" })).toBeVisible();
 
-  await choose(page, "更新のお知らせを止める");
+  await chooseAction(page, "更新のお知らせを止める");
   await page.locator(".brand").click();
   await rewrite(request, id, (b) => `${b}\n\n三回目`);
   // 更新が画面に届いてから、お知らせが増えていないことを見る
@@ -146,7 +142,7 @@ test("Markdown でダウンロードした物を取り込むと、題名と本�
   await page.goto(`/p/${id}`);
   await expect(editor(page)).toBeVisible();
   const one = page.waitForEvent("download");
-  await choose(page, "Markdownでダウンロード");
+  await chooseAction(page, "Markdownでダウンロード");
   const file = await one;
   expect(file.suggestedFilename()).toBe(`${title}.md`);
   const md = await text(file);

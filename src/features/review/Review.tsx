@@ -86,7 +86,7 @@ export function Review() {
       </div>
       {section("見直しの時期です", all.filter(isDue), true)}
       {section("これから", all.filter((x) => !isDue(x)), false)}
-      {!all.length && <p class="muted tasks-empty">見直す日を決めたページはありません。ページ右上の … の「ページ情報（OKF）」で stale_after に日付を書くと、ここに集まります。</p>}
+      {!all.length && <p class="muted tasks-empty">見直す日を決めたページはありません。ページ右上の … の「ほかの操作…」から「見直す日を決める」を選ぶと、ここに集まります。</p>}
     </div>
   );
 }

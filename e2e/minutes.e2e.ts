@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { createFromPalette, editor, login, uniqueTitle, waitSaved } from "./helpers.ts";
+import { chooseAction, createFromPalette, editor, login, uniqueTitle, waitSaved } from "./helpers.ts";
 
 /** 議事録を書いて、共有して、次の回へつなぐまで */
 async function write(page: Page, title: string, body: string) {
@@ -56,8 +56,7 @@ test("次回のページに、終わっていないやることだけを引き�
   const name = uniqueTitle("定例");
   await write(page, `${name} 第9回`, "参加者：佐藤\n\n## 議事\n決めたこと\n\n## TODO\n- [x] 終わり\n- [ ] 残り\n");
   const old = page.url();
-  await page.getByTitle("メニュー", { exact: true }).click();
-  await page.getByRole("button", { name: "次回のページを作る" }).click();
+  await chooseAction(page, "次回のページを作る");
   await expect(page.locator(".title-input")).toHaveValue(`${name} 第10回`);
   await expect(editor(page)).toContainText("参加者：佐藤");
   await expect(editor(page)).toContainText("残り");
@@ -136,8 +135,7 @@ test("走り書きを Copilot に渡し、答えから選んだ物だけをペ�
   await login(page);
   await write(page, uniqueTitle("仕上げ"), "佐藤さんが見積もり。公開は1/20\n\n- [ ] 資料を直す");
   const before = await body(page);
-  await page.getByTitle("メニュー", { exact: true }).click();
-  await page.getByRole("button", { name: "議事録を仕上げる" }).click();
+  await chooseAction(page, "議事録を仕上げる");
   const panel = page.getByRole("region", { name: "Copilotで議事録を仕上げる" });
   await panel.getByRole("button", { name: "コピーして Copilot を開く" }).click();
   await expect(panel.getByRole("status")).toContainText("コピーしました");

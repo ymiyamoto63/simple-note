@@ -7,13 +7,13 @@ import { addWorkspace, copyPages, currentNotebook, deletePage, deleteWorkspace, 
 import { importNotes, pickNotes } from "../transfer/importNotes";
 import { ancestors } from "../../../shared/frontmatter";
 import { type Spot, type WsNode, buildTree, droppedInto, isUnder, lastName, movedFolder, parentOf, summaryPath } from "../../note/workspace";
-import { flashWorkspace, shrinkPageRow } from "../../kit/feel";
+import { flashWorkspace } from "../../kit/feel";
 import { carry } from "./carry";
 import { useStore } from "../../store/useStore";
 import { currentFolder, newPage } from "../page/newPage";
+import { removePage } from "../page/removePage";
 import { addCommands } from "../../kit/commands";
 import { confirmRemove } from "../../kit/confirmRemove";
-import { errorText } from "../../kit/errorText";
 import { toast } from "../../kit/toast";
 import { useDone } from "../../kit/useDone";
 import { isMac, isTypingTarget } from "../../kit/util";
@@ -219,51 +219,7 @@ export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId
     toast(n ? `「${ws}」を削除し、${n}ページを移しました` : `「${ws}」を削除しました`);
   };
 
-  const removePage = async (id: string) => {
-    const asked = state.pages.get(id);
-    if (!asked) return;
-    const title = asked.title || "無題";
-    const yes = await confirmRemove({
-      title: `「${title}」を削除しますか？`,
-      ...(asked.etag !== null ? { text: "ゴミ箱へ移動します。30日間は元に戻せます。" } : { final: "まだ保存されていないため、元に戻せません。" }),
-      ok: "削除",
-    });
-    // 答えを待つ間に、保存されたり、ほかの人が消したりしていることがある
-    const page = state.pages.get(id);
-    if (!yes || !page) return;
-    const saved = page.etag !== null;
-    shrinkPageRow(page.id);
-    const done = deletePage(page.id);
-    if (saved) {
-      let restoredId: string | null = null;
-      recordUndo({
-        undo: async () => {
-          await done;
-          restoredId = await restorePage(id);
-        },
-        redo: async () => {
-          if (restoredId) await deletePage(restoredId);
-        },
-      });
-    }
-    if (page.id === currentId) {
-      navigate("/", true);
-      onNavigate();
-    }
-    toast(
-      saved ? `「${title}」をゴミ箱に移しました` : `「${title}」を削除しました`,
-      saved
-        ? {
-            label: "元に戻す",
-            run: () =>
-              void done.then(async () => {
-                const back = await restorePage(id);
-                if (back) navigate(`/p/${back}`);
-              }).catch((e) => toast(`元に戻せませんでした。${errorText(e)}`)),
-          }
-        : undefined,
-    );
-  };
+  const removeOne = (id: string) => removePage(id, id === currentId ? onNavigate : undefined);
 
   // 閉じたワークスペースの上で少し止まると開き、中の好きな位置へ落とせる
   const hovered = drop && !drop.at ? (drop.folder ?? (drag?.ws ? null : LOOSE)) : null;
@@ -321,7 +277,7 @@ export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId
   const removeSelected = async () => {
     const chosen = () => [...selected].flatMap((id) => state.pages.get(id) ?? []);
     const asked = chosen();
-    if (asked.length < 2) return asked[0] && removePage(asked[0].id);
+    if (asked.length < 2) return asked[0] && removeOne(asked[0].id);
     const lost = asked.filter((p) => p.etag === null).length;
     const yes = await confirmRemove({
       title: `選んだ${asked.length}ページを削除しますか？`,
@@ -545,13 +501,13 @@ export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId
               onKeyDown={(e) => {
                 if (!isDeleteKey(e)) return;
                 e.preventDefault();
-                void (selected.has(p.id) ? removeSelected() : removePage(p.id));
+                void (selected.has(p.id) ? removeSelected() : removeOne(p.id));
               }}
               title={`${isMac ? "⌘" : "Ctrl"}+クリックで複数選択、Delete キーで削除`}
             >
               {p.title || "無題"}
             </a>
-            <button class="ws-act" title="ページを削除" aria-label={`「${p.title || "無題"}」を削除`} onClick={() => void removePage(p.id)}>
+            <button class="ws-act" title="ページを削除" aria-label={`「${p.title || "無題"}」を削除`} onClick={() => void removeOne(p.id)}>
               <Icon name="trash" size={14} />
             </button>
           </div>
@@ -653,30 +609,25 @@ export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId
 
   return (
     <nav ref={navRef} class="sidebar" aria-label="ワークスペース" onKeyDown={handleSidebarKeyDown} onDragOver={onDragOver} onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setDrop(null)} onDrop={onDrop} onDragEnd={endDrag}>
-      <a
-        class="side-tasks"
-        href="/tasks"
-        onClick={(e) => {
-          e.preventDefault();
-          navigate("/tasks");
-          onNavigate();
-        }}
-      >
-        <Icon name="check" size={16} />
-        やること
-      </a>
-      <a
-        class="side-tasks"
-        href="/decisions"
-        onClick={(e) => {
-          e.preventDefault();
-          navigate("/decisions");
-          onNavigate();
-        }}
-      >
-        <Icon name="list" size={16} />
-        決定事項
-      </a>
+      {([
+        ["/tasks", "check", "やること"],
+        ["/timesheet", "clock", "実績の入力"],
+        ["/decisions", "list", "決定事項"],
+      ] as const).map(([href, icon, label]) => (
+        <a
+          key={href}
+          class="side-tasks"
+          href={href}
+          onClick={(e) => {
+            e.preventDefault();
+            navigate(href);
+            onNavigate();
+          }}
+        >
+          <Icon name={icon} size={16} />
+          {label}
+        </a>
+      ))}
       {renaming !== null && renaming === book ? (
         <NameInput initial={book} onDone={(v) => (v === null ? setRenaming(null) : rename(book, v))} />
       ) : (

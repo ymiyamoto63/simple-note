@@ -59,3 +59,14 @@ export async function rewrite(request: APIRequestContext, id: string, change: (b
   const res = await request.put(`/api/pages/${id}`, { data: { title: p.title, body: change(p.body), folder: p.folder, baseEtag: p.etag } });
   expect(res.ok()).toBe(true);
 }
+
+/** ページの … メニューから選ぶ。最初の一覧に無ければ「ほかの操作…」の中を見る。消す時の確認には「削除」で答える */
+export async function chooseAction(page: Page, name: string | RegExp) {
+  await page.locator(".page-meta").getByTitle("メニュー", { exact: true }).click();
+  const menu = page.locator(".page-menu");
+  await expect(menu).toBeVisible();
+  const action = menu.getByRole("button", { name, exact: true });
+  if (!(await action.count())) await menu.getByRole("button", { name: "ほかの操作…" }).click();
+  await action.click();
+  if (name === "ゴミ箱へ移動") await page.getByRole("alertdialog").getByRole("button", { name: "削除", exact: true }).click();
+}

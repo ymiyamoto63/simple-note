@@ -1,9 +1,10 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { Page } from "../../../shared/types";
 import { canDecide, decide, type Decision, decisionsOf } from "./domain/decisions";
+import { isUnder } from "../../note/workspace";
 import { openAt } from "../../store/jump";
 import { searchFold } from "../../../shared/normalize";
-import { getReferenceTick, reviseBody, state, TEMPLATE_FOLDER } from "../../store";
+import { currentNotebook, getReferenceTick, reviseBody, state, TEMPLATE_FOLDER } from "../../store";
 import { toast } from "../../kit/toast";
 import { isImeKey } from "../../kit/ime";
 import { timeAgo } from "../../kit/util";
@@ -18,15 +19,20 @@ export function Decisions() {
   /** 結論を書いている未決。ページと行で覚える */
   const [deciding, setDeciding] = useState<string | null>(null);
   const [limit, setLimit] = useState(SHOW);
+  // ノートブックを見ている間は、その中の分だけから始める
+  const book = currentNotebook();
+  /** ノートブックの外も出すと選んだノートブック。切り替えると、また中だけに戻る */
+  const [wideIn, setWideIn] = useState<string | null>(null);
+  const only = book !== null && wideIn !== book ? book : null;
   const all = useMemo(() => {
     const out: { page: Page; items: Decision[] }[] = [];
     for (const page of state.pages.values()) {
-      const items = page.folder === TEMPLATE_FOLDER ? [] : decisionsOf(page);
+      const items = page.folder === TEMPLATE_FOLDER || (only && !isUnder(page.folder, only)) ? [] : decisionsOf(page);
       if (items.length) out.push({ page, items });
     }
     // 会議の順に見返せるよう、後から直しても動かない作成日で並べる
     return out.sort((a, b) => b.page.createdAt - a.page.createdAt);
-  }, [tick]);
+  }, [tick, only]);
   const count = (k: Decision["kind"]) => all.reduce((n, g) => n + g.items.filter((d) => d.kind === k).length, 0);
   const groups = useMemo(() => {
     const words = searchFold(q).split(/\s+/).filter(Boolean);
@@ -50,6 +56,16 @@ export function Decisions() {
       <div class="tasks-head">
         <h1>決定事項</h1>
         <div class="tasks-filter">
+          {book && (
+            <div class="seg seg-book" role="group" aria-label="ノートブックで絞る">
+              <button class={only ? "is-on" : ""} aria-pressed={!!only} title={`ノートブック「${book}」の中だけ`} onClick={() => setWideIn(null)}>
+                {book}
+              </button>
+              <button class={only ? "" : "is-on"} aria-pressed={!only} onClick={() => setWideIn(book)}>
+                全部の場所
+              </button>
+            </div>
+          )}
           <div class="seg" role="group" aria-label="表示する種類">
             {tab("decided", "決定")}
             {tab("open", "未決")}
@@ -102,7 +118,7 @@ export function Decisions() {
         </button>
       )}
       {!total && (
-        <p class="muted tasks-empty">{q.trim() ? "合うものはありません。" : `本文に「${kind === "decided" ? "決定事項" : "未決事項"}」という見出しを作ると、その下に書いたことがここに集まります。`}</p>
+        <p class="muted tasks-empty">{q.trim() ? "合うものはありません。" : only ? `ノートブック「${only}」の中にはありません。「全部の場所」で、ほかの分も見られます。` : `本文に「${kind === "decided" ? "決定事項" : "未決事項"}」という見出しを作ると、その下に書いたことがここに集まります。`}</p>
       )}
     </div>
   );

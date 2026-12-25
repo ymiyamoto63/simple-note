@@ -3,7 +3,7 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { createFromPalette, editor, login, signIn, uniqueTitle, waitSaved } from "./helpers.ts";
+import { chooseAction, createFromPalette, editor, login, signIn, uniqueTitle, waitSaved } from "./helpers.ts";
 
 test("Excel などの添付は、リンクの名前で保存される", async ({ page, context }) => {
   await login(page);
@@ -109,8 +109,7 @@ test("間違えて貼った添付を、本文とサーバーから完全に消�
   await editor(page).click();
   await page.keyboard.insertText(`\n[社外秘.xlsx](${url})\n`);
   await waitSaved(page);
-  await page.getByTitle("メニュー", { exact: true }).click();
-  await page.getByRole("button", { name: "添付ファイル" }).click();
+  await chooseAction(page, "添付ファイル");
   const list = page.getByRole("dialog", { name: "添付ファイル" });
   await expect(list.locator(".row")).toContainText("社外秘.xlsx");
   await list.getByRole("button", { name: "完全に消す" }).click();
@@ -126,8 +125,7 @@ test("ゴミ箱のページを今すぐ完全に消せる", async ({ page }) => 
   const title = uniqueTitle("消すページ");
   await createFromPalette(page, title);
   await waitSaved(page);
-  await page.getByTitle("メニュー", { exact: true }).click();
-  await page.getByRole("button", { name: "ゴミ箱へ移動" }).click();
+  await chooseAction(page, "ゴミ箱へ移動");
   await expect(page.locator(".home")).toBeVisible();
   await waitSaved(page);
   await page.goto("/trash");

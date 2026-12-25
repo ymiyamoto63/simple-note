@@ -1,4 +1,4 @@
-import { type Okf, okfText, readOkf } from "../../../../shared/okf";
+import { DEFAULT_TYPE, type Okf, okfText, readOkf } from "../../../../shared/okf";
 import { dayKey } from "../../../note/calendar";
 
 /** ページ情報の stale_after（見直す日）。at が null なら、日付として読めない */
@@ -18,8 +18,18 @@ export function monthsLater(n: number, now = new Date()): Date {
   return new Date(now.getFullYear(), now.getMonth() + n, Math.min(now.getDate(), last));
 }
 
-/** 見直す日だけを書き換える */
-export function withStale(body: string, at: Date): string {
+/** 見直す日だけを書き換える。ページ情報が無ければ作り、null なら見直す日を外す（ほかの項目は残す） */
+export function withStale(body: string, at: Date | null): string {
   const end = readOkf(body)?.end ?? 0;
-  return body.slice(0, end).replace(/^stale_after:.*(?:\n[ \t].*)*$/m, `stale_after: ${dayKey(at)}`) + body.slice(end);
+  const [head, rest] = [body.slice(0, end), body.slice(end)];
+  const line = at && `stale_after: ${dayKey(at)}`;
+  const old = /^stale_after:.*(?:\n[ \t].*)*$/m;
+  if (line) {
+    if (!head) return `---\n${line}\n---\n${rest}`;
+    return (old.test(head) ? head.replace(old, line) : head.replace(/---\r?\n?$/, (close) => `${line}\n${close}`)) + rest;
+  }
+  const left = head.replace(/^stale_after:.*\n(?:[ \t].*\n)*/m, "");
+  if (/^---\r?\n---\r?\n?$/.test(left)) return rest;
+  // OKF の項目が1つも無くなると、残りの項目がページ情報と見なされなくなる
+  return (left && !readOkf(left) ? left.replace(/^---\r?\n/, (open) => `${open}type: ${DEFAULT_TYPE}\n`) : left) + rest;
 }

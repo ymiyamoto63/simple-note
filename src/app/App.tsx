@@ -220,9 +220,10 @@ export function App() {
         {state.needLogin ? (
           <span class="spacer" />
         ) : (
-          <button class="search-trigger" onClick={() => setPalette(true)}>
+          <button class="search-trigger" aria-label="ページを開く・作る" onClick={() => setPalette(true)}>
             <Icon name="search" size={16} />
             <span class="search-label">ページを開く・作る</span>
+            <span class="search-short">検索</span>
             <kbd>{modKey}K</kbd>
           </button>
         )}

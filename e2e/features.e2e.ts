@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { createFromPalette, editor, login, signIn, uniqueTitle, waitSaved } from "./helpers.ts";
+import { chooseAction, createFromPalette, editor, login, signIn, uniqueTitle, waitSaved } from "./helpers.ts";
 
 async function write(page: Page, title: string, body: string) {
   await createFromPalette(page, title);
@@ -9,10 +9,6 @@ async function write(page: Page, title: string, body: string) {
   await waitSaved(page);
   return new URL(page.url()).pathname;
 }
-const menu = async (page: Page, name: string | RegExp) => {
-  await page.locator(".page-meta").getByTitle("メニュー").click();
-  await page.locator(".menu").getByRole("button", { name }).click();
-};
 /** サーバーにある本文 */
 const saved = async (page: Page, path: string) => {
   const { pages } = (await (await page.request.get("/api/pages")).json()) as { pages: { id: string; body: string }[] };
@@ -23,7 +19,7 @@ test("手順書を実行すると、写しにだけ名前と時刻が残り、�
   await login(page);
   const title = uniqueTitle("リリース手順");
   const src = await write(page, title, "## 手順\n\n- [ ] 止める\n- [ ] 入れ替える\n\n終わり");
-  await menu(page, "この手順を実行する");
+  await chooseAction(page, "この手順を実行する");
   await expect(page.locator(".title-input")).toHaveValue(new RegExp(`^${title}（実行 `));
   await expect(page.locator(".cm-okf-type")).toHaveText("作業記録");
   const run = new URL(page.url()).pathname;
@@ -74,7 +70,7 @@ test("発表は見出しごとに区切り、キーで進んで Esc で終わる
   await login(page);
   const title = uniqueTitle("発表");
   await write(page, title, `はじめに\n\n## 一つ目\n\n- 項目\n\n## 二つ目\n\n${"長い行です。\n\n".repeat(30)}`);
-  await menu(page, "発表する");
+  await chooseAction(page, "発表する");
   const slides = page.getByRole("dialog", { name: "発表" });
   await expect(slides.locator("h1")).toHaveText(title);
   await page.keyboard.press("ArrowRight");
@@ -186,7 +182,7 @@ test("読んだ確認を頼むと相手に届き、押すと頼んだ側の数�
   const ctx = await browser.newContext();
   const page2 = await ctx.newPage();
   await login(page2, other);
-  await menu(page, "読んだ確認を頼む");
+  await chooseAction(page, "読んだ確認を頼む");
   await page.getByRole("button", { name: /すべて外す|すべて選ぶ/ }).waitFor();
   const none = page.getByRole("button", { name: "すべて外す" });
   if (await none.isVisible()) await none.click();

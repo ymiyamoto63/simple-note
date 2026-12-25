@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { createFromPalette, editor, login, uniqueTitle, waitSaved } from "./helpers.ts";
+import { chooseAction, createFromPalette, editor, login, uniqueTitle, waitSaved } from "./helpers.ts";
 
 /** Copilot は開かず、渡した文をクリップボードで確かめて、答えを貼り戻す */
 test.beforeEach(async ({ page, context }) => {
@@ -23,8 +23,7 @@ async function answer(page: Page, text: string) {
   await page.keyboard.press("Control+v");
 }
 async function start(page: Page, label: string) {
-  await page.getByTitle("メニュー", { exact: true }).click();
-  await page.getByRole("button", { name: label }).click();
+  await chooseAction(page, label);
 }
 const send = async (page: Page) => {
   await page.getByRole("button", { name: "コピーして Copilot を開く" }).click();

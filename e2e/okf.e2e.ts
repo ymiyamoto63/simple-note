@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
-import { createFromPalette, editor, login, uniqueTitle, waitSaved } from "./helpers.ts";
+import { chooseAction, createFromPalette, editor, login, uniqueTitle, waitSaved } from "./helpers.ts";
 
 test("ページ情報（OKF）を書くと帯にまとまり、Markdown のファイルにも入る", async ({ page }) => {
   await login(page, "宮本");
@@ -10,8 +10,7 @@ test("ページ情報（OKF）を書くと帯にまとまり、Markdown のフ�
   await page.keyboard.press("Control+End");
   await page.keyboard.type("本文の1行目");
 
-  await page.getByRole("button", { name: "メニュー", exact: true }).click();
-  await page.getByRole("button", { name: "ページ情報（OKF）" }).click();
+  await chooseAction(page, "ページ情報（OKF）");
   // 種類の候補から選ぶ
   await page.locator(".cm-tooltip-autocomplete li", { hasText: "設計書" }).click();
   await page.keyboard.press("ArrowDown");
@@ -36,9 +35,8 @@ test("ページ情報（OKF）を書くと帯にまとまり、Markdown のフ�
   await expect(bar).toBeVisible();
   await waitSaved(page);
 
-  await page.getByRole("button", { name: "メニュー", exact: true }).click();
   const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Markdownでダウンロード" }).click();
+  await chooseAction(page, "Markdownでダウンロード");
   const text = readFileSync(await (await download).path(), "utf8");
   expect(text).toMatch(new RegExp(`^---\\ntype: 設計書\\ntitle: "${title}"\\ndescription: "ログインの流れ: 社内向け"\\nstatus: draft\\ngenerated: \\{ by: "human:宮本", at: "[^"]+" \\}\\n(x-simple-note-.*\\n)+---\\n先頭 `));
   expect(text.match(/^---$/gm)).toHaveLength(2);
