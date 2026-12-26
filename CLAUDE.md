@@ -28,7 +28,7 @@
 - `public/sw.js` Service Worker
 - `test/` vitest の単体テスト
 - `.github/workflows/check.yml` PR と main への変更のたびに、静的解析・型チェック・単体テスト・E2E・Docker での起動・依存の脆弱性を確かめる（`codeql.yml` はセキュリティの解析）
-- `e2e/` Playwright の E2E テスト（`*.e2e.ts`。`e2e/server.ts` が一時データで server/main.ts を http 起動）
+- `e2e/` Playwright の E2E テスト（`*.e2e.ts`。`e2e/server.ts` が一時データで server/main.ts を http 起動）。`speed.e2e.ts` は2,000ページで起動・切り替え・検索の速さを測り、上限を超えたら落ちる
 
 ## コマンド
 
@@ -70,4 +70,6 @@ Node.js 22.18 以上（TS 直接実行のため）。Docker イメージは Node
 - ほかのページから集めて見せる物（やること・決定事項・用語集・差し込み・単価表・実績表）は、本文を読むだけで専用の表を持たない。2026-12 より前からの DB には、消した機能の表（`read_asks`・`read_marks`・`meetings`・`exports`）が残っていることがある。使わないが、消しもしない。
 - Copilot は API を使わず、コピーと貼り戻しだけでつなぐ（`src/features/copilot/`）。頼む文（`domain/` の `…Prompt`）と答えの読み取りは対なので、片方だけ変えない。元の文章は、利用者が選んだ所のほかは消さない。
 - 消す・捨てる前の確認は `src/kit/confirmRemove.tsx`（`window.confirm` は使わない。oxlint が止める）。元に戻せない事は `final` に書く。
+- 画面に出すキーは `combo("K")`（`src/kit/util.ts`）で書く（「Ctrl+K」「⌘K」にそろえる）。角の丸みは 4・6・8・12・16px から選ぶ。
+- 左メニューで自動で開いたワークスペースは、ほかのページへ移ると閉じる（`src/features/workspace/domain/autoOpen.ts`）。
 - 操作を足したら、使い方の文（`src/app/helpTopics.ts`）も直す。ページや画面の操作は、検索欄（Ctrl+K）からも名前で呼べるようにする（`src/kit/commands.ts`。消す操作は出さない）。

@@ -9,6 +9,48 @@ export function blankMarkup(s: string) {
   return s.replace(/<\/?[a-zA-Z][^>\n]*>/g, blank).replace(/\]\([^)\n]*\)/g, (m) => "]" + blank(m.slice(1)));
 }
 
+/** 行頭の記号（見出し・引用・箇条書き・番号・チェック） */
+const LINE_MARK = /(^|\n)[ \t]*(?:(?:#{1,6}|>|[-*+]|\d+[.)])[ \t]+)+(?:\[[ xX]\][ \t]+)?/g;
+/** 表の区切り行・水平線・コードの囲み */
+const RULE_LINE = /(^|\n)[ \t]*(?:\|?[ \t]*:?-{2,}:?[ \t|:-]*|`{3,}[^\n]*)(?=\n|$)/g;
+
+/** 抜き書きから Markdown の記号を外して1行にする。行の変わり目は全角の空白にする */
+const readable = (s: string) =>
+  s
+    .replace(RULE_LINE, "$1")
+    .replace(LINE_MARK, "$1")
+    .replace(/!?\[([^\]\n]*)\](?=[ \t]{2})/g, "$1") // リンクの URL は、もう空白になっている
+    .replace(/\*\*|~~|`/g, "")
+    .replace(/[ \t]*(?<!\|)\|(?!\|)[ \t]*/g, " ")
+    .replace(/[ \t]*\n\s*/g, "　")
+    .replace(/[ \t]+/g, " ");
+
+/** 見つかった言葉の前に出す長さ。スマホの幅でも言葉が隠れないように短くする */
+const BEFORE = 16;
+
+export type Snippet = { snippet: string; matchStart: number; matchEnd: number };
+
+/** 検索結果に出す抜き書き。text は blankMarkup を通した本文、at・length は見つかった場所。見つかった言葉そのものは変えない */
+export function snippetOf(text: string, at: number, length: number): Snippet {
+  const from = Math.max(0, at - BEFORE);
+  const midLine = from > 0 && text[from - 1] !== "\n";
+  // 行の途中から切り出した所は、行頭の記号と見なさない
+  let cut = text.slice(from, at);
+  let rest = text.slice(at + length, at + length + 80);
+  // リンクの文字の途中で見つかった時は、両側の括弧を外す
+  const open = /!?\[(?=[^[\]\n]*$)/.exec(cut);
+  const close = /^[^[\]\n]*\](?=[ \t]{2})/.exec(rest);
+  if (open && close) {
+    cut = cut.slice(0, open.index) + cut.slice(open.index + open[0].length);
+    rest = close[0].slice(0, -1) + rest.slice(close[0].length);
+  }
+  const before = (from > 0 ? "…" : "") + (midLine ? readable(`_${cut}`).slice(1) : readable(cut)).replace(/^\s+/, "");
+  const match = text.slice(at, at + length).replace(/\s+/g, " ");
+  // 後ろは、見つかった言葉の続きなので行の途中
+  const after = readable(`_${rest}`).slice(1);
+  return { snippet: before + match + after, matchStart: before.length, matchEnd: before.length + match.length };
+}
+
 /**
  * 検索語が本文のどこにあるか。検索と同じ正規化（全角半角・大文字小文字・かなカナ・表記の揺れ）で比べ、元の本文の位置を返す。
  * 先頭は、検索結果の抜粋に出ていた場所（最初の語の最初の出現）。

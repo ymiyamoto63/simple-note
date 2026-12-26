@@ -6,7 +6,8 @@ import { useEffect, useMemo, useState } from "preact/hooks";
 import { countOver, countTasks, openTasks } from "../tasks/Tasks";
 import { pickNotes } from "../transfer/importNotes";
 import { currentFolder, newPage } from "../page/newPage";
-import { modKey, nameOf, timeAgo } from "../../kit/util";
+import { combo, nameOf, timeAgo } from "../../kit/util";
+import { groupUpdates } from "./domain/updates";
 import { Icon } from "../../kit/icons";
 
 const go = (e: MouseEvent, path: string) => {
@@ -14,14 +15,31 @@ const go = (e: MouseEvent, path: string) => {
   navigate(path);
 };
 
-function Row({ p }: { p: Page }) {
+function Row({ p, who = false, place = true }: { p: Page; who?: boolean; place?: boolean }) {
   return (
-    <a class="row" href={`/p/${p.id}`} onClick={(e) => go(e, `/p/${p.id}`)}>
+    <a class={"row" + (place && p.folder ? " has-place" : "")} href={`/p/${p.id}`} onClick={(e) => go(e, `/p/${p.id}`)}>
       <span class="row-icon">{pins.has(p.id) ? <Icon name="pin" size={15} filled /> : <Icon name="page" size={15} />}</span>
       <span class="row-title">{p.title || "無題"}</span>
-      {p.folder && <span class="row-folder">{p.folder}</span>}
-      <span class="row-meta">{timeAgo(p.updatedAt)}</span>
+      {place && p.folder && <span class="row-folder">{p.folder}</span>}
+      <span class="row-meta">{who && `${nameOf(p.updatedBy)}・`}{timeAgo(p.updatedAt)}</span>
     </a>
+  );
+}
+
+/** 同じワークスペースで続いた更新。押すと、その場でページが並ぶ */
+function GroupRow({ folder, pages }: { folder: string; pages: Page[] }) {
+  const [open, setOpen] = useState(false);
+  const people = [...new Set(pages.map((p) => nameOf(p.updatedBy)))];
+  const [newest] = pages;
+  return (
+    <>
+      <button class={"row row-group" + (open ? " is-open" : "")} aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span class="row-icon"><Icon name="chevron" size={15} /></span>
+        <span class="row-title">{folder} の{pages.length}ページ</span>
+        <span class="row-meta">{people[0]}{people.length > 1 && `ほか${people.length - 1}人`}{newest && `・${timeAgo(newest.updatedAt)}`}</span>
+      </button>
+      {open && <div class="row-children">{pages.map((p) => <Row key={p.id} p={p} who place={false} />)}</div>}
+    </>
   );
 }
 
@@ -79,8 +97,9 @@ export function Home({ onOpenPalette }: { onOpenPalette: () => void }) {
   const seen = new Set([...pinned, ...recent].map((p) => p.id));
   const updated = pages
     .filter((p) => !seen.has(p.id))
-    .sort((a, b) => b.updatedAt - a.updatedAt)
-    .slice(0, 30);
+    .sort((a, b) => b.updatedAt - a.updatedAt);
+  const updates = groupUpdates(updated, 30);
+  const listed = updates.reduce((n, u) => n + (u.kind === "page" ? 1 : u.pages.length), 0);
 
   return (
     <div class="home">
@@ -90,7 +109,7 @@ export function Home({ onOpenPalette }: { onOpenPalette: () => void }) {
         <div class="empty-hero">
           <h1>ようこそ</h1>
           <p>
-            <kbd>{modKey}K</kbd> でページを開く・作る。エディタの外なら <kbd>c</kbd> 一打で新規作成。
+            <kbd>{combo("K")}</kbd> でページを開く・作る。エディタの外なら <kbd>c</kbd> 一打で新規作成。
           </p>
           <button class="primary" onClick={() => newPage("", currentFolder())}>
             最初のページを作る
@@ -134,12 +153,10 @@ export function Home({ onOpenPalette }: { onOpenPalette: () => void }) {
       {updated.length > 0 && (
         <section>
           <h2>最近更新されたページ</h2>
-          {updated.map((p) => (
-            <Row key={p.id} p={p} />
-          ))}
-          {pages.length > seen.size + updated.length && (
+          {updates.map((u) => (u.kind === "page" ? <Row key={u.page.id} p={u.page} who /> : <GroupRow key={u.key} folder={u.folder} pages={u.pages} />))}
+          {updated.length > listed && (
             <button class="ghost small" onClick={onOpenPalette}>
-              ほかのページは左のワークスペースか {modKey}K で
+              ほかのページは左のワークスペースか {combo("K")} で
             </button>
           )}
         </section>

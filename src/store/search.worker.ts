@@ -1,7 +1,7 @@
 // 本文の全文検索。メインスレッドを止めないよう Web Worker で動かす。
 // 30名規模（数千ページ・数MB〜数十MB）なら、正規化済みテキストの線形走査が索引より速く、
 // 起動時の索引構築も索引分のメモリも要らない。1打鍵あたり数ms。
-import { blankMarkup } from "../note/find";
+import { blankMarkup, snippetOf } from "../note/find";
 import { finder } from "../note/loose";
 import { searchFold } from "../../shared/normalize";
 import { type Filter, matcher } from "../features/search/domain/query";
@@ -10,7 +10,7 @@ type Doc = Omit<SearchDoc, "body"> & { display: string; folded: string };
 const docs = new Map<string, Doc>();
 
 export type SearchDoc = { id: string; title: string; body: string; folder: string | null; updatedBy: string; updatedAt: number };
-export type SearchHit = { id: string; title: string; snippet: string; matchStart: number; matchEnd: number; score: number };
+export type SearchHit = { id: string; title: string; snippet: string; matchStart: number; matchEnd: number; score: number; updatedAt: number };
 export type WorkerIn =
   | { type: "upsert"; docs: SearchDoc[] }
   | { type: "remove"; ids: string[] }
@@ -56,21 +56,11 @@ self.onmessage = (e: MessageEvent<WorkerIn>) => {
         score += n + (d.folded.includes(t.exact) ? 20 : 0);
       }
       if (!ok) continue;
-      let snippet = "";
-      let ms = 0;
-      let me = 0;
-      if (first >= 0) {
-        const from = Math.max(0, first - 30);
-        const to = Math.min(d.display.length, first + firstLen + 60);
-        snippet = (from > 0 ? "…" : "") + d.display.slice(from, to).replace(/\s+/g, " ");
-        // 空白を詰めた分だけ位置をずらす
-        const before = d.display.slice(from, first).replace(/\s+/g, " ");
-        ms = before.length + (from > 0 ? 1 : 0);
-        me = ms + d.display.slice(first, first + firstLen).replace(/\s+/g, " ").length;
-      }
-      hits.push({ id: d.id, title: d.title, snippet, matchStart: ms, matchEnd: me, score });
+      const cut = first >= 0 ? snippetOf(d.display, first, firstLen) : { snippet: "", matchStart: 0, matchEnd: 0 };
+      hits.push({ id: d.id, title: d.title, ...cut, score, updatedAt: d.updatedAt });
     }
-    hits.sort((a, b) => b.score - a.score);
+    // 同じくらい合うページは、新しい物を先に
+    hits.sort((a, b) => b.score - a.score || b.updatedAt - a.updatedAt);
     self.postMessage({ reqId: m.reqId, hits: hits.slice(0, m.limit), ms: performance.now() - t0 });
   }
 };

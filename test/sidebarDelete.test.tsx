@@ -37,7 +37,7 @@ vi.mock("../src/store", () => ({
 vi.mock("../src/kit/router", () => ({ navigate: mocks.navigate }));
 vi.mock("../src/features/page/newPage", () => ({ newPage: vi.fn() }));
 vi.mock("../src/kit/toast", () => ({ toast: mocks.toast }));
-vi.mock("../src/kit/util", () => ({ get isMac() { return mocks.isMac; }, isTypingTarget: () => false }));
+vi.mock("../src/kit/util", () => ({ get isMac() { return mocks.isMac; }, isTypingTarget: () => false, combo: (key: string) => `Ctrl+${key}` }));
 vi.mock("../src/kit/confirmRemove", () => ({ confirmRemove: mocks.confirm }));
 
 import { Sidebar } from "../src/features/workspace/Sidebar";
@@ -123,7 +123,7 @@ describe("左メニューからの削除", () => {
     expect(mocks.onNavigate).not.toHaveBeenCalled();
   });
 
-  it("複数ページを選択してディレクトリへペーストできる", async () => {
+  it("複数ページを選択してディレクトリへ貼り付けできる", async () => {
     mocks.copyPages.mockReturnValue([page("コピー1", "開発"), page("コピー2", "開発")]);
     const selectA = host.querySelector<HTMLButtonElement>('button[aria-label="「表示中」を選択"]')!;
     const selectB = host.querySelector<HTMLButtonElement>('button[aria-label="「別ページ」を選択"]')!;
@@ -140,11 +140,11 @@ describe("左メニューからの削除", () => {
     act(() => host.querySelector<HTMLButtonElement>('button[aria-label="選択したページをコピー"]')!.click());
     act(() => workspace.click());
     expect(workspace.closest(".ws-node")?.classList.contains("is-paste-target")).toBe(true);
-    act(() => host.querySelector<HTMLButtonElement>('button[aria-label="ペースト先へ貼り付け"]')!.click());
+    act(() => host.querySelector<HTMLButtonElement>('button[aria-label="貼り付け先へ貼り付け"]')!.click());
     expect(mocks.copyPages).toHaveBeenCalledWith(["表示中", "別ページ"], "開発");
   });
 
-  it("Ctrl+クリックで複数選択し Ctrl+C と Ctrl+V でコピー・ペーストする", async () => {
+  it("Ctrl+クリックで複数選択し Ctrl+C と Ctrl+V でコピー・貼り付けする", async () => {
     mocks.copyPages.mockReturnValue([page("コピー1", null), page("コピー2", null)]);
     const linkA = host.querySelector<HTMLAnchorElement>('a[href="/p/表示中"]')!;
     const linkB = host.querySelector<HTMLAnchorElement>('a[href="/p/別ページ"]')!;
@@ -174,7 +174,7 @@ describe("左メニューからの削除", () => {
     });
     expect(pasteKey.defaultPrevented).toBe(true);
     expect(mocks.copyPages).toHaveBeenCalledWith(["表示中", "別ページ"], null);
-    expect(mocks.toast).toHaveBeenCalledWith("2ページを未分類へペーストしました");
+    expect(mocks.toast).toHaveBeenCalledWith("2ページを未分類へ貼り付けました");
   });
 
   it("ふつうのクリックは1つだけの選択になり、Ctrl+クリックでそこへ足していく", () => {

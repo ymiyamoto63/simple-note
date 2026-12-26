@@ -15,7 +15,7 @@ import { CrashGuard } from "./Crash";
 import { isStale, onStale, switchVersion } from "../kit/version";
 import { uploadCount } from "../features/files/domain/uploads";
 import { Sidebar } from "../features/workspace/Sidebar";
-import { isTypingTarget, modKey } from "../kit/util";
+import { isTypingTarget, combo } from "../kit/util";
 import { lazy, memo, Suspense } from "preact/compat";
 import { askNotes } from "../features/copilot/askNotes";
 import { copilotUrl } from "../features/copilot/promptPage";
@@ -222,7 +222,7 @@ export function App() {
             <Icon name="search" size={16} />
             <span class="search-label">ページを開く・作る</span>
             <span class="search-short">検索</span>
-            <kbd>{modKey}K</kbd>
+            <kbd>{combo("K")}</kbd>
           </button>
         )}
         {inUse() && (

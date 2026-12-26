@@ -13,6 +13,8 @@ export const nameOf = (name: string) => name.replace(/@.*/s, "");
 
 export const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
 export const modKey = isMac ? "⌘" : "Ctrl";
+/** 画面に出すキーの書き方。「Ctrl+K」「⌘K」にそろえる */
+export const combo = (key: string) => (isMac ? `⌘${key}` : `Ctrl+${key}`);
 
 export function isTypingTarget(el: EventTarget | null) {
   const e = el as HTMLElement | null;

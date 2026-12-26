@@ -65,7 +65,7 @@ test("閉じたワークスペースへもそのまま落とせ、上で止め�
   const [a, b, x, y] = ["あ", "い", "え", "お"].map((n) => uniqueTitle(n)) as [string, string, string, string];
   await make(page, to, [a, b]);
   await make(page, from, [x, y]);
-  await wsOf(page, to).locator(".ws-select").click(); // 閉じる
+  // 移し先は、元のページを開いた時に自動で閉じている
   await expect(rowOf(page, a)).toHaveCount(0);
 
   // やめると何も変わらない
@@ -116,6 +116,7 @@ test("ワークスペースも、名前の上下の端に落とすと並べ替�
   await expect.poll(names).toEqual([c, a, b]);
 
   // 開いたワークスペースの中身の上では、そのすぐ下に入る
+  await wsOf(page, b).locator(".ws-select").click();
   await take(a);
   await over(page, page.locator(`.ws-node[data-node="${b}"] .ws-page-row`).first());
   await expect(page.locator(".is-drop-after")).toHaveCount(1);

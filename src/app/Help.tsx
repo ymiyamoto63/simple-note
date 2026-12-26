@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { useAnchor } from "../kit/router";
-import { modKey } from "../kit/util";
+import { combo } from "../kit/util";
 import { searchFold } from "../../shared/normalize";
 import { SCENES, SHORTCUTS, type Topic } from "./helpTopics";
 
@@ -33,7 +33,7 @@ export function Help() {
           <h2>まず覚える3つ</h2>
           <ol>
             <li>
-              <kbd>{modKey} K</kbd> でページを探す。見つからない名前を打って Enter で、新しいページになります。上の「新規」からも作れます。
+              <kbd>{combo("K")}</kbd> でページを探す。見つからない名前を打って Enter で、新しいページになります。上の「新規」からも作れます。
             </li>
             <li>
               行の先頭で <kbd>/</kbd> を打つと、見出し・表・チェックリスト・図などを入れられます。日本語入力のままの「／」や「・」でも出ます。

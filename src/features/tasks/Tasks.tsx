@@ -185,7 +185,12 @@ export function Tasks() {
         <button class={"cm-task" + (checked ? " is-checked" : "")} role="checkbox" aria-checked={checked} aria-label={text} onClick={(e) => flip(page, t, e.currentTarget)} />
         <button class="task-text" title="このやることが書いてある場所を開く" onClick={() => openAt(page.id, checked ? {} : { line: t.raw })}>
           <span class="task-label">{text}</span>
-          {byDue && <span class="task-page">{page.title || "無題"}</span>}
+          {byDue && (
+            <span class="task-page">
+              {page.title || "無題"}
+              {page.folder && <span class="row-folder">{page.folder}</span>}
+            </span>
+          )}
         </button>
         {checked ? due && <span class="task-due">{dueLabel(due, now)}</span> : <DueMenu due={due} what={text} onPick={(at) => changeDue(page, t, at)} />}
       </div>

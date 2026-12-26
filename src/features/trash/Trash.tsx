@@ -16,9 +16,9 @@ export function Trash() {
       .catch((e) => (setItems([]), setErr(errorText(e))));
   }, []);
   return (
-    <div class="home">
+    <div class="home trash">
+      <h1>ゴミ箱</h1>
       <section>
-        <h2>ゴミ箱</h2>
         <p class="muted">削除したページは30日間ここに残り、その後完全に消えます。</p>
         {err && <p class="muted">{err}</p>}
         {items === null && <p class="muted">読み込み中…</p>}
