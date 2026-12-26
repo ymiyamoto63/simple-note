@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { chooseAction, createFromPalette, editor, login, uniqueTitle, waitSaved } from "./helpers.ts";
 
-test("ページ情報（OKF）を書くと帯にまとまり、Markdown のファイルにも入る", async ({ page }) => {
+test("ページ情報を入れると帯にまとまり、Markdown のファイルにも入る", async ({ page }) => {
   await login(page, "宮本");
   const title = uniqueTitle("認証");
   await createFromPalette(page, title);
@@ -10,16 +10,22 @@ test("ページ情報（OKF）を書くと帯にまとまり、Markdown のフ�
   await page.keyboard.press("Control+End");
   await page.keyboard.type("本文の1行目");
 
-  await chooseAction(page, "ページ情報（OKF）");
-  // 種類の候補から選ぶ
-  await page.locator(".cm-tooltip-autocomplete li", { hasText: "設計書" }).click();
-  await page.keyboard.press("ArrowDown");
-  await page.keyboard.press("End");
-  await page.keyboard.type("ログインの流れ: 社内向け");
-  await expect(page.locator(".cm-okf-line")).toHaveCount(5);
+  await chooseAction(page, "ページ情報");
+  const info = page.getByRole("dialog", { name: "ページ情報" });
+  await info.getByLabel("種類").fill("設計書");
+  await info.getByLabel("状態").selectOption("下書き");
+  await info.getByLabel("説明").fill("ログインの流れ: 社内向け");
+  // やめると、本文には何も入らない
+  await info.getByRole("button", { name: "キャンセル" }).click();
+  await expect(page.locator(".cm-okf, .cm-okf-line")).toHaveCount(0);
+  await chooseAction(page, "ページ情報");
+  await info.getByLabel("種類").fill("設計書");
+  await info.getByLabel("状態").selectOption("下書き");
+  await info.getByLabel("説明").fill("ログインの流れ: 社内向け");
+  await info.getByRole("button", { name: "保存" }).click();
+  await expect(info).toHaveCount(0);
 
-  // 外に出ると帯になる。本文は読める
-  await page.keyboard.press("Control+End");
+  // 帯になる。本文は読める
   const bar = page.locator(".cm-okf");
   await expect(bar).toHaveText("設計書下書きログインの流れ: 社内向け");
   await expect(page.locator(".cm-note-stamp")).toHaveCount(1);
@@ -38,11 +44,13 @@ test("ページ情報（OKF）を書くと帯にまとまり、Markdown のフ�
   const download = page.waitForEvent("download");
   await chooseAction(page, "Markdownでダウンロード");
   const text = readFileSync(await (await download).path(), "utf8");
-  expect(text).toMatch(new RegExp(`^---\\ntype: 設計書\\ntitle: "${title}"\\ndescription: "ログインの流れ: 社内向け"\\nstatus: draft\\ngenerated: \\{ by: "human:宮本", at: "[^"]+" \\}\\n(x-simple-note-.*\\n)+---\\n先頭 `));
+  expect(text).toMatch(new RegExp(`^---\\ntype: 設計書\\ntitle: "${title}"\\nstatus: draft\\ndescription: "ログインの流れ: 社内向け"\\ngenerated: \\{ by: "human:宮本", at: "[^"]+" \\}\\n(x-simple-note-.*\\n)+---\\n先頭 `));
   expect(text.match(/^---$/gm)).toHaveLength(2);
 
-  // 帯を押すと元の YAML に戻る
+  // 帯を押すと、入れた値で欄が開く。YAML のまま直すこともできる
   await bar.click();
+  await expect(info.getByLabel("状態")).toHaveValue("draft");
+  await info.getByRole("button", { name: "YAML のまま直す" }).click();
   await expect(page.locator(".cm-okf-line")).toHaveCount(5);
   await expect(bar).toHaveCount(0);
 });
@@ -56,9 +64,9 @@ test("/okf でもページ情報を入れられ、区切り線で始まるペー
   await expect(page.locator(".cm-okf, .cm-okf-line")).toHaveCount(0);
   await page.keyboard.type("/okf");
   await page.locator(".cm-tooltip-autocomplete li", { hasText: "ページ情報" }).click();
-  await expect(page.locator(".cm-okf-line")).toHaveCount(5);
-  await page.keyboard.press("Escape");
-  await page.keyboard.press("Control+End");
-  await expect(page.locator(".cm-okf")).toHaveText("ノート下書き");
+  const info = page.getByRole("dialog", { name: "ページ情報" });
+  await info.getByLabel("状態").selectOption("確定");
+  await info.getByRole("button", { name: "保存" }).click();
+  await expect(page.locator(".cm-okf")).toHaveText("ノート確定");
   await expect(editor(page)).toContainText("議題");
 });

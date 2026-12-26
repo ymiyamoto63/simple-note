@@ -1,11 +1,11 @@
 import { useEffect, useState } from "preact/hooks";
 import type { Page, VersionMeta } from "../../../shared/types";
-import { lineDiff } from "../../note/merge";
 import { listVersions, versionContent } from "../../store";
 import { errorText } from "../../kit/errorText";
 import { Icon } from "../../kit/icons";
 import { useCloseKey } from "../../kit/useCloseKey";
-import { nameOf, timeAgo } from "../../kit/util";
+import { dateTime, nameOf, timeAgo } from "../../kit/util";
+import { Diff } from "./Diff";
 
 /** 履歴はサーバーが「10分おき」か「編集者が替わった時」に控えた版 */
 export function History({ current, onClose, onRestore }: { current: Page; onClose: () => void; onRestore: (title: string, body: string) => void }) {
@@ -42,26 +42,33 @@ export function History({ current, onClose, onRestore }: { current: Page; onClos
             <Icon name="close" />
           </button>
         </div>
-        <div class="drawer-body">
+        <div class={"drawer-body" + (sel === null ? "" : " has-version")}>
           <div class="versions">
             <div class="version is-current">
-              現在の版<span class="muted">{nameOf(current.updatedBy)}・{timeAgo(current.updatedAt)}</span>
+              現在の版<span class="muted">{dateTime(current.updatedAt)}・{nameOf(current.updatedBy)}</span>
             </div>
             {err && <p class="muted">{err}</p>}
             {list === null && <p class="muted">読み込み中…</p>}
             {list?.length === 0 && !err && <p class="muted">まだ履歴はありません。</p>}
             {list?.map((v) => (
               <button key={v.id} class={"version" + (sel === v.id ? " is-selected" : "")} onClick={() => setSel(v.id)}>
-                {timeAgo(v.createdAt)}
+                {dateTime(v.createdAt)}
                 <span class="muted">
                   {nameOf(v.author)}
+                  {Date.now() - v.createdAt < 7 * 86400_000 && `・${timeAgo(v.createdAt)}`}
                 </span>
               </button>
             ))}
           </div>
           <div class="version-view">
+            {sel !== null && (
+              <button class="ghost small version-back" onClick={() => setSel(null)}>
+                <Icon name="back" size={14} />
+                版の一覧
+              </button>
+            )}
             {sel === null ? (
-              <p class="muted">左の版を選ぶと、現在の版との差分を表示します</p>
+              <p class="muted">版を選ぶと、現在の版との差分を表示します</p>
             ) : bodyErr ? (
               <p class="muted">{bodyErr}</p>
             ) : !body ? (
@@ -74,14 +81,15 @@ export function History({ current, onClose, onRestore }: { current: Page; onClos
                   </button>
                   <span class="muted">戻しても今の版は履歴に残ります</span>
                 </div>
-                <pre class="diff">
-                  {lineDiff(body.body, current.body).map((d, i) => (
-                    <div key={i} class={`diff-${d.kind}`}>
-                      {d.kind === "add" ? "+ " : d.kind === "del" ? "− " : "  "}
-                      {d.text}
-                    </div>
-                  ))}
-                </pre>
+                {body.title !== current.title && (
+                  <p class="version-title">
+                    題名：<del>{body.title || "無題"}</del> → <ins>{current.title || "無題"}</ins>
+                  </p>
+                )}
+                <p class="muted version-legend">
+                  <span class="is-del">−</span> この版にだけある行　<span class="is-add">+</span> 今の版で足した行
+                </p>
+                <Diff key={sel} a={body.body} b={current.body} />
               </>
             )}
           </div>

@@ -40,6 +40,8 @@ export type EditorEnv = {
   openImage: (url: string, alt: string, src: string) => void;
   /** 図（SVG）を大きく出す */
   openDiagram: (svg: string) => void;
+  /** ページ情報（種類・状態・説明など）の入力欄を開く */
+  editInfo: () => void;
   /** 添付の PDF を画面の中で開く */
   openPdf: (url: string, name: string) => void;
   copilot: {

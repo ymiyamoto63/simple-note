@@ -5,7 +5,7 @@ import { sameName } from "../../../../shared/people";
 import type { Page } from "../../../../shared/types";
 import { dayKey } from "../../../note/calendar";
 import { addDays, clean } from "../../schedule/domain/schedule";
-import { cellToText, isTableRule, splitRow } from "../../tables/domain/table";
+import { cellToText, isTableRule, setCell, splitRow } from "../../tables/domain/table";
 import { parseNum, plain } from "../../tables/domain/tableView";
 import { type EvmColumns, evmColumns, leavesOf, type Logged } from "./evm";
 import { rateFor, type Rates } from "./rates";
@@ -260,4 +260,29 @@ export function parseHours(text: string): number | null | undefined {
   if (!text.trim()) return null;
   const n = parseNum(text);
   return n && n.value >= 0 && n.value <= 168 && /^(時間?|h)?$/i.test(n.suffix) ? Math.round(n.value * 100) / 100 : undefined;
+}
+
+/** 画面で入れた進捗（0〜100）。空なら null、読めなければ undefined */
+export function parseProgress(text: string): number | null | undefined {
+  if (!text.trim()) return null;
+  const n = parseNum(text);
+  return n && n.value >= 0 && n.value <= 100 && /^[%％]?$/.test(n.suffix) ? Math.round(n.value) : undefined;
+}
+
+/**
+ * 工数管理表のページで、その作業の進捗のセルだけを書き換える。作業は今の本文から名前で探し、決められなければ null。
+ * % を付けずに書いてある表では、付けない
+ */
+export function setProgress(body: string, item: Pick<WorkItem, "no" | "label">, value: number | null): string | null {
+  const tables = evmTables(body);
+  const hit = matcher(workItems(tables))(item);
+  const table = hit && tables[hit.table];
+  if (!hit || !table) return null;
+  const lines = body.split("\n");
+  const at = table.line + 2 + hit.row; // 見出しと区切りの下
+  const [, quote = "", row = ""] = /^(\s*(?:>\s?)*)(.*)$/.exec(lines[at] ?? "") ?? [];
+  const bare = [hit.row, ...table.rows.keys()].map((i) => (table.rows[i]?.[table.col.progress] ?? "").trim()).find((c) => /\d/.test(c));
+  const unit = bare && /^\d+(?:\.\d+)?$/.test(bare) ? "" : "%";
+  lines[at] = quote + setCell(row, table.col.progress, value === null ? "" : `${value}${unit}`);
+  return lines.join("\n");
 }

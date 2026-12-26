@@ -9,7 +9,7 @@ import { toast } from "../../kit/toast";
 import { createPage, editPage, getReferenceTick, people, state, TEMPLATE_FOLDER } from "../../store";
 import { openAt } from "../../store/jump";
 import { addDays, readProgress } from "../schedule/domain/schedule";
-import { type Entry, matcher, newSheetBody, parseHours, relabel, setHours, SHEET_FOLDER, sheetsOf, sheetTitle, timesheetsOf, weekOf, type WorkItem, workItemsOf } from "./domain/timesheet";
+import { type Entry, matcher, newSheetBody, parseHours, parseProgress, relabel, setHours, setProgress, SHEET_FOLDER, sheetsOf, sheetTitle, timesheetsOf, weekOf, type WorkItem, workItemsOf } from "./domain/timesheet";
 
 const md = (d: Date) => `${d.getMonth() + 1}/${d.getDate()}`;
 const num = (n: number) => n.toLocaleString("ja-JP", { maximumFractionDigits: 2 });
@@ -57,11 +57,21 @@ export function Timesheet() {
     });
   };
 
+  /** 100% にした作業も、直せるように、この画面を離れるまで残す */
+  const [touched, setTouched] = useState(new Set<string>());
+  const saveProgress = (page: Page, item: WorkItem, value: number | null) => {
+    const body = state.pages.get(page.id)?.body ?? "";
+    const next = setProgress(body, item, value);
+    if (next === null) return toast(`「${item.label}」が見つかりません。工数管理表を開いて直してください`);
+    setTouched((now) => new Set(now).add(`${page.id}:${item.label}`));
+    if (next !== body) editPage(page.id, { body: next });
+  };
+
   /** 最近（この週と前の週）入れた作業は、担当でなくても出す */
   const recent = entries.filter((e) => +e.week === +week || +e.week === +addDays(week, -7));
   const views = books.map(({ page, find, items }) => {
     const used = new Set(recent.flatMap((e) => (e.target === page.id ? (find(e) ?? []) : [])));
-    const main = items.filter(({ item, own }) => used.has(item) || (own && readProgress(item.progress) !== 100));
+    const main = items.filter(({ item, own }) => used.has(item) || touched.has(`${page.id}:${item.label}`) || (own && readProgress(item.progress) !== 100));
     return { page, find, items, main };
   });
   const shown = views.filter((v) => v.main.length || wide.has(v.page.id) || v.page.id === from);
@@ -129,7 +139,7 @@ export function Timesheet() {
             {list.map(({ item }) => {
               const own = entries.filter((e) => e.target === page.id && find(e) === item);
               const value = own.filter((e) => +e.week === +week);
-              return <Row key={`${+week}:${item.table}:${item.row}:${item.label}`} item={item} total={sum(own)} value={value.length ? sum(value) : null} onSave={(h) => save(page, item, find, h)} />;
+              return <Row key={`${+week}:${item.table}:${item.row}:${item.label}`} item={item} total={sum(own)} value={value.length ? sum(value) : null} onSave={(h) => save(page, item, find, h)} onProgress={(v) => saveProgress(page, item, v)} />;
             })}
             {!list.length && <p class="muted">担当の作業はありません。</p>}
             {items.length > main.length && (
@@ -165,10 +175,39 @@ export function Timesheet() {
   );
 }
 
-function Row({ item, value, total, onSave }: { item: WorkItem; value: number | null; total: number; onSave: (hours: number | null) => void }) {
+function Row({ item, value, total, onSave, onProgress }: { item: WorkItem; value: number | null; total: number; onSave: (hours: number | null) => void; onProgress: (value: number | null) => void }) {
+  const [badHours, setBadHours] = useState(false);
+  const [badProgress, setBadProgress] = useState(false);
+  const now = new Date();
+  const [start, end] = [item.start, item.end].map((d) => dayOf(d, now)).map((d) => d && md(d));
+  const path = item.path.slice(0, -1).join(" › ");
+  return (
+    <div class="timesheet-row">
+      <span class="timesheet-name">
+        {item.no && item.no !== item.name && <span class="muted">{item.no} </span>}
+        {item.name}
+        <small>{[path, item.who, start || end ? `${start ?? ""}〜${end ?? ""}` : ""].filter(Boolean).join("　")}</small>
+      </span>
+      <span class="timesheet-total" title="自分がこれまでに入れた時間の合計">
+        累計 {num(total)}
+      </span>
+      <NumberField label={`${item.label} の時間`} unit="時間" value={value} parse={parseHours} onBad={setBadHours} onSave={onSave} />
+      <NumberField label={`${item.label} の今の進捗`} unit="%" before="進捗" value={readProgress(item.progress)} parse={parseProgress} onBad={setBadProgress} onSave={onProgress} />
+      {badHours && <span class="timesheet-bad" role="alert">時間は 0〜168 の数で入れてください。まだ保存していません</span>}
+      {badProgress && <span class="timesheet-bad" role="alert">進捗は 0〜100 の数で入れてください。まだ保存していません</span>}
+    </div>
+  );
+}
+
+/** 数を1つ入れる欄。離れた時に保存する。Enter で、下の行の同じ欄へ移る */
+function NumberField({ label, unit, before, value, parse, onBad, onSave }: { label: string; unit: string; before?: string; value: number | null; parse: (text: string) => number | null | undefined; onBad: (bad: boolean) => void; onSave: (value: number | null) => void }) {
   const input = useRef<HTMLInputElement>(null);
   const [bad, setBad] = useState(false);
   const text = value === null ? "" : String(value);
+  const mark = (on: boolean) => {
+    setBad(on);
+    onBad(on);
+  };
   // 打っている間は、ほかの端末からの変更で書き換えない
   useLayoutEffect(() => {
     if (input.current && document.activeElement !== input.current) input.current.value = text;
@@ -176,49 +215,35 @@ function Row({ item, value, total, onSave }: { item: WorkItem; value: number | n
   const save = useRef(() => {});
   save.current = () => {
     const el = input.current;
-    if (!el || el.value === text) return setBad(false);
-    const hours = parseHours(el.value);
-    setBad(hours === undefined);
-    if (hours !== undefined && hours !== value) onSave(hours);
+    if (!el || el.value === text) return mark(false);
+    const next = parse(el.value);
+    mark(next === undefined);
+    if (next !== undefined && next !== value) onSave(next);
   };
   // 打ったまま週を変えたり、画面を離れたりしても落とさない
   useEffect(() => () => save.current(), []);
-  const now = new Date();
-  const [start, end] = [item.start, item.end].map((d) => dayOf(d, now)).map((d) => d && md(d));
-  const path = item.path.slice(0, -1).join(" › ");
   return (
-    <label class={"timesheet-row" + (bad ? " is-bad" : "")}>
-      <span class="timesheet-name">
-        {item.no && item.no !== item.name && <span class="muted">{item.no} </span>}
-        {item.name}
-        <small>
-          {[path, item.who, start || end ? `${start ?? ""}〜${end ?? ""}` : "", item.progress].filter(Boolean).join("　")}
-        </small>
-      </span>
-      <span class="timesheet-total" title="自分がこれまでに入れた時間の合計">
-        累計 {num(total)}
-      </span>
-      <span class="timesheet-input">
-        <input
-          ref={input}
-          inputMode="decimal"
-          autoComplete="off"
-          defaultValue={text}
-          aria-label={`${item.label} の時間`}
-          aria-invalid={bad}
-          onBlur={() => save.current()}
-          onKeyDown={(e) => {
-            if (e.key !== "Enter" || isImeKey(e)) return;
-            e.preventDefault();
-            const list = [...document.querySelectorAll<HTMLInputElement>(".timesheet-input input")];
-            const next = list[list.indexOf(e.currentTarget) + 1];
-            if (next) next.focus();
-            else e.currentTarget.blur();
-          }}
-        />
-        時間
-      </span>
-      {bad && <span class="timesheet-bad" role="alert">0〜168 の数で入れてください。まだ保存していません</span>}
+    <label class={"timesheet-input" + (bad ? " is-bad" : "")}>
+      {before}
+      <input
+        ref={input}
+        inputMode="decimal"
+        autoComplete="off"
+        defaultValue={text}
+        data-unit={unit}
+        aria-label={label}
+        aria-invalid={bad}
+        onBlur={() => save.current()}
+        onKeyDown={(e) => {
+          if (e.key !== "Enter" || isImeKey(e)) return;
+          e.preventDefault();
+          const list = [...document.querySelectorAll<HTMLInputElement>(`.timesheet-input input[data-unit="${unit}"]`)];
+          const next = list[list.indexOf(e.currentTarget) + 1];
+          if (next) next.focus();
+          else e.currentTarget.blur();
+        }}
+      />
+      {unit}
     </label>
   );
 }

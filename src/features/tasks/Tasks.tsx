@@ -12,6 +12,7 @@ import { isMyTask, listDone, pageOwners, replaceLine, type Task, taskPages, task
 import { DueMenu } from "./DueMenu";
 import { TaskAdd } from "./TaskAdd";
 import { TaskCalendar } from "./TaskCalendar";
+import { Icon } from "../../kit/icons";
 import { navigate } from "../../kit/router";
 import { toast } from "../../kit/toast";
 import { nameOf } from "../../kit/util";
@@ -104,6 +105,8 @@ export function Tasks() {
     addEventListener(VIEW_EVENT, on);
     return () => removeEventListener(VIEW_EVENT, on);
   }, []);
+  /** 狭い画面では、絞り込みを1つのボタンにまとめる */
+  const [filterOpen, setFilterOpen] = useState(false);
   const [limit, setLimit] = useState(SHOW);
   /** ここで完了にした分。押し間違えてもその場で戻せるよう、画面を離れるまで残す */
   const [done, setDone] = useState(new Map<string, { pageId: string; task: Task; mine: boolean; owners: string[] }>());
@@ -205,11 +208,16 @@ export function Tasks() {
       <span class="count">{n}</span>
     </button>
   );
+  const whoLabel = who === ME ? "自分の分" : who === ALL ? "すべて" : who === NOBODY ? "担当なし" : nameOf(who);
   return (
     <div class="home tasks">
       <div class="tasks-head">
         <h1>やること</h1>
-        <div class="tasks-filter">
+        <button class="tasks-filter-btn" aria-expanded={filterOpen} aria-controls="tasks-filter" aria-label={`絞り込みと見え方：${whoLabel}`} onClick={() => setFilterOpen(!filterOpen)}>
+          <span>{[whoLabel, only, calendar && "カレンダー"].filter(Boolean).join("・")}</span>
+          <Icon name="back" size={14} />
+        </button>
+        <div id="tasks-filter" class={"tasks-filter" + (filterOpen ? " is-open" : "")}>
           {book && (
             <div class="seg seg-book" role="group" aria-label="ノートブックで絞る">
               <button class={only ? "is-on" : ""} aria-pressed={!!only} title={`ノートブック「${book}」の中だけ`} onClick={() => setWideIn(null)}>

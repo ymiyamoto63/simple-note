@@ -24,7 +24,7 @@ export function Trash() {
         {items === null && <p class="muted">読み込み中…</p>}
         {items?.length === 0 && !err && <p class="muted">空です</p>}
         {items?.map((it) => (
-          <div key={it.id} class="row">
+          <div key={it.id} class="row trash-row">
             <span class="row-title">{it.title || "無題"}</span>
             <span class="row-meta">
               {nameOf(it.deletedBy)}が{timeAgo(it.deletedAt)}に削除・あと{Math.max(1, 30 - Math.floor((Date.now() - it.deletedAt) / 86400_000))}日で完全に消えます

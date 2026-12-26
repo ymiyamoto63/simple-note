@@ -10,7 +10,7 @@ export { pins, hiddenTotals, isWatched, setWatched, watchedWs, watchWs, markMine
 export { isCall, markNoticesRead, unreadCount } from "./notices";
 export { setViewing, takeSeen } from "./seen";
 export { watchPresence, pingEditing, editorsOf } from "./presence";
-export { saveNow, unsavedPages, retrySave, chooseVersion } from "./send";
+export { saveNow, unsavedPages, retrySave, settleConflict } from "./send";
 export { pull } from "./pull";
 export { deletePage, restorePage, listTrash, purgePage } from "./trash";
 export { checkTask, people, createPage, copyPages, moveHeadings, movePages, resetOrder, editPage, reviseBody, replaceInPage, restoreFromHistory } from "./pages";
