@@ -1,6 +1,7 @@
 import { useState } from "preact/hooks";
 import { MIN_PASSWORD } from "../../../shared/types";
 import { errorText } from "../../kit/errorText";
+import { Logo } from "../../kit/Logo";
 import { register, signIn, state } from "../../store";
 import { Field, FieldError } from "./Field";
 
@@ -30,8 +31,8 @@ export function SignIn() {
   return (
     <div class="welcome-page">
       <div class="welcome-card">
-        <div class="welcome-brand" aria-hidden="true">
-          <span class="brand-mark" />
+        <div class="welcome-brand">
+          <Logo height={52} />
         </div>
         <h1>{isNew ? "アカウントを作る" : "ログイン"}</h1>
         {waiting > 0 && <p class="welcome-note">まだ送っていない変更が {waiting} 件、この端末に残っています。ログインすると送られます。</p>}
