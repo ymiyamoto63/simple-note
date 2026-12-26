@@ -2,11 +2,11 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { defineConfig, type Rolldown } from "vite";
 import preact from "@preact/preset-vite";
-import { defaultHosts, ensureLocalCerts } from "./server/http/tls.ts";
+import { ensureLocalCerts } from "./server/http/tls.ts";
 
 // `npm run dev:https` の時だけ、サーバーと同じローカル CA（./data/tls）の証明書で https にし、LAN の他の端末からも開けるようにする。
 // スマホでクリップボードなど安全な接続が要る機能を試す用（PC の localhost は http のままでも使える）
-const tls = process.env.DEV_HTTPS === "1" ? ensureLocalCerts("data/tls", defaultHosts(process.env.TLS_HOSTS)) : null;
+const tls = process.env.DEV_HTTPS === "1" ? ensureLocalCerts("data/tls", process.env.TLS_HOSTS) : null;
 
 /** エディタ（後から読み込む）と、それが直に使う部品のファイル。サーバーが止まっていても手元のページを書き出せるよう、zip の部品も含める */
 function editorFiles(bundle: Rolldown.OutputBundle): string[] {

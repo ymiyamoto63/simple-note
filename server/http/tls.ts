@@ -9,21 +9,37 @@ import { join } from "node:path";
  *   1. 会社の CA が出した証明書がある → TLS_CERT / TLS_KEY でそのファイルを指す（そのまま使う）
  *   2. 無い → 初回起動時に「サクノ ローカル CA」を作り、その CA でサーバー証明書を発行する。
  *      各 PC・スマホには ca.crt を1回だけ入れてもらう（http://<サーバー>:8080/ca.crt で配る）
+ *      秘密鍵が漏れても、ほかのサイトの偽物は作れないよう、証明できる名前をこのサーバーだけに絞っておく
  * 外部コマンド（openssl）も追加の依存も使わず、node:crypto と自前の DER 組み立てだけで作る。
  */
 
-export type TlsFiles = { key: string; cert: string; ca: string | null; hosts: string[]; notAfter: Date; generated: boolean };
+/** caLimit: ローカル CA が証明できる名前（会社の証明書か、絞る前に作った CA なら null）。outside: TLS_HOSTS のうち、CA が証明できず証明書に入れられなかった名前 */
+export type TlsFiles = { key: string; cert: string; ca: string | null; hosts: string[]; notAfter: Date; generated: boolean; caLimit: string[] | null; outside: string[] };
 
 const DAY = 86_400_000;
 const SERVER_DAYS = 825; // Apple 製品が受け付ける上限
 const CA_DAYS = 20 * 365;
 const RENEW_BEFORE_DAYS = 30;
+const LOOPBACK = ["localhost", "127.0.0.1", "::1"];
+const SERVER_AUTH = "1.3.6.1.5.5.7.3.1";
+const NAME_CONSTRAINTS = "2.5.29.30";
+/** TLS_HOSTS が空のまま作った CA の名前に付ける印。まだ利用者に配れないので、TLS_HOSTS が書かれたら作り直してよい */
+const DRAFT = "（仮）";
+
+/** TLS_HOSTS（カンマ区切り）に書かれた名前 */
+const written = (tlsHosts: string | undefined) => (tlsHosts ?? "").split(",").map(sameForm).filter(Boolean);
+/** 比べられるよう、名前と IP の書き方をそろえる */
+function sameForm(h: string): string {
+  const v = h.trim().toLowerCase();
+  return isIP(v) === 6 ? normalizeV6(v) : v;
+}
+/** 証明書に書ける形か。https:// や番号の付いた物を CA に書き込むと、後から直せない */
+const writable = (h: string) => isIP(h) > 0 || /^(\*\.)?[a-z0-9_-]+(\.[a-z0-9_-]+)*$/.test(h);
 
 /** 証明書に入れる名前。TLS_HOSTS（カンマ区切り）＋ localhost ＋ この機械の名前と IP */
 export function defaultHosts(extra: string | undefined): string[] {
   const set = new Set<string>();
-  for (const h of (extra ?? "").split(",")) if (h.trim()) set.add(h.trim().toLowerCase());
-  set.add("localhost").add("127.0.0.1").add("::1");
+  for (const h of [...written(extra), ...LOOPBACK]) set.add(h);
   const host = hostname().toLowerCase();
   if (host) set.add(host);
   for (const list of Object.values(networkInterfaces())) for (const a of list ?? []) if (!a.internal && a.family === "IPv4") set.add(a.address);
@@ -32,51 +48,65 @@ export function defaultHosts(extra: string | undefined): string[] {
 
 /**
  * dir（既定は DATA_DIR/tls）に CA とサーバー証明書をそろえて返す。
- * CA は一度作ったら使い続ける（入れ直しを避けるため）。サーバー証明書は名前が変わった時と期限 30 日前に作り直す
+ * CA は一度作ったら使い続ける（入れ直しを避けるため）。サーバー証明書は名前が変わった時と期限 30 日前に作り直す。
+ * CA が証明できない名前は、サーバー証明書に入れない（1つでも混ざると、ほかの名前で開いた時も拒否される）
  */
-export function ensureLocalCerts(dir: string, hosts: string[], now = new Date()): TlsFiles {
+export function ensureLocalCerts(dir: string, tlsHosts: string | undefined, now = new Date()): TlsFiles {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const p = (f: string) => join(dir, f);
+  const named = written(tlsHosts);
+  const all = defaultHosts(tlsHosts).map(sameForm).filter(writable);
 
-  let caKey: KeyObject;
-  let caCert: string;
+  let caKey: KeyObject | null = null;
+  let caCert = "";
+  let caLimit: string[] | null = null;
   if (existsSync(p("ca.key")) && existsSync(p("ca.crt"))) {
-    caKey = createPrivateKey(readFileSync(p("ca.key")));
-    caCert = readFileSync(p("ca.crt"), "utf8");
-  } else {
+    const saved = readFileSync(p("ca.crt"), "utf8");
+    const x = new X509Certificate(saved);
+    caLimit = limitOf(x.raw);
+    if (!(x.subject.includes(DRAFT) && named.some((h) => writable(h) && !covered(h, caLimit)))) {
+      caKey = createPrivateKey(readFileSync(p("ca.key")));
+      caCert = saved;
+    }
+  }
+  if (!caKey) {
+    // この機械の名前と IP は、docker では起動のたびに変わるので、TLS_HOSTS があれば入れない
+    const usable = named.filter(writable);
+    caLimit = [...new Set((usable.length ? [...usable, ...LOOPBACK.map(sameForm)] : all).map((h) => h.replace(/^\*\./, "")))].sort();
     const kp = generateKeyPairSync("ec", { namedCurve: "P-256" });
     caKey = kp.privateKey;
-    const name = `サクノ ローカル CA (${hostname()} ${now.toISOString().slice(0, 10)})`;
-    caCert = issue({ subject: name, issuer: name, publicKey: kp.publicKey, signer: caKey, ca: true, hosts: [], notBefore: now, days: CA_DAYS });
+    const name = `サクノ ローカル CA${usable.length ? "" : DRAFT} (${usable[0] ?? hostname()} ${now.toISOString().slice(0, 10)})`;
+    caCert = issue({ subject: name, issuer: name, publicKey: kp.publicKey, signer: caKey, ca: true, hosts: caLimit, notBefore: now, days: CA_DAYS });
     writeFileSync(p("ca.key"), caKey.export({ type: "pkcs8", format: "pem" }), { mode: 0o600 });
     writeFileSync(p("ca.crt"), caCert);
   }
 
-  const want = [...new Set(hosts.map((h) => (isIP(h) === 6 ? normalizeV6(h) : h.toLowerCase())))].sort();
+  const want = [...new Set(all.filter((h) => covered(h, caLimit)))].sort();
+  const outside = named.filter((h) => !writable(h) || !covered(h, caLimit));
   if (existsSync(p("server.key")) && existsSync(p("server.crt"))) {
     const cert = readFileSync(p("server.crt"), "utf8");
     const x = new X509Certificate(cert);
     const have = sanOf(x).sort();
     const fresh = new Date(x.validTo).getTime() - now.getTime() > RENEW_BEFORE_DAYS * DAY && new Date(x.validFrom) <= now;
     if (fresh && have.join(",") === want.join(",") && x.checkIssued(new X509Certificate(caCert))) {
-      return { key: readFileSync(p("server.key"), "utf8"), cert, ca: caCert, hosts: have, notAfter: new Date(x.validTo), generated: false };
+      return { key: readFileSync(p("server.key"), "utf8"), cert, ca: caCert, hosts: have, notAfter: new Date(x.validTo), generated: false, caLimit, outside };
     }
   }
 
   const kp = generateKeyPairSync("ec", { namedCurve: "P-256" });
   const caName = new X509Certificate(caCert).subject.replace(/^CN=/, "");
-  const cert = issue({ subject: hosts.find((h) => !isIP(h)) ?? want[0] ?? "localhost", issuer: caName, publicKey: kp.publicKey, signer: caKey, issuerPublicKey: new X509Certificate(caCert).publicKey, ca: false, hosts: want, notBefore: now, days: SERVER_DAYS });
+  const cert = issue({ subject: all.find((h) => !isIP(h) && want.includes(h)) ?? want[0] ?? "localhost", issuer: caName, publicKey: kp.publicKey, signer: caKey, issuerPublicKey: new X509Certificate(caCert).publicKey, ca: false, hosts: want, notBefore: now, days: SERVER_DAYS });
   const key = kp.privateKey.export({ type: "pkcs8", format: "pem" }) as string;
   writeFileSync(p("server.key"), key, { mode: 0o600 });
   writeFileSync(p("server.crt"), cert);
-  return { key, cert, ca: caCert, hosts: want, notAfter: new Date(new X509Certificate(cert).validTo), generated: true };
+  return { key, cert, ca: caCert, hosts: want, notAfter: new Date(new X509Certificate(cert).validTo), generated: true, caLimit, outside };
 }
 
 /** 会社の CA 等が出した証明書をそのまま使う */
 export function loadCerts(certPath: string, keyPath: string): TlsFiles {
   const cert = readFileSync(certPath, "utf8");
   const x = new X509Certificate(cert);
-  return { key: readFileSync(keyPath, "utf8"), cert, ca: null, hosts: sanOf(x), notAfter: new Date(x.validTo), generated: false };
+  return { key: readFileSync(keyPath, "utf8"), cert, ca: null, hosts: sanOf(x), notAfter: new Date(x.validTo), generated: false, caLimit: null, outside: [] };
 }
 
 function sanOf(x: X509Certificate): string[] {
@@ -85,6 +115,13 @@ function sanOf(x: X509Certificate): string[] {
     .map((s) => s.replace(/^(DNS|IP Address):/, "").toLowerCase())
     .map((s) => (isIP(s) === 6 ? normalizeV6(s) : s))
     .filter(Boolean);
+}
+
+/** この名前を CA が証明できるか。名前の制限は、書いた名前とその下（x.名前）に効く。limit が null なら制限なし */
+function covered(h: string, limit: string[] | null): boolean {
+  if (!limit) return true;
+  const name = h.replace(/^\*\./, "");
+  return limit.some((l) => name === l || (!isIP(name) && !isIP(l) && name.endsWith(`.${l}`)));
 }
 
 // ---------- X.509 証明書の組み立て（DER） ----------
@@ -107,8 +144,10 @@ function issue(o: IssueOpts): string {
     ext("2.5.29.14", false, tlv(0x04, skid)), // subjectKeyIdentifier
     ext("2.5.29.35", false, seq(tlv(0x80, akid))), // authorityKeyIdentifier
   ];
-  if (!o.ca) {
-    exts.push(ext("2.5.29.37", false, seq(oid("1.3.6.1.5.5.7.3.1")))); // extKeyUsage: serverAuth
+  exts.push(ext("2.5.29.37", false, seq(oid(SERVER_AUTH)))); // extKeyUsage。CA にも付け、プログラムの署名やメールの証明には使えなくする
+  if (o.ca) {
+    exts.push(ext(NAME_CONSTRAINTS, true, seq(tlv(0xa0, ...o.hosts.map((h) => seq(constraint(h))))))); // nameConstraints の permittedSubtrees
+  } else {
     exts.push(ext("2.5.29.17", false, seq(...o.hosts.map(san)))); // subjectAltName
   }
 
@@ -163,6 +202,45 @@ function san(h: string): Buffer {
   if (v === 4) return tlv(0x87, Buffer.from(h.split(".").map(Number)));
   if (v === 6) return tlv(0x87, Buffer.from(normalizeV6(h).split(":").flatMap((g) => [parseInt(g, 16) >> 8, parseInt(g, 16) & 0xff])));
   return tlv(0x82, Buffer.from(h, "ascii"));
+}
+
+/** 証明できる名前の制限の1つ分。IP アドレスは、1台だけを指すマスクを後ろに付ける */
+function constraint(h: string): Buffer {
+  const address = isIP(h) ? san(h).subarray(2) : null;
+  return address ? tlv(0x87, address, Buffer.alloc(address.length, 0xff)) : san(h);
+}
+
+/** CA 証明書に書かれた、証明できる名前（permittedSubtrees）を読む。制限の無い CA なら null */
+function limitOf(der: Buffer): string[] | null {
+  const id = oid(NAME_CONSTRAINTS);
+  const at = der.indexOf(id);
+  if (at < 0) return null;
+  // SEQUENCE { OID, critical, OCTET STRING { SEQUENCE { [0] { SEQUENCE { 名前 }, … } } } }
+  const parts = children(der.subarray(at + id.length));
+  const value = parts.find((p) => p.tag === 0x04);
+  const permitted = value && children(children(value.body)[0]?.body ?? Buffer.alloc(0)).find((p) => p.tag === 0xa0);
+  return children(permitted?.body ?? Buffer.alloc(0)).flatMap((tree) => {
+    const n = children(tree.body)[0];
+    if (n?.tag === 0x82) return [n.body.toString("ascii")];
+    if (n?.tag !== 0x87) return [];
+    const ip = n.body.subarray(0, n.body.length / 2);
+    return [ip.length === 4 ? ip.join(".") : Array.from({ length: 8 }, (_, i) => ip.readUInt16BE(i * 2).toString(16)).join(":")];
+  });
+}
+
+/** 並んでいる DER の値を1段だけ分ける */
+function children(b: Buffer): { tag: number; body: Buffer }[] {
+  const out: { tag: number; body: Buffer }[] = [];
+  for (let i = 0; i + 1 < b.length; ) {
+    const first = b.readUInt8(i + 1);
+    const more = first > 0x80 ? first & 0x7f : 0;
+    const start = i + 2 + more;
+    if (start > b.length || more > 4) break;
+    const end = start + (more ? b.readUIntBE(i + 2, more) : first);
+    out.push({ tag: b.readUInt8(i), body: b.subarray(start, end) });
+    i = end;
+  }
+  return out;
 }
 
 /** IPv6 を省略なしの8区切りに（証明書の比較用。Node は "0:0:...:1" 形式で返す） */
