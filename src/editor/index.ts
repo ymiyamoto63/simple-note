@@ -21,13 +21,14 @@ import { livePreview, refreshLinks } from "./livePreview";
 import { listHome } from "./listHome";
 import { blocks } from "./blocks";
 import { hideRaw, loadToggleState, revealEffects } from "./toggles";
+import { openState, unfoldAt } from "./openState";
 import { calloutSource, dueSource, linkSource, mentionSource, replaceText, slashKeys, slashSource, wikiSource } from "./complete";
 import { pair, partner } from "./split";
 import { marks, setHits, setSpots, spotStarts } from "./marks";
 import { onFontSwap } from "../kit/font";
 import { locate, type Jump } from "../note/find";
 import { changedSpots } from "../note/merge";
-import type { ScrollSpot } from "../kit/router";
+import { openTab, type ScrollSpot, wantsTab } from "../kit/router";
 import { codeLangSource, codeLanguages } from "./codeLang";
 import { okfRange, okfSource } from "./okf";
 import { diagramSource } from "../features/diagrams/editor/diagrams";
@@ -61,17 +62,17 @@ const highlight = HighlightStyle.define([
   { tag: t.meta, class: "tok-meta" },
 ]);
 
-/** クリックでリンクを開く（ページ内は遷移、外部は新しいタブ） */
+/** クリックでリンクを開く（ページ内は遷移、外部は新しいタブ）。Ctrl/⌘ を押しながらか中ボタンなら、ページも新しいタブ */
 const linkClicks = EditorView.domEventHandlers({
   mousedown(e, view) {
     const el = (e.target as HTMLElement).closest<HTMLElement>(".cm-link");
-    if (!el || e.button !== 0) return false;
+    if (!el || e.button > 1) return false;
     const href = el.dataset.href ?? "";
     if (!href) return false;
     // 編集中の行のリンクは Cmd/Ctrl+クリックで開く。それ以外は普通のクリックで開く
     const pos = view.posAtDOM(el);
     const lineActive = view.hasFocus && view.state.selection.ranges.some((r) => view.state.doc.lineAt(r.head).number === view.state.doc.lineAt(pos).number);
-    if (lineActive && !(e.metaKey || e.ctrlKey)) return false;
+    if (lineActive && !wantsTab(e)) return false;
     e.preventDefault();
     // 脚注の番号は中身へ、中身の番号は本文へ
     if (href.startsWith("^")) {
@@ -83,10 +84,10 @@ const linkClicks = EditorView.domEventHandlers({
     const pdf = /^\/f\/[^?#]+\.pdf$/i.test(href);
     // 画面の中で PDF を出せないブラウザ（Android など）では、今までどおりダウンロードになる
     if (pdf && navigator.pdfViewerEnabled) {
-      if (e.metaKey || e.ctrlKey) window.open(`${href}?view=1`, "_blank", "noopener");
+      if (wantsTab(e)) window.open(`${href}?view=1`, "_blank", "noopener");
       else env.openPdf(href, el.textContent?.trim() || "PDF");
     } else if (href.startsWith("/f/")) window.open(downloadUrl(href, el.textContent ?? ""), "_blank", "noopener"); // 添付（Excel など）
-    else if (href.startsWith("/")) env.navigate(href);
+    else if (href.startsWith("/")) (wantsTab(e) ? openTab : env.navigate)(href);
     else window.open(href, "_blank", "noopener");
     return true;
   },
@@ -183,6 +184,7 @@ const preview: Extension = [
       return s;
     },
   }),
+  openState,
   livePreview,
   listHome,
   terms,
@@ -310,16 +312,19 @@ export const openFind = (view: EditorView) => openSearchPanel(view);
 /** 検索から開いた時の印を消す */
 export const clearHits = (view: EditorView) => view.dispatch({ effects: setHits.of([]) });
 
+/** pos を隠しているトグルと、畳んだ見出しを開く */
+const unhide = (view: EditorView, pos: number) => [...revealEffects(view.state, pos), ...unfoldAt(view.state, pos)];
+
 /** 指定の行を画面の上の方に出す（目次・見出しへのリンク用）。カーソルは動かさない */
 export function scrollToLine(view: EditorView, line: number) {
   const n = Math.min(Math.max(1, line), view.state.doc.lines);
   const pos = view.state.doc.line(n).from;
-  view.dispatch({ effects: [...revealEffects(view.state, pos), EditorView.scrollIntoView(pos, { y: "start", yMargin: 96 })] });
+  view.dispatch({ effects: [...unhide(view, pos), EditorView.scrollIntoView(pos, { y: "start", yMargin: 96 })] });
 }
 
 /** 指定の位置を画面の中ほどに出す。閉じたトグルの中なら開く */
 function showPos(view: EditorView, pos: number, effects: StateEffect<unknown>[] = []) {
-  view.dispatch({ effects: [...effects, ...revealEffects(view.state, pos), EditorView.scrollIntoView(pos, { y: "center" })] });
+  view.dispatch({ effects: [...effects, ...unhide(view, pos), EditorView.scrollIntoView(pos, { y: "center" })] });
 }
 
 /** 検索・やること・お知らせから開いた時に、その場所を出して光らせる。見つからなければ false */
@@ -373,6 +378,15 @@ export async function prepareForPrint(view: EditorView) {
 }
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** 画面の上の方に見えている行（目次の「今いる所」）。ページの一番下まで送ったら最後の行 */
+export function topLine(view: EditorView): number {
+  const { doc } = view.state;
+  if (scrollY > 0 && innerHeight + scrollY >= document.documentElement.scrollHeight - 2) return doc.lines;
+  // 見出しへ移った時に出る位置（scrollToLine の yMargin）より少し下
+  const y = 112 - view.documentTop;
+  return y <= 0 ? 0 : doc.lineAt(view.lineBlockAtHeight(y).from).number;
+}
+
 // ---- 読んでいた位置 ----
 /** 上に固定で出ている帯の高さ。本文の「画面の一番上」はこの下 */
 const TOPBAR = 56;
@@ -402,3 +416,4 @@ export function replaceUrl(view: EditorView, from: string, to: string) {
   return changes.length;
 }
 export { insertFiles } from "./complete";
+export { moveSection } from "./moveLines";

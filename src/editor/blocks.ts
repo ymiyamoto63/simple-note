@@ -11,6 +11,7 @@ import { tableTab } from "../features/tables/editor/tableTab";
 import { TableWidget } from "../features/tables/editor/tableWidget";
 import { readEmbed } from "../note/section";
 import { EmbedWidget } from "./embed";
+import { findInBlocks, foundHere } from "./findInBlocks";
 import { markClass, marksField, marksIn } from "./marks";
 import { OkfWidget, okfRange } from "./okf";
 import { cursorPlaced, EmptyBlock, findToggles, flipToggle, hideRaw, isOpen, loadToggleState, setToggle, type Toggle, toggleOpen, ToggleWidget } from "./toggles";
@@ -85,7 +86,7 @@ function compute(state: EditorState): Blocks {
         const to = doc.lineAt(node.to).to;
         if (isCollapsed(from)) return false;
         const isEvm = !!evmColumns(heads);
-        if (!inside(from, to)) out.push(Decoration.replace({ widget: new TableWidget(doc.sliceString(from, to), from, to, marksIn(state, from, to), `${header}#${nth}`, isEvm ? basisAbove(doc, from) : null, isEvm ? judgedBelow(lines(), doc.lineAt(from).number - 1) : null, recordColumns(heads) ? recordedTable(doc.toString(), doc.lineAt(from).number - 1) : null), block: true }).range(from, to));
+        if (!inside(from, to) || state.field(foundHere)) out.push(Decoration.replace({ widget: new TableWidget(doc.sliceString(from, to), from, to, marksIn(state, from, to), `${header}#${nth}`, isEvm ? basisAbove(doc, from) : null, isEvm ? judgedBelow(lines(), doc.lineAt(from).number - 1) : null, recordColumns(heads) ? recordedTable(doc.toString(), doc.lineAt(from).number - 1) : null), block: true }).range(from, to));
         return false;
       }
       if (node.name === "Paragraph" && node.node.parent?.name === "Document") {
@@ -113,7 +114,7 @@ function compute(state: EditorState): Blocks {
 export const blocksField = StateField.define<Blocks>({
   create: compute,
   update(v, tr) {
-    if (tr.docChanged || tr.selection || tr.effects.some((e) => e.is(setToggle) || e.is(loadToggleState) || e.is(hideRaw)) || tr.startState.field(marksField) !== tr.state.field(marksField) || tr.startState.field(cursorPlaced) !== tr.state.field(cursorPlaced) || syntaxTree(tr.startState) !== syntaxTree(tr.state)) return compute(tr.state);
+    if (tr.docChanged || tr.selection || tr.effects.some((e) => e.is(setToggle) || e.is(loadToggleState) || e.is(hideRaw)) || tr.startState.field(marksField) !== tr.state.field(marksField) || tr.startState.field(cursorPlaced) !== tr.state.field(cursorPlaced) || tr.startState.field(foundHere) !== tr.state.field(foundHere) || syntaxTree(tr.startState) !== syntaxTree(tr.state)) return compute(tr.state);
     return v;
   },
   provide: (f) => [EditorView.decorations.from(f, (v) => v.deco), EditorView.atomicRanges.of((view) => view.state.field(f).atomic)],
@@ -132,6 +133,7 @@ function toggleAtCursor(view: EditorView) {
 export const blocks = [
   tableEditing,
   marksField,
+  findInBlocks,
   toggleOpen,
   cursorPlaced,
   blocksField,

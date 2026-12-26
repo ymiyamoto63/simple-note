@@ -3,6 +3,7 @@ import * as idb from "../kit/idb";
 import { connect } from "./connection";
 import { hiddenTotals, PERSONAL_KEYS } from "./mine";
 import { hasUnsent, notify, state } from "./state";
+import { dropUndoStates } from "./undoStates";
 
 /** この端末で最後にログインした人の id と時刻（時刻は、同じ人でもほかのタブに気付かせるため） */
 const LAST_KEY = "light-notes-account";
@@ -20,6 +21,7 @@ async function start(m: Member) {
     const last = localStorage.getItem(LAST_KEY)?.split(" ")[0];
     // 同じブラウザを別の人が使い始めた。前の人のピン留めやお知らせは見せない（名前だけで使っていた頃の分は引き継ぐ）
     if (last && last !== m.id) {
+      dropUndoStates();
       for (const key of PERSONAL_KEYS) {
         localStorage.removeItem(key);
         idb.del("kv", key);
@@ -55,6 +57,7 @@ export async function signOut() {
   if (hasUnsent() || (await idb.getAll("outbox")).length) throw new Error("まだサーバーに届いていない変更があります。右上の印が消えてから、もう一度お試しください");
   await (await connect()).signOut?.();
   for (const id of hiddenTotals.ids()) hiddenTotals.set(id, false); // 表の見出しの文字が入っている
+  dropUndoStates();
   await idb.clear().catch(() => {}); // 消せなくても、ログアウトは済んでいる
   location.reload();
 }

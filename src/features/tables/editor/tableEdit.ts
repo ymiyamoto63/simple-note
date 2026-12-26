@@ -2,7 +2,7 @@ import { redo, undo } from "@codemirror/commands";
 import type { Line } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { isImeKey } from "../../../kit/ime";
-import { cellToText, editTable, looksLikeTsv, parseTsv, setCell, splitRow, type TableOp } from "../domain/table";
+import { cellSpans, cellToText, editTable, looksLikeTsv, parseTsv, setCell, splitRow, type TableOp } from "../domain/table";
 
 /**
  * 表のセルをその場で編集する。描いた表（blocks.ts の TableWidget）のセルに入力欄を重ね、
@@ -29,10 +29,13 @@ export const placeTable = (wrap: Element, from: number, source: string) => table
 /** 手で書かせない列 */
 const locked = new WeakMap<Element, number>();
 export const lockColumn = (wrap: Element, col: number) => locked.set(wrap, col);
+export const lockedColumn = (wrap: Element) => locked.get(wrap);
+/** 選んだセルをコピーした時の HTML の印。1列だけでも、セルごとに貼り戻せる */
+export const CELLS_MARK = "data-light-cells";
 export const tableFrom = (wrap: Element) => tables.get(wrap)?.from ?? 0;
 
 /** 表の中の行（0 が見出し、1 からが中身）と、本文の行番号。間に区切り線の行がある */
-const toLine = (first: number, row: number) => first + (row ? row + 1 : 0);
+export const rowLine = (first: number, row: number) => first + (row ? row + 1 : 0);
 
 function tableAt(view: EditorView, line: number) {
   for (const wrap of view.contentDOM.querySelectorAll(".cm-table-wrap")) {
@@ -87,10 +90,10 @@ export function openCell(view: EditorView, line: number, col: number, draft?: { 
   box.onkeydown = (e) => onKey(view, e);
   box.onpaste = (e) => {
     const text = e.clipboardData?.getData("text/plain") ?? "";
-    if (!looksLikeTsv(text)) return;
+    if (!looksLikeTsv(text) && !e.clipboardData?.getData("text/html").includes(CELLS_MARK)) return;
     // Excel の範囲は、このセルを左上にして広げて入れる
     e.preventDefault();
-    changeTable(view, (row, col) => ({ kind: "paste", row, col, cells: parseTsv(text), skip: locked.get(t.wrap) }), (row, col) => [row, col]);
+    changeTable(view, (row, col) => ({ kind: "paste", row, col, cells: parseTsv(text), skip: lockedColumn(t.wrap) }), (row, col) => [row, col]);
   };
   // 描き直しで入力欄が外れた時にも blur が来る。その場では本文を書き換えられないので、落ち着いてから確かめる
   box.onblur = () => setTimeout(() => sessions.get(view) === s && document.activeElement !== box && finishCell(view));
@@ -163,7 +166,7 @@ export function changeTable(view: EditorView, op: (row: number, col: number) => 
   const to = next(row, cell.col, lines.length - 2, splitRow(lines[0] ?? "").length);
   const now = tableAt(view, t.first);
   if (now) scroller(now.wrap).scrollLeft = scroll;
-  if (to) openCell(view, toLine(t.first, to[0]), to[1]);
+  if (to) openCell(view, rowLine(t.first, to[0]), to[1]);
 }
 
 /** 隣のセルへ。並べ替え・絞り込み中は、見えている順で動く。動けなければ false */
@@ -186,7 +189,7 @@ function move(view: EditorView, dr: number, dc: number, wrapRow = false) {
     if (row === undefined || c < 0 || c >= cols) return false;
     // 自動で出しているセルは飛ばす
   } while (wrap.querySelector(`[data-r="${row}"][data-c="${c}"][data-auto]`));
-  const line = toLine(view.state.doc.lineAt(tableFrom(wrap)).number, row);
+  const line = rowLine(view.state.doc.lineAt(tableFrom(wrap)).number, row);
   const scroll = scroller(wrap).scrollLeft;
   finishCell(view); // セルの書き換えでは行は増減しない
   const now = tableAt(view, line);
@@ -218,6 +221,10 @@ function onKey(view: EditorView, e: KeyboardEvent) {
     if (move(view, 0, e.shiftKey ? -1 : 1, true)) return;
     if (e.shiftKey) finishCell(view);
     else changeTable(view, () => ({ kind: "insertRow", row: Number.MAX_SAFE_INTEGER }), (_r, _c, rows) => [rows, 0]); // 最後のセルなら行を足す
+  } else if (e.altKey && !e.shiftKey && !mod && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+    handled();
+    // 上のボタンと同じ動き（tableWidget.ts）
+    box.closest(".cm-table-wrap")?.querySelector(`[data-act="${e.key === "ArrowUp" ? "rowUp" : "rowDown"}"]`)?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
   } else if (e.key === "ArrowUp" && !e.shiftKey && !box.value.slice(0, box.selectionStart).includes("\n")) {
     handled();
     move(view, -1, 0);
@@ -231,6 +238,19 @@ function onKey(view: EditorView, e: KeyboardEvent) {
     (e.key.toLowerCase() === "y" || e.shiftKey ? redo : undo)(view);
     if (at && at.line <= view.state.doc.lines) openCell(view, at.line, at.col);
   }
+}
+
+/** 本文の pos があるセル。描いてある表の中でなければ null */
+export function cellAt(view: EditorView, pos: number) {
+  const line = view.state.doc.lineAt(pos);
+  const t = tableAt(view, line.number);
+  if (!t || line.number === t.first + 1) return null;
+  const spans = cellSpans(line.text);
+  const col = spans.findIndex((s) => pos - line.from >= s.from && pos - line.from <= s.to);
+  const span = spans[col];
+  if (!span) return null;
+  const row = line.number === t.first ? 0 : line.number - t.first - 1;
+  return { wrap: t.wrap, line: line.number, /** 表の最後の行 */ last: t.first + t.lines - 1, col, from: line.from + span.from, to: line.from + span.to, cell: t.wrap.querySelector<HTMLElement>(`[data-r="${row}"][data-c="${col}"]`) };
 }
 
 /** 本文が変わったら位置を追いかけ、表が描き直されて入力欄が外れたら出し直す */
