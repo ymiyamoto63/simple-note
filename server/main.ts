@@ -45,11 +45,14 @@ const db = new Db(join(DATA_DIR, "notes.db"));
 
 // ---------- 証明書: TLS_CERT/TLS_KEY があればそれ、無ければローカル CA で自動発行 ----------
 const ownCert = env.TLS_CERT && env.TLS_KEY ? { cert: env.TLS_CERT, key: env.TLS_KEY } : null;
-const loadTls = (): TlsFiles => (ownCert ? loadCerts(ownCert.cert, ownCert.key) : ensureLocalCerts(join(DATA_DIR, "tls"), defaultHosts(env.TLS_HOSTS)));
+const loadTls = (): TlsFiles => (ownCert ? loadCerts(ownCert.cert, ownCert.key) : ensureLocalCerts(join(DATA_DIR, "tls"), env.TLS_HOSTS));
 let tls = HTTPS_ON ? loadTls() : null;
 if (tls) {
   console.info(`証明書: ${ownCert ? ownCert.cert : "ローカル CA（/ca.crt で配布）"}、${tls.notAfter.toISOString().slice(0, 10)} まで、名前 ${tls.hosts.join(" ")}`);
   if (!ownCert && !env.TLS_HOSTS) console.warn("TLS_HOSTS が空です。利用者がつなぐサーバー名・IP を .env の TLS_HOSTS に書いてください（証明書に入れる名前）");
+  const remake = "README の「CA を作り直す」";
+  if (tls.outside.length) console.warn(`TLS_HOSTS の ${tls.outside.join(" ")} は、証明書に入れられません。書き方が正しければ、${remake}の手順が要ります（今の CA が証明できるのは ${tls.caLimit?.join(" ") ?? "すべての名前"}）`);
+  if (tls.ca && !tls.caLimit) console.warn(`今のローカル CA は、証明できる名前を絞る前の物です。秘密鍵が漏れると、ほかのサイトの偽物も作れます。${remake}をご覧ください`);
 }
 
 const keepDays = Number(env.BACKUP_KEEP_DAYS || 14);
