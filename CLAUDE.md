@@ -70,6 +70,7 @@ Node.js 22.18 以上（TS 直接実行のため）。Docker イメージは Node
 - `.md` を書き出す所はすべて `shared/okf.ts` の OKF v0.3 を通す。ページごとのメタデータ（type・description・status など）は本文の先頭の `---` の中にあり、DB の列は増やさない。知らない項目を落とさず、必ず YAML として読める形で書く。
 - ほかのページから集めて見せる物（やること・決定事項・用語集・差し込み・単価表・実績表）は、本文を読むだけで専用の表を持たない。2026-12 より前からの DB には、消した機能の表（`read_asks`・`read_marks`・`meetings`・`exports`）が残っていることがある。使わないが、消しもしない。
 - Copilot は API を使わず、コピーと貼り戻しだけでつなぐ（`src/features/copilot/`）。頼む文（`domain/` の `…Prompt`）と答えの読み取りは対なので、片方だけ変えない。元の文章は、利用者が選んだ所のほかは消さない。
+- 見出しの名前を変えた時のリンクの書き換えは、書いた人の画面だけが行う（`src/store/pages.ts` の `followHeadings`）。ほかの人の変更や自動の書き換えでは動かさない（全員の画面が同時に書き換えるのを防ぐ）。
 - 消す・捨てる前の確認は `src/kit/confirmRemove.tsx`（`window.confirm` は使わない。oxlint が止める）。元に戻せない事は `final` に書く。
 - 画面に出すキーは `combo("K")`（`src/kit/util.ts`）で書く（「Ctrl+K」「⌘K」にそろえる）。角の丸みは 4・6・8・12・16px から選ぶ。
 - 左メニューで自動で開いたワークスペースは、ほかのページへ移ると閉じる（`src/features/workspace/domain/autoOpen.ts`）。

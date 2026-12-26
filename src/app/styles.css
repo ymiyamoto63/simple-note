@@ -356,6 +356,11 @@ input:focus-visible, .cm-content:focus-visible { outline: none; }
 .pi-folder { margin-left: 8px; color: var(--muted); font-size: 12px; }
 .pi-snippet { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 13px; }
 .pi-snippet mark { background: var(--sel); color: var(--fg); border-radius: 2px; }
+.kind-place { margin-left: 28px; padding-block: 6px; }
+.pi-places { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; padding: 2px 6px; border: 0; border-radius: 6px; background: none; color: var(--muted); font-size: 12px; cursor: pointer; }
+.pi-places:hover { background: var(--soft); color: var(--fg); }
+.pi-places .ic { transition: transform .12s var(--ease); }
+.pi-places[aria-expanded="true"] .ic { transform: rotate(90deg); }
 .pi-hint { color: var(--muted); font-size: 12px; }
 .palette-empty { padding: 24px; text-align: center; color: var(--muted); font-size: 14px; }
 .palette-foot { display: flex; gap: 16px; padding: 8px 14px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; flex-wrap: wrap; row-gap: 6px; }
@@ -414,7 +419,26 @@ input:focus-visible, .cm-content:focus-visible { outline: none; }
 .cm-mark { color: var(--muted); }
 .cm-inline-code { font-family: var(--mono); font-size: .88em; padding: 1px 4px; border-radius: 4px; background: var(--code-bg); }
 .cm-link { color: var(--link); cursor: pointer; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--link) 35%, transparent); text-underline-offset: 3px; }
+.cm-link.is-gone, .cm-link.is-gone *, .read-view a.is-gone { color: var(--muted); text-decoration: line-through; }
+.cm-highlight, .read-view mark, .cm-table mark { background: var(--sel); color: inherit; border-radius: 3px; }
+.cm-footnote { font-size: .78em; vertical-align: .35em; line-height: 1; text-decoration: none; }
+.cm-footnote-line { font-size: .9em; color: color-mix(in srgb, var(--fg) 75%, var(--muted)); }
+/* 項目の中で改行した続きの行。記号と同じ幅を空けて、1行目の文字にそろえる */
+.cm-editor .cm-content .cm-hang-bullet { padding-left: 1.1em; text-indent: -1.1em; }
+.cm-editor .cm-content .cm-hang-task { padding-left: 25px; text-indent: -25px; }
+.cm-hang { display: inline-block; text-indent: 0; }
+.cm-hang-bullet .cm-hang { width: 1.1em; }
+.cm-hang-task .cm-hang { width: 25px; }
+.cm-hang-number { visibility: hidden; white-space: pre; }
 .cm-quote { border-left: 3px solid var(--line); padding-left: 14px !important; color: color-mix(in srgb, var(--fg) 75%, var(--muted)); }
+/* 注意書き（> [!NOTE]）。色は種類ごとに、線と名前だけに付ける */
+.cm-callout, .read-view blockquote[data-callout] { --callout: var(--link); border-left-color: var(--callout); background: color-mix(in srgb, var(--callout) 7%, transparent); color: var(--fg); }
+.cm-callout.is-tip, .read-view blockquote[data-callout="tip"] { --callout: var(--ok); }
+.cm-callout.is-important, .read-view blockquote[data-callout="important"] { --callout: var(--tok-keyword); }
+.cm-callout.is-warning, .read-view blockquote[data-callout="warning"] { --callout: var(--accent); }
+.cm-callout.is-caution, .read-view blockquote[data-callout="caution"] { --callout: var(--danger); }
+.cm-callout-label, .read-view blockquote[data-callout] > p:first-child > strong:first-child { font-weight: 700; color: color-mix(in srgb, var(--callout) 78%, var(--fg)); }
+.read-view blockquote[data-callout] { padding: 6px 14px; }
 .cm-bullet { display: inline-block; width: 1.1em; text-indent: 0; text-align: center; color: var(--accent); font-weight: 700; }
 /* カーソルが記号の中にある時だけ見せる「- 」。・と同じ幅にし、チェックの行では左の余白へはみ出させて、文字の位置を動かさない */
 .cm-raw-bullet { display: inline-block; width: 1.1em; text-indent: 0; text-align: center; white-space: pre; color: var(--muted); }
@@ -484,7 +508,8 @@ input:focus-visible, .cm-content:focus-visible { outline: none; }
   .folder-input { padding-block: 10px; }
   .last-edit { margin-bottom: 0; }
   .cm-task { width: 20px; height: 20px; margin-bottom: -4px; }
-  .cm-editor .cm-content .cm-li-task { padding-left: 28px; text-indent: -28px; }
+  .cm-editor .cm-content .cm-li-task, .cm-editor .cm-content .cm-hang-task { padding-left: 28px; text-indent: -28px; }
+  .cm-hang-task .cm-hang { width: 28px; }
 }
 
 /* 横に長い表は表の部分（.cm-table-grid）だけを横に送る。道具の行を表の上に重ねて出せるよう、枠そのものは切り取らない */
@@ -500,6 +525,9 @@ input:focus-visible, .cm-content:focus-visible { outline: none; }
 .cm-mermaid.is-loading { color: var(--muted); font-size: 13px; align-items: center; }
 .cm-mermaid.is-error { cursor: pointer; color: var(--warn); font-size: 13px; justify-content: flex-start; }
 
+.cm-tooltip.cm-selection-bar { display: flex; gap: 2px; padding: 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); box-shadow: var(--shadow); animation: pop .1s var(--ease); }
+.cm-selection-bar button { padding: 4px 8px; border: 0; border-radius: 6px; background: none; color: var(--fg); font: 13px/1.5 var(--font); white-space: nowrap; cursor: pointer; }
+.cm-selection-bar button:hover { background: var(--accent-soft); }
 .cm-tooltip.cm-tooltip-autocomplete { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); box-shadow: var(--shadow); padding: 4px; overflow: hidden; animation: pop .1s var(--ease); }
 .cm-tooltip.cm-tooltip-autocomplete > ul { font-family: var(--font); max-height: 320px; }
 .cm-tooltip.cm-tooltip-autocomplete > ul > li { padding: 6px 12px !important; border-radius: 6px; font-size: 14px; }
@@ -932,7 +960,7 @@ body.side-resizing, body.side-resizing * { cursor: col-resize !important; user-s
 /* ---- 印刷（題名と本文だけ） ---- */
 @page { margin: 16mm; }
 @media print {
-  .topbar, .sidebar, .format-bar, .ws-menu, .side-backdrop, .banner, .demo-bar, .toast, .page-meta, .last-edit, .toc, .toc.is-open, .changes, .conflict, .copilot-panel, .templates, .backlinks, .drawer-backdrop, .image-view, .diagram-view, .palette-backdrop, .cm-gutters, .cm-panels, .cm-table-tools, .cm-evm-head button, .cm-trend-box .seg, .cm-trend-ahead, .cm-image-edit, .cm-image-tools, .cm-image-grip, .cm-code-copy, .link-preview, .cm-placeholder, .cm-cursorLayer, .cm-selectionLayer { display: none !important; }
+  .topbar, .sidebar, .format-bar, .ws-menu, .side-backdrop, .banner, .demo-bar, .toast, .page-meta, .last-edit, .toc, .toc.is-open, .changes, .conflict, .copilot-panel, .templates, .backlinks, .drawer-backdrop, .image-view, .diagram-view, .palette-backdrop, .cm-gutters, .cm-panels, .cm-table-tools, .cm-evm-head button, .cm-trend-box .seg, .cm-trend-ahead, .cm-image-edit, .cm-image-tools, .cm-image-grip, .cm-code-copy, .link-preview, .cm-selection-bar, .cm-placeholder, .cm-cursorLayer, .cm-selectionLayer { display: none !important; }
   .main, .main:has(> .page-layout > .toc) { max-width: none; margin: 0; padding: 0; }
   .main-wrap { container-type: normal; }
   .page-layout, .page-layout:has(> .toc) { display: block; }

@@ -1,5 +1,6 @@
 import { EditorView } from "@codemirror/view";
 import { panelsFor } from "../domain/panels";
+import { sectionAt } from "../../../note/takeOut";
 import { envOf } from "../../../editor/env";
 import { copyText } from "../../../kit/clipboard";
 import { toast } from "../../../kit/toast";
@@ -91,6 +92,12 @@ function showMenu(view: EditorView, x: number, y: number) {
   add("切り取り", () => void copyFrom(view, true), off, edit);
   add("コピー", () => void copyFrom(view, false), off, edit);
   add("貼り付け", () => void pasteInto(view), "", edit);
+  const at = sel.empty ? (view.posAtCoords({ x, y }) ?? sel.head) : sel.from;
+  if (!sel.empty || sectionAt(view.state.doc.toString(), at)) {
+    const split = document.createElement("div");
+    el.insertBefore(split, edit.nextSibling);
+    add(sel.empty ? "この節を新しいページにする" : "選んだ所を新しいページにする", () => env.takeOut(at, sel.empty ? at : sel.to), "", split);
+  }
   for (const p of prompts) add(p.label, () => env.copilot.send(p, { selection, title }));
   const sep = document.createElement("hr");
   el.appendChild(sep);

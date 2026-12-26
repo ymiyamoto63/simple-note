@@ -23,6 +23,7 @@ type Props = {
   onHistory: () => void;
   onFiles: () => void;
   onSlides: () => void;
+  onTakeOut: () => void;
   onEditInfo: () => void;
   onPrint: () => void;
   onCopilot: (kind: PanelKind) => void;
@@ -111,7 +112,7 @@ export function PageMenu(props: Props) {
   );
 }
 
-function groupsOf({ page, onCopyLink, onHistory, onFiles, onSlides, onEditInfo, onPrint, onCopilot }: Props): Group[] {
+function groupsOf({ page, onCopyLink, onHistory, onFiles, onSlides, onTakeOut, onEditInfo, onPrint, onCopilot }: Props): Group[] {
   const { id } = page;
   const kind = pageKind(page);
   const watched = isWatched(page);
@@ -149,6 +150,12 @@ function groupsOf({ page, onCopyLink, onHistory, onFiles, onSlides, onEditInfo, 
           label: "このページを複製",
           keys: "duplicate ふくせい 複製 コピーを作る",
           run: () => navigate(`/p/${createPage({ title: `${page.title} のコピー`, body: page.body, folder: page.folder }).id}`),
+        },
+        {
+          label: "選んだ所を新しいページにする",
+          keys: "extract split きりだし 切り出す 切り出し 分ける 分割 見出しの節",
+          title: "選んでいなければ、カーソルのある見出しの節を切り出します。元の場所にはリンクが残ります",
+          run: onTakeOut,
         },
       ],
     },

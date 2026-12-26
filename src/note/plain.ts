@@ -12,6 +12,7 @@ export function stripMarks(s: string): string {
         : t
             .replace(/\*\*([^*]+)\*\*/g, "$1")
             .replace(/~~([^~]+)~~/g, "$1")
+            .replace(/(?<![\w=])==(?![\s=])([^=\n]+?)(?<!\s)==(?![\w=])/g, "$1")
             .replace(/\*([^\s*](?:[^*]*[^\s*])?)\*/g, "$1")
             .replace(/(?<![\p{L}\p{N}_])_([^\s_](?:[^_]*[^\s_])?)_(?![\p{L}\p{N}_])/gu, "$1"),
     )

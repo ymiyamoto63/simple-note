@@ -19,6 +19,6 @@ export function searchBodies(p: ParsedQuery, limit = 30): Promise<SearchHit[]> {
   const id = ++reqId;
   return new Promise((resolve) => {
     waiting.set(id, resolve);
-    post({ type: "query", reqId: id, terms: p.terms, filter: { folder: p.folder, by: p.by, updated: p.updated }, limit });
+    post({ type: "query", reqId: id, terms: p.terms, exclude: p.exclude, filter: { folder: p.folder, by: p.by, updated: p.updated }, limit });
   });
 }

@@ -24,5 +24,5 @@ export function headingsOf(body: string, maxLevel = 3): Heading[] {
 }
 
 // 以前は見出しから _ なども除いてリンクを作っていたので、比べる時は無視する
-const fold = (s: string) => s.normalize("NFKC").toLowerCase().replace(/[\s*_`~]+/g, "");
-export const findHeading = (body: string, text: string) => headingsOf(body, 6).find((h) => fold(h.text) === fold(text)) ?? null;
+export const headingKey = (s: string) => s.normalize("NFKC").toLowerCase().replace(/[\s*_`~=]+/g, "");
+export const findHeading = (body: string, text: string) => headingsOf(body, 6).find((h) => headingKey(h.text) === headingKey(text)) ?? null;

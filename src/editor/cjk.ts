@@ -1,4 +1,4 @@
-import { Autolink, InlineContext, type MarkdownConfig } from "@lezer/markdown";
+import { Autolink, type BlockContext, InlineContext, type LeafBlock, type LeafBlockParser, type Line, type MarkdownConfig } from "@lezer/markdown";
 
 /**
  * Markdown の決まりは単語を空白で区切る言葉が前提なので、空白を挟まない日本語でも働くように少しだけゆるめる。
@@ -20,6 +20,7 @@ function sides(before: string, after: string) {
   return { open: !sa && (!pa || sb || pb || jb), close: !sb && (!pb || sa || pa || jaAfter) };
 }
 
+const highlight = { resolve: "Highlight", mark: "HighlightMark" };
 const strike = { resolve: "Strikethrough", mark: "StrikethroughMark" };
 /** 標準の URL の読み方 */
 const [autolink] = Autolink.parseInline ?? [];
@@ -38,9 +39,45 @@ function localUrlEnd(text: string, at: number) {
   return at + url.length;
 }
 
+const NOTE = /^\[\^[^\]\s]+\]:/;
+/** 脚注の中身「[^1]: …」。続けて書いた次の脚注は、別の脚注にする */
+class FootnoteParser implements LeafBlockParser {
+  nextLine(cx: BlockContext, line: Line, leaf: LeafBlock) {
+    return NOTE.test(line.text) && this.finish(cx, leaf);
+  }
+  finish(cx: BlockContext, leaf: LeafBlock) {
+    const mark = NOTE.exec(leaf.content)?.[0].length ?? 0;
+    const at = leaf.start + mark;
+    cx.addLeafElement(leaf, cx.elt("Footnote", leaf.start, leaf.start + leaf.content.length, [cx.elt("FootnoteMark", leaf.start, at), ...cx.parser.parseInline(leaf.content.slice(mark), at)]));
+    return true;
+  }
+}
+
 /** 標準の読み方と同じ名前で渡すと、置き換わる */
 export const cjkMarkdown: MarkdownConfig = {
+  defineNodes: ["Highlight", "HighlightMark", "FootnoteRef", { name: "Footnote", block: true }, "FootnoteMark"],
+  parseBlock: [{ name: "Footnote", before: "LinkReference", leaf: (_cx, leaf) => (NOTE.test(leaf.content) ? new FootnoteParser() : null) }],
   parseInline: [
+    {
+      // 「==強調==」。a==1 のような式と取り違えないよう、外側が半角の英数字の時は読まない
+      name: "Highlight",
+      after: "Emphasis",
+      parse(cx, next, pos) {
+        if (next !== 61 /* = */ || cx.char(pos + 1) !== 61 || cx.char(pos + 2) === 61 || cx.char(pos - 1) === 61) return -1;
+        const [before, after] = [cx.slice(pos - 1, pos), cx.slice(pos + 2, pos + 3)];
+        const { open, close } = sides(before, after);
+        return cx.addDelimiter(highlight, pos, pos + 2, open && !/\w/.test(before), close && !/\w/.test(after));
+      },
+    },
+    {
+      name: "FootnoteRef",
+      before: "Link",
+      parse(cx, next, pos) {
+        if (next !== 91 /* [ */ || cx.char(pos + 1) !== 94 /* ^ */) return -1;
+        const m = /^\[\^[^\]\s[]+\](?!\()/.exec(cx.slice(pos, Math.min(cx.end, pos + 60)));
+        return m ? cx.addElement(cx.elt("FootnoteRef", pos, pos + m[0].length)) : -1;
+      },
+    },
     {
       // 「**「重要」**です」を太字にする。_ は user_id のような語の途中に多いので、標準のまま
       name: "CjkEmphasis",

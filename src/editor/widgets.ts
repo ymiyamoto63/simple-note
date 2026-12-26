@@ -6,6 +6,19 @@ import { isRun, listDone } from "../../shared/tasks";
 import { stampLine } from "../features/runs/domain/runs";
 import { envOf } from "./env";
 
+/** pos にある [ ] / [x] を書き換える */
+export function flipTask(view: EditorView, pos: number, checked: boolean) {
+  const at = pos + 1;
+  const mark = { from: at, to: at + 1, insert: checked ? " " : "x" };
+  const { doc } = view.state;
+  if (isRun(doc.sliceString(0, 2000))) {
+    // 作業記録では、付けた人と時刻を行の終わりに残す（外せば消す）
+    const line = doc.lineAt(at);
+    const next = line.text.slice(0, at - line.from) + mark.insert + line.text.slice(at + 1 - line.from);
+    view.dispatch({ changes: { from: line.from, to: line.to, insert: stampLine(next, envOf(view.state).me()) } });
+  } else view.dispatch({ changes: mark });
+}
+
 export class CheckboxWidget extends WidgetType {
   constructor(readonly checked: boolean, readonly pos: number) {
     super();
@@ -20,17 +33,9 @@ export class CheckboxWidget extends WidgetType {
     box.setAttribute("aria-checked", String(this.checked));
     box.onmousedown = (e) => {
       e.preventDefault();
-      // 本文の [ ] / [x] を書き換えるだけ
       const at = this.pos + 1;
       const rect = box.getBoundingClientRect();
-      const mark = { from: at, to: at + 1, insert: this.checked ? " " : "x" };
-      const { doc } = view.state;
-      if (isRun(doc.sliceString(0, 2000))) {
-        // 作業記録では、付けた人と時刻を行の終わりに残す（外せば消す）
-        const line = doc.lineAt(at);
-        const next = line.text.slice(0, at - line.from) + mark.insert + line.text.slice(at + 1 - line.from);
-        view.dispatch({ changes: { from: line.from, to: line.to, insert: stampLine(next, envOf(view.state).me()) } });
-      } else view.dispatch({ changes: mark });
+      flipTask(view, this.pos, this.checked);
       if (this.checked) return;
       // 押した時だけの手応え。描き直した後の行に付ける
       const { node } = view.domAtPos(at);
@@ -81,6 +86,41 @@ export class BulletWidget extends WidgetType {
     s.className = "cm-bullet";
     s.textContent = "•";
     return s;
+  }
+}
+
+/** 項目の続きの行の頭。記号と同じ幅を空ける（番号の時は、その番号の幅） */
+export class HangWidget extends WidgetType {
+  constructor(readonly number: string) {
+    super();
+  }
+  eq(o: HangWidget) {
+    return o.number === this.number;
+  }
+  toDOM() {
+    const s = document.createElement("span");
+    s.className = this.number ? "cm-hang-number" : "cm-hang";
+    s.textContent = this.number;
+    return s;
+  }
+}
+
+/** 注意書きの種類の名前 */
+export class CalloutWidget extends WidgetType {
+  constructor(readonly label: string) {
+    super();
+  }
+  eq(o: CalloutWidget) {
+    return o.label === this.label;
+  }
+  toDOM() {
+    const s = document.createElement("span");
+    s.className = "cm-callout-label";
+    s.textContent = this.label;
+    return s;
+  }
+  ignoreEvent() {
+    return false;
   }
 }
 

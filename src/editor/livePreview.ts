@@ -1,16 +1,31 @@
 import { syntaxTree } from "@codemirror/language";
-import type { EditorState, Range } from "@codemirror/state";
+import { type EditorState, type Range, StateEffect } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, logException } from "@codemirror/view";
 import { daysLeft, dueLabel, dueOf } from "../../shared/due";
 import { listProgress } from "../../shared/tasks";
+import { readCallout } from "../note/callout";
+import { readItem } from "../note/listEdit";
+import { envOf } from "./env";
+import { footnoteText } from "./footnote";
 import { okfRange } from "./okf";
 import { CodeCopyWidget } from "./codeCopy";
-import { BulletWidget, CheckboxWidget, HrWidget, ImageWidget, ProgressWidget } from "./widgets";
+import { BulletWidget, CalloutWidget, CheckboxWidget, HangWidget, HrWidget, ImageWidget, ProgressWidget } from "./widgets";
 
 /**
  * ライブプレビュー（行内）。カーソルがない行だけ記法を隠して描く（箇条書きの記号は、カーソルのある行でも隠す）。本文は常にただの Markdown。
  * 表示範囲だけを走査するので、長いページでも1打鍵あたりの処理は画面1枚分で済む。
  */
+
+const redraw = StateEffect.define<null>();
+/** ほかのページが消えた・戻った時に、リンクを描き直す */
+export const refreshLinks = (view: EditorView) => view.dispatch({ effects: redraw.of(null) });
+
+/** アプリの中のページへのリンクで、行き先がもう無い */
+const isGone = (href: string, hasPage: (id: string) => boolean) => {
+  const id = /^\/p\/([\w-]+)/.exec(href)?.[1];
+  return !!id && !hasPage(id);
+};
+const GONE = "このページは削除されています";
 
 const hide = Decoration.replace({});
 const lineDeco = (cls: string) => Decoration.line({ class: cls });
@@ -43,6 +58,8 @@ function build(view: EditorView): DecorationSet {
     }
   };
   const tree = syntaxTree(state);
+  const hasPage = (id: string) => envOf(state).hasPage(id);
+  const calloutLines = new Set<number>();
 
   // 先頭のメタデータ（OKF）は YAML なので、Markdown としては飾らない
   const okf = okfRange(doc);
@@ -101,6 +118,10 @@ function build(view: EditorView): DecorationSet {
           case "Strikethrough":
             out.push(mark("cm-strike").range(node.from, node.to));
             return;
+          case "Highlight":
+            out.push(mark("cm-highlight").range(node.from, node.to));
+            return;
+          case "HighlightMark":
           case "EmphasisMark":
           case "StrikethroughMark":
             if (!isActive(node.from)) out.push(hide.range(node.from, node.to));
@@ -121,11 +142,15 @@ function build(view: EditorView): DecorationSet {
             const textFrom = open.to;
             const textTo = close.from;
             const href = url ? doc.sliceString(url.from, url.to) : "";
+            // 注意書きの [!NOTE] は、引用の所で描く
+            if (!url && doc.sliceString(open.to, open.to + 1) === "!" && calloutLines.has(doc.lineAt(node.from).number)) return false;
+            const gone = isGone(href, hasPage);
+            const linked = mark(gone ? "cm-link is-gone" : "cm-link", { "data-href": href, ...(gone ? { title: GONE } : {}) });
             // リンクの付いた画像は、画像として見せる（文字の所だけをリンクにする）
             const images = n.getChildren("Image");
             let at = textFrom;
             for (const end of [...images, { from: textTo, to: textTo }]) {
-              if (end.from > at) out.push(mark("cm-link", { "data-href": href }).range(at, end.from));
+              if (end.from > at) out.push(linked.range(at, end.from));
               at = end.to;
             }
             if (!isActive(node.from)) {
@@ -160,6 +185,16 @@ function build(view: EditorView): DecorationSet {
             for (let l = doc.lineAt(node.from).number; l <= doc.lineAt(node.to).number; l++) {
               out.push(lineDeco("cm-quote").range(doc.line(l).from));
             }
+            const line = doc.lineAt(node.from);
+            const lead = /^\s*>[ \t]?/.exec(line.text.slice(node.from - line.from))?.[0].length ?? 0;
+            const at = node.from + lead;
+            const c = lead ? readCallout(doc.sliceString(at, line.to)) : null;
+            if (!c) return;
+            calloutLines.add(line.number);
+            for (let l = line.number; l <= doc.lineAt(node.to).number; l++) out.push(lineDeco(`cm-callout is-${c.type.toLowerCase()}`).range(doc.line(l).from));
+            if (isActive(node.from)) out.push(mark("cm-mark").range(at, at + c.length));
+            else out.push(Decoration.replace({ widget: new CalloutWidget(c.title ? "" : c.label) }).range(at, c.title ? line.to - c.title.length - (/\s*$/.exec(line.text)?.[0].length ?? 0) : at + c.length));
+            if (c.title) out.push(mark("cm-callout-label").range(at + c.length, line.to));
             return;
           }
           case "QuoteMark":
@@ -168,6 +203,37 @@ function build(view: EditorView): DecorationSet {
               out.push(hide.range(node.from, end));
             }
             return;
+          case "FootnoteRef":
+          case "FootnoteMark": {
+            const end = name === "FootnoteMark" ? node.to - 1 : node.to; // 中身の側は「:」も付いている
+            const label = doc.sliceString(node.from + 2, end - 1);
+            const text = name === "FootnoteRef" ? footnoteText(state, label) : "本文へ戻る";
+            out.push(mark("cm-link cm-footnote", { "data-href": `^${label}`, title: text ?? "この脚注の中身がありません" }).range(node.from + 2, end - 1));
+            if (isActive(node.from)) return;
+            out.push(hide.range(node.from, node.from + 2), hide.range(end - 1, node.to));
+            return;
+          }
+          case "Footnote":
+            for (let l = doc.lineAt(node.from).number; l <= doc.lineAt(node.to).number; l++) out.push(lineDeco("cm-footnote-line").range(doc.line(l).from));
+            return;
+          case "ListItem": {
+            // 項目の中で改行した続きの行を、1行目の文字の位置にそろえる
+            const own = doc.lineAt(node.from);
+            const item = readItem(own.text);
+            if (!item) return;
+            const box = n.getChild("Task");
+            for (const part of [...n.getChildren("Paragraph"), ...(box ? [box] : [])]) {
+              const last = doc.lineAt(Math.min(part.to, to)).number;
+              for (let l = Math.max(own.number + 1, doc.lineAt(Math.max(part.from, from)).number); l <= last; l++) {
+                const line = doc.line(l);
+                const pad = line.text.length - line.text.trimStart().length;
+                if (pad <= item.indent || pad === line.text.length) continue;
+                if (item.num === null) out.push(lineDeco(box ? "cm-hang-task" : "cm-hang-bullet").range(line.from));
+                out.push(Decoration.replace({ widget: new HangWidget(item.num === null ? "" : own.text.slice(item.indent, item.body)) }).range(line.from + item.indent, line.from + pad));
+              }
+            }
+            return;
+          }
           case "Task": {
             const marker = n.getChild("TaskMarker");
             if (!marker) return;
@@ -260,7 +326,7 @@ export const livePreview = ViewPlugin.fromClass(
       this.decorations = safeBuild(view, () => Decoration.none);
     }
     update(u: ViewUpdate) {
-      if (u.docChanged || u.viewportChanged || u.selectionSet || u.focusChanged || syntaxTree(u.startState) !== syntaxTree(u.state)) {
+      if (u.docChanged || u.viewportChanged || u.selectionSet || u.focusChanged || u.transactions.some((tr) => tr.effects.some((e) => e.is(redraw))) || syntaxTree(u.startState) !== syntaxTree(u.state)) {
         const before = this.decorations;
         this.decorations = safeBuild(u.view, () => before.map(u.changes));
       }

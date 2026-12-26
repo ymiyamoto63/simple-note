@@ -69,6 +69,7 @@ function inlineHtml(s: string) {
     .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
     .replace(/(^|[^*])\*([^*]+)\*/g, "$1<em>$2</em>")
     .replace(/~~([^~]+)~~/g, "<s>$1</s>")
+    .replace(/(?<![\w=])==(?![\s=])([^=]+?)(?<!\s)==(?![\w=])/g, "<mark>$1</mark>")
     .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_m, t, u) => (/^(https?:|\/|attachments\/)/.test(u) ? `<a class="cm-link" data-href="${u}">${t}</a>` : t))
     .replace(/\u0001(\d+)\u0001/g, (_m, i) => images[Number(i)] ?? "")
     .replace(/\u0000(\d+)\u0000/g, (_m, i) => `<code>${codes[Number(i)] ?? ""}</code>`);
