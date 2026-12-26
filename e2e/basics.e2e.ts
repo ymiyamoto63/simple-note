@@ -174,6 +174,7 @@ test("検索で、語句・除外・ページの中の別の場所を選べる",
   await putPage(page.request, uniqueTitle("本文"), long);
   await putPage(page.request, uniqueTitle("別"), `${key} だけ\n`);
   await page.reload();
+  await expect(page.locator(".home")).toBeVisible(); // 起動が済むまで、キーは効かない
   await page.keyboard.press("Control+k");
   const input = page.locator(".palette-input");
   const hits = page.locator(".palette-item.kind-hit");
