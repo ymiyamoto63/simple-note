@@ -1,5 +1,5 @@
 import type { Db } from "../db.ts";
-import { esc, type Mail, type SendMail } from "../due/mail.ts";
+import { esc, type Mail, type SendMail } from "./mail.ts";
 import type { ErrorKind } from "./screenErrors.ts";
 import { ALERT_STATE, type AlertState, type Problem } from "./status.ts";
 

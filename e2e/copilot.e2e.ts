@@ -31,26 +31,6 @@ const send = async (page: Page) => {
   return clip(page);
 };
 
-test("直した文章を元の文章と比べ、選んだ所だけを直す", async ({ page }) => {
-  await write(page, uniqueTitle("比べる"), "残す行\n\n一つ目の文\n変わらない\n二つ目の文\n\n後の行");
-  const line = editor(page).getByText("一つ目の文");
-  await line.click();
-  await page.keyboard.press("Home");
-  for (let i = 0; i < 2; i++) await page.keyboard.press("Shift+ArrowDown");
-  await page.keyboard.press("Shift+End");
-  await line.click({ button: "right" });
-  await page.getByRole("menuitem", { name: "文章を整える" }).click();
-  await expect.poll(() => clip(page)).toContain("一つ目の文\n変わらない\n二つ目の文");
-  // 選択を外しても、渡した部分と比べる
-  await editor(page).getByText("後の行").click();
-  await start(page, "答えを取り込む");
-  await answer(page, "```markdown\n一つ目を直した文\n変わらない\n二つ目を直した文\n```");
-  await page.getByRole("checkbox", { name: "2か所目を入れる" }).uncheck();
-  await page.getByRole("button", { name: "1か所を直す" }).click();
-  await waitSaved(page);
-  await expect.poll(() => body(page)).toContain("残す行\n\n一つ目を直した文\n変わらない\n二つ目の文\n\n後の行");
-});
-
 test("設計書の指摘をページに足す", async ({ page }) => {
   await write(page, uniqueTitle("設計書"), "## API\n\n注文を登録する");
   await start(page, "設計書をレビューする");
@@ -59,26 +39,6 @@ test("設計書の指摘をページに足す", async ({ page }) => {
   await page.getByRole("button", { name: "1件を取り込む" }).click();
   await waitSaved(page);
   await expect.poll(() => body(page)).toContain("## レビュー指摘\n\n- [ ] 【API】失敗時の扱いが無い → 書く");
-});
-
-test("検索欄から質問し、関係するページを添えて渡す。答えは新しいページになる", async ({ page }) => {
-  const word = `架空${Date.now().toString(36)}`;
-  const title = uniqueTitle("更新の手順");
-  await write(page, title, `${word}の証明書は、管理画面で差し替える`);
-  const id = page.url().split("/p/")[1];
-  await page.keyboard.press("Control+k");
-  await page.locator(".palette-input").fill(`${word}の証明書はどうやって差し替える？`);
-  await page.getByText("この文でノートに質問する").click();
-  await expect(page).toHaveURL(/\/ask$/);
-  await expect(page.getByRole("textbox", { name: "質問" })).toHaveValue(`${word}の証明書はどうやって差し替える？`);
-  await expect(page.getByRole("checkbox", { name: title })).toBeChecked();
-  const sent = await send(page);
-  expect(sent).toContain(`${word}の証明書は、管理画面で差し替える`);
-  expect(sent).toContain(`/p/${id}`);
-  await answer(page, `管理画面で差し替えます。[手順](${new URL(page.url()).origin}/p/${id})`);
-  await expect(page).toHaveURL(/\/p\//);
-  await waitSaved(page);
-  await expect.poll(() => body(page)).toContain(`管理画面で差し替えます。[手順](/p/${id})`);
 });
 
 test("ワークスペースの近況を渡し、週報を同じワークスペースに作る", async ({ page }) => {

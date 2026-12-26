@@ -49,7 +49,7 @@ export function pastRows(tables: ReturnType<typeof evmTables>, nth: number, past
     }
     const at = (c: number) => cellToText(old[c] ?? "");
     const n = parseNum(plain(at(from.col.actual)));
-    // その後に「人時に直す」を押していたら、今の単位に合わせる
+    // その後に単位が変わっていたら（人日から人時など）、今の単位に合わせる
     const times = daysIn(from.col.unit, rates) / daysIn(table.col.unit, rates);
     const actual = n && times !== 1 && isEffort(n, from.col.unit) ? String(round2(n.value * times)) : at(from.col.actual);
     rows[t.row] = withCells(table.rows[t.row] ?? [], [[table.col.progress, at(from.col.progress)], [table.col.actual, actual]]);

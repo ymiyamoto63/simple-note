@@ -1,7 +1,6 @@
 import { stat, statfs } from "node:fs/promises";
 import type { ServerStatus } from "../../shared/types.ts";
 import type { BackupError, BackupResult } from "./backup.ts";
-import { DUE_STATE, type DueState } from "../due/notify.ts";
 import type { Db } from "../db.ts";
 
 /** 毎晩1回なので、2日あいたら止まっているとみなす */
@@ -9,7 +8,7 @@ const STALE_MS = 48 * 3600_000;
 const LOW_BYTES = 1024 ** 3;
 
 /** backupDir が null ならバックアップは止めてある（BACKUP_KEEP_DAYS=0） */
-export type StatusConfig = { dataDir: string; backupDir: string | null; keepDays: number; startedAt: number; teamsDue?: boolean; /** 使っている証明書の期限。own は会社の証明書（自動では作り直さない） */ cert?: () => { until: number; own: boolean } | null };
+export type StatusConfig = { dataDir: string; backupDir: string | null; keepDays: number; startedAt: number; /** 使っている証明書の期限。own は会社の証明書（自動では作り直さない） */ cert?: () => { until: number; own: boolean } | null };
 
 type Disk = { free: number; total: number; dev: number };
 const asking = new Map<string, Promise<Disk | null>>();
@@ -56,8 +55,6 @@ export async function inspect(db: Db, cfg: StatusConfig, now = Date.now()): Prom
   }
   if (dataDisk && dataDisk.free < LOW_BYTES) add("disk", "サーバーのディスクの空きが 1GB を切りました");
   if (backupDisk && backupDisk.free < LOW_BYTES) add("backup-disk", "バックアップ先のディスクの空きが 1GB を切りました");
-  const dueError = cfg.teamsDue ? db.get<DueState>(DUE_STATE)?.error : null;
-  if (dueError) add("teams-due", `Teams へ期限を知らせられませんでした（${dueError}）`);
   const mailError = db.get<AlertState>(ALERT_STATE)?.error;
   if (mailError) add("admin-mail", `管理者へのメールを送れませんでした（${mailError}）`);
   const cert = cfg.cert?.();

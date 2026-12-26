@@ -2,7 +2,7 @@ import { dayOf } from "../../../../shared/due";
 import { fenceScanner } from "../../../../shared/fence";
 import { dayKey } from "../../../note/calendar";
 import { clean } from "../../schedule/domain/schedule";
-import { cellToText, isTableRule, setCell, splitRow } from "../../tables/domain/table";
+import { cellToText, isTableRule, splitRow } from "../../tables/domain/table";
 import { parseNum, plain } from "../../tables/domain/tableView";
 import { basisOf, basisText, evmColumns, type EvmRow, type Metrics, metrics, readEvm, round2, totalOf } from "./evm";
 import { pastRows } from "./past";
@@ -215,13 +215,4 @@ export function putJudge(body: string, nth: number, b: Book, verdicts: Map<Judge
     lines.splice(at, 0, "", TITLE, "", ...table, ...(lines[at]?.trim() ? [""] : []));
   }
   return lines.join("\n");
-}
-
-/** 工数の単位を直す時に、評価の表の値も掛け直す。割合の指標は変わらない */
-export function scaleJudged(line: string, header: string[], times: number): string {
-  const col = judgeColumns(header);
-  const cells = splitRow(line);
-  const key = col && keyIn(cells[col.key] ?? "");
-  const n = col && parseNum(cells[col.value] ?? "");
-  return col && key && n && !isRatio(key) ? setCell(line, col.value, String(round2(n.value * times))) : line;
 }

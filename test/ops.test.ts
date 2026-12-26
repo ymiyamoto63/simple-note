@@ -5,7 +5,7 @@ import { gunzipSync } from "node:zlib";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { createApp } from "../server/app.ts";
 import { Db } from "../server/db.ts";
-import type { Mail } from "../server/due/mail.ts";
+import type { Mail } from "../server/ops/mail.ts";
 import { adminAlert } from "../server/ops/alert.ts";
 import { backupJob, backupThread } from "../server/ops/backup.ts";
 import { logFile } from "../server/ops/log.ts";

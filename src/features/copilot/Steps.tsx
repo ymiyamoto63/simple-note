@@ -70,7 +70,7 @@ export function Steps({ prompt, what, children, onAnswer }: StepsProps) {
 }
 
 /** 答えを貼る欄。書式付きの答えは Markdown に直して渡す */
-export function AnswerBox({ input, onAnswer }: { input?: { current: HTMLTextAreaElement | null }; onAnswer: StepsProps["onAnswer"] }) {
+function AnswerBox({ input, onAnswer }: { input: { current: HTMLTextAreaElement | null }; onAnswer: StepsProps["onAnswer"] }) {
   const [draft, setDraft] = useState("");
   const [problem, setProblem] = useState("");
   const read = (texts: string[]) => {
