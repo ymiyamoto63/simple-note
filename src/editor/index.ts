@@ -10,14 +10,18 @@ import { finishCell } from "../features/tables/editor/tableEdit";
 import { searchPanel } from "./searchPanel";
 import { tags as t } from "@lezer/highlight";
 import { editorEnv, type EditorEnv, envOf } from "./env";
+import { smallestChange } from "./change";
 import { copyHtml } from "./copyHtml";
+import { lists } from "./lists";
+import { selectionBar } from "./selectionBar";
+import { footnoteSpot } from "./footnote";
 import { moveLines } from "./moveLines";
 import { linkPreview } from "./linkPreview";
-import { livePreview } from "./livePreview";
+import { livePreview, refreshLinks } from "./livePreview";
 import { listHome } from "./listHome";
 import { blocks } from "./blocks";
 import { hideRaw, loadToggleState, revealEffects } from "./toggles";
-import { dueSource, mentionSource, replaceText, slashKeys, slashSource, wikiSource } from "./complete";
+import { calloutSource, dueSource, linkSource, mentionSource, replaceText, slashKeys, slashSource, wikiSource } from "./complete";
 import { pair, partner } from "./split";
 import { marks, setHits, setSpots, spotStarts } from "./marks";
 import { onFontSwap } from "../kit/font";
@@ -34,7 +38,7 @@ import { cjkMarkdown } from "./cjk";
 import { fullwidthInput } from "./fullwidth";
 import { japaneseWords } from "./words";
 import { copilotMenu } from "../features/copilot/editor/copilotMenu";
-import { FORMATS, formatKeys } from "./format";
+import { FORMATS, formatting } from "./format";
 import { getTheme, onThemeChange } from "../kit/theme";
 import { isBlankNote } from "../note/newNote";
 import { downloadUrl } from "../kit/downloadUrl";
@@ -69,6 +73,12 @@ const linkClicks = EditorView.domEventHandlers({
     const lineActive = view.hasFocus && view.state.selection.ranges.some((r) => view.state.doc.lineAt(r.head).number === view.state.doc.lineAt(pos).number);
     if (lineActive && !(e.metaKey || e.ctrlKey)) return false;
     e.preventDefault();
+    // 脚注の番号は中身へ、中身の番号は本文へ
+    if (href.startsWith("^")) {
+      const at = footnoteSpot(view.state, href.slice(1), pos);
+      if (at !== null) showPos(view, at);
+      return true;
+    }
     const env = envOf(view.state);
     const pdf = /^\/f\/[^?#]+\.pdf$/i.test(href);
     // 画面の中で PDF を出せないブラウザ（Android など）では、今までどおりダウンロードになる
@@ -103,7 +113,7 @@ const whenFocused =
   (source: CompletionSource): CompletionSource =>
   (ctx) =>
     ctx.view && !ctx.view.hasFocus ? null : source(ctx);
-const SOURCES = [okfSource, embedSource, slashSource, wikiSource, mentionSource, dueSource, codeLangSource, diagramSource].map(whenFocused);
+const SOURCES = [okfSource, embedSource, slashSource, linkSource, calloutSource, wikiSource, mentionSource, dueSource, codeLangSource, diagramSource].map(whenFocused);
 
 /** 書くための部品。preview は本文を整えて見せる部品、undoKeys は取り消しのキー */
 function writing(opts: { env: EditorEnv; preview: Extension; undoKeys: readonly KeyBinding[]; onFocusTitle?: () => void }): Extension[] {
@@ -121,7 +131,7 @@ function writing(opts: { env: EditorEnv; preview: Extension; undoKeys: readonly 
     highlightSelectionMatches(),
     searchPanel,
     EditorView.lineWrapping,
-    markdown({ base: markdownLanguage, extensions: cjkMarkdown, codeLanguages: codeLanguages(import.meta.env.VITE_DEMO === "1" ? [] : languages) }),
+    markdown({ base: markdownLanguage, extensions: cjkMarkdown, addKeymap: false, codeLanguages: codeLanguages(import.meta.env.VITE_DEMO === "1" ? [] : languages) }),
     syntaxHighlighting(highlight),
     opts.preview,
     autocompletion({ override: SOURCES, icons: false, closeOnBlur: true, defaultKeymap: true, optionClass: (c) => (c.type === "slash" ? "cm-slash-item" : "") }),
@@ -132,7 +142,9 @@ function writing(opts: { env: EditorEnv; preview: Extension; undoKeys: readonly 
     linkPreview,
     moveLines,
     copilotMenu,
-    formatKeys,
+    formatting,
+    lists,
+    selectionBar,
     // 画面の下に書式バーが出る端末では、カーソルの行がその裏に隠れないようにする
     matchMedia("(pointer: coarse)").matches ? EditorView.scrollMargins.of(() => ({ bottom: 56 })) : [],
     linkClicks,
@@ -272,20 +284,7 @@ export function rewriteDoc(view: EditorView, next: string) {
   if (cur !== next) view.dispatch({ changes: smallestChange(cur, next), annotations: isolateHistory.of("full"), userEvent: "input" });
 }
 
-function smallestChange(cur: string, next: string) {
-  let start = 0;
-  const max = Math.min(cur.length, next.length);
-  while (start < max && cur.charCodeAt(start) === next.charCodeAt(start)) start++;
-  let endA = cur.length;
-  let endB = next.length;
-  while (endA > start && endB > start && cur.charCodeAt(endA - 1) === next.charCodeAt(endB - 1)) {
-    endA--;
-    endB--;
-  }
-  return { from: start, to: endA, insert: next.slice(start, endB) };
-}
-
-export { loadToggleState, FORMATS };
+export { loadToggleState, refreshLinks, FORMATS };
 
 /** 本文が始まる位置（先頭にメタデータがあればその下） */
 export const bodyStart = (view: EditorView) => okfRange(view.state.doc)?.body ?? 0;

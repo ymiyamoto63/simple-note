@@ -46,6 +46,11 @@ export function renderRead(text: string, env: ReadEnv, opts: { embeds?: boolean;
       continue;
     }
     if (inside) {
+      const id = url.pathname.slice(3);
+      if (![...env.pages()].some((p) => p.id === id)) {
+        a.classList.add("is-gone");
+        a.title = "このページは削除されています";
+      }
       a.onclick = (e) => {
         if (e.metaKey || e.ctrlKey || e.shiftKey) return;
         e.preventDefault();

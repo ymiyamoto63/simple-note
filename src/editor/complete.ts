@@ -2,11 +2,13 @@ import { currentCompletions, selectedCompletionIndex, setSelectedCompletion, sta
 import { Prec } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
 import { dayKey } from "../note/calendar";
+import { anchorOf } from "../note/links";
 import { headingsOf } from "../note/headings";
 import { type EditorEnv, envOf } from "./env";
 import { diagramCode, findDiagrams, type Diagram } from "../features/diagrams/domain/diagrams";
 import { editOkf } from "./okf";
 import { openCell } from "../features/tables/editor/tableEdit";
+import { CALLOUTS } from "../note/callout";
 import { endsInFence } from "../../shared/fence";
 import { fold, fuzzyScore, searchFold } from "../../shared/normalize";
 import { evmTable } from "../features/evm/domain/evm";
@@ -55,6 +57,9 @@ const OKF: Item = { label: "ページ情報", keys: "ほか okf metadata meta ya
 
 /** ほかのページの一部の差し込み。これも「/差し込み」「/embed」のように打った時だけ出す */
 const EMBED: Item = { label: "差し込み", keys: "ほか embed include transclude さしこみ 差し込み 埋め込み うめこみ ほかのページ", code: "", keyLabel: "", kind: "block", insert: EMBED_LABEL };
+
+/** 注意書き。これも「/注意」「/note」のように打った時だけ出す */
+const CALLOUT: Item = { label: "注意書き", keys: "ほか callout note warning tip ちゅうい ほそく 注意 補足 警告 ヒント", code: "", keyLabel: "", kind: "block", insert: "> [!|]" };
 
 /** メニューに出すショートカット表記（Mac は ⌘⌥1、他は Ctrl+Alt+1） */
 const shortcutLabel = (it: Item) => (isMac ? `⌘⌥${it.keyLabel}` : `Ctrl+Alt+${it.keyLabel}`);
@@ -115,7 +120,7 @@ function applyItem(item: Item, view: EditorView, from: number, to: number, wrap 
   }
   // 本文の最後に図を入れる時は、図の外に出られるよう下に1行足す（カーソルが中にある間は文字のまま）
   applySnippet(view, from, to, item.insert + (item.label === "図" && doc.length === to ? "\n" : ""));
-  if (item.label === "コード" || item.label === "期限" || item.label === "図" || item === EMBED) askCodeLang(view);
+  if (item.label === "コード" || item.label === "期限" || item.label === "図" || item === EMBED || item === CALLOUT) askCodeLang(view);
 }
 
 /** 図のひな形を入れる。/ メニューで「ER図」のように種類の名前を打った時に使う */
@@ -162,7 +167,9 @@ export function runItem(item: Item, view: EditorView) {
   if (item.kind === "prefix") return setLinePrefix(view, item.insert);
   const sel = view.state.selection.main;
   if (item.kind === "inline") {
-    applyItem(item, view, sel.from, sel.to);
+    // 選んだ文字は消さない。ページリンクなら表示名にし、ほかは後ろに入れる
+    if (!sel.empty && item.insert.startsWith("[[")) return linkSelection(view);
+    applyItem(item, view, sel.to, sel.to);
     if (item.insert.startsWith("[[")) startCompletion(view);
     return;
   }
@@ -239,6 +246,7 @@ export function slashSource(ctx: CompletionContext): CompletionResult | null {
     { it: EVM, detail: "EVM" },
     { it: OKF, detail: "OKF" },
     { it: EMBED, detail: "ほかのページ" },
+    { it: CALLOUT, detail: "引用" },
   ].map((x) => ({ ...x, s: q ? Math.max(fuzzyScore(q, fold(x.it.label)), fuzzyScore(q, fold(x.it.keys))) : 0 }));
   const found = [
     ...items.map(({ it, s }) => ({ s, label: it.label, detail: shortcutLabel(it), apply: (view: EditorView, from: number, to: number) => applyItem(it, view, from, to) })),
@@ -284,7 +292,7 @@ function headingOptions(env: EditorEnv, raw: string): Completion[] {
       if (seen.has(h.text) || (q && !searchFold(h.text).includes(q))) continue;
       seen.add(h.text);
       const label = p.id === env.pageId ? h.text : `${p.title || "無題"} › ${h.text}`;
-      const url = `/p/${p.id}#${encodeURIComponent(h.text).replace(/[()]/g, (c) => (c === "(" ? "%28" : "%29"))}`;
+      const url = `/p/${p.id}#${anchorOf(h.text)}`;
       out.push({
         label,
         detail: p.folder ?? undefined,
@@ -339,6 +347,69 @@ export function wikiSource(ctx: CompletionContext): CompletionResult | null {
     });
   }
   return { from: m.from, filter: false, options };
+}
+
+/** 選んだ文字をリンクにする。行き先は、続けてページ名を打って選ぶか、URL を貼る */
+export function linkSelection(view: EditorView) {
+  const { state } = view;
+  const { from, to } = state.selection.main;
+  const text = state.sliceDoc(from, to);
+  const label = text.trim();
+  if (!label || label.includes("\n")) return;
+  const at = from + text.indexOf(label);
+  const insert = `[${label.replace(/[[\]]/g, "")}]()`;
+  view.dispatch({ changes: { from: at, to: at + label.length, insert }, selection: { anchor: at + insert.length - 1 }, scrollIntoView: true, userEvent: "input" });
+  view.focus();
+  askCodeLang(view);
+}
+
+/** [表示名]( の後ろで、行き先のページの候補。URL や見出しの # を書いている時は出さない */
+export function linkSource(ctx: CompletionContext): CompletionResult | null {
+  const m = ctx.matchBefore(/!?\[[^[\]\n]*\]\([^()\n]*$/);
+  if (!m || m.text.startsWith("!")) return null;
+  const cut = m.text.indexOf("](") + 2;
+  const raw = m.text.slice(cut);
+  if (/^(?:h|ht|htt|https?|www)$|[:/#.]/i.test(raw)) return null;
+  const env = envOf(ctx.state);
+  const label = searchFold(m.text.slice(1, cut - 2));
+  const q = searchFold(raw);
+  const options = [...env.pages()]
+    .filter((p) => p.id !== env.pageId)
+    .map((p) => ({ p, s: fuzzyScore(q || label, searchFold(p.title || "無題")) }))
+    .filter((x) => !q || x.s > 0)
+    .sort((a, b) => b.s - a.s || b.p.updatedAt - a.p.updatedAt)
+    .slice(0, 20)
+    .map(({ p }, i): Completion => ({
+      label: p.title || "無題",
+      detail: p.folder ?? undefined,
+      boost: -i,
+      apply: (view, _c, from, to) => {
+        const insert = `/p/${p.id}`;
+        const closed = view.state.sliceDoc(to, to + 1) === ")";
+        view.dispatch({ changes: { from, to, insert: closed ? insert : `${insert})` }, selection: { anchor: from + insert.length + 1 }, userEvent: "input.complete" });
+      },
+    }));
+  return options.length ? { from: m.from + cut, filter: false, options } : null;
+}
+
+/** 引用の先頭の [! で、注意書きの種類 */
+export function calloutSource(ctx: CompletionContext): CompletionResult | null {
+  const m = ctx.matchBefore(/^>\s*\[!\w*$/);
+  if (!m) return null;
+  const q = m.text.slice(m.text.indexOf("!") + 1).toUpperCase();
+  const options = CALLOUTS.filter((c) => c.type.startsWith(q)).map((c, i): Completion => ({
+    label: c.label,
+    detail: c.type,
+    boost: -i,
+    apply: (view, _c, from, to) => {
+      const end = view.state.sliceDoc(to, to + 1) === "]" ? to + 1 : to;
+      const line = view.state.doc.lineAt(to);
+      const next = line.number < view.state.doc.lines && view.state.doc.line(line.number + 1).text.startsWith(">");
+      const insert = `[!${c.type}]${next ? "" : "\n> "}`;
+      view.dispatch({ changes: { from, to: end, insert }, selection: { anchor: from + insert.length }, userEvent: "input.complete" });
+    },
+  }));
+  return options.length ? { from: ctx.pos - q.length - 2, filter: false, options } : null;
 }
 
 /** @ で人の名前。行頭・空白・日本語の後ろで出し、メールアドレスの途中では出さない */

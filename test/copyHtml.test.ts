@@ -33,3 +33,11 @@ describe("コピーに付ける書式", () => {
     expect(html("<div>\n<!-<!-- x -->- a --><scr<script>ipt>b\n</div>")).not.toMatch(/<(?!\/?p>|br>)/);
   });
 });
+
+it("強調・注意書き・脚注も、書式を付けて写す", () => {
+  const html = (s: string) => markdownToHtml(s)?.replace(/^<div[^>]*>|<\/div>$/g, "");
+  expect(html("==大事==な話[^1]\n\n[^1]: 出典 A\n[^2]: 次")).toBe("<p><mark>大事</mark>な話<sup>[1]</sup></p><p><sup>[1]</sup> 出典 A</p><p><sup>[2]</sup> 次</p>");
+  expect(html("> [!WARNING]\n> 消えます")).toBe("<blockquote><p><strong>注意</strong><br>消えます</p></blockquote>");
+  expect(html("> [!NOTE] 前提\n> 中身\n>\n> 次")).toBe("<blockquote><p><strong>前提</strong><br>中身</p><p>次</p></blockquote>");
+  expect(html("- a==1 && b==2")).toBe("<ul><li>a==1 &amp;&amp; b==2</li></ul>");
+});

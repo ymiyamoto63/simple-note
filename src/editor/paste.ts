@@ -3,10 +3,12 @@ import type { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { isolateHistory } from "@codemirror/commands";
 import { envOf } from "./env";
+import { inCodeBlock } from "./inCode";
 import { insertFiles, pendingUpload } from "./complete";
 import { okfRange } from "./okf";
 import { OWN_HTML } from "./ownHtml";
 import { codeLang, fenced } from "./codePaste";
+import { pasteList } from "./lists";
 import { linkTo, shortLink } from "../note/pasteUrl";
 import { looksLikeTsv, tsvToMarkdown } from "../features/tables/domain/table";
 import { htmlToMarkdown, looksLikeRichHtml } from "./htmlToMarkdown";
@@ -16,16 +18,6 @@ addEventListener("keydown", (e) => (shiftHeld = e.shiftKey), true);
 addEventListener("keyup", (e) => (shiftHeld = e.shiftKey), true);
 
 const URL_RE = /^https?:\/\/\S+$/;
-
-/** コードブロックの中身か（``` の行は含まない） */
-export function inCodeBlock(state: EditorState, pos: number) {
-  let node: ReturnType<typeof syntaxTree>["topNode"] | null = syntaxTree(state).resolveInner(pos, -1);
-  while (node && node.name !== "FencedCode") node = node.parent;
-  if (!node) return false;
-  const line = state.doc.lineAt(pos).number;
-  const closed = node.getChildren("CodeMark").length > 1;
-  return line > state.doc.lineAt(node.from).number && (!closed || line < state.doc.lineAt(node.to).number);
-}
 
 /** URL をそのまま書く所か（リンクのかっこの中、引用符の中、行内のコード、先頭のメタデータ） */
 function inUrlPlace(state: EditorState, pos: number) {
@@ -127,6 +119,7 @@ export const pasteHandlers = EditorView.domEventHandlers({
       });
       if (md) {
         e.preventDefault();
+        if (!uploads.length && pasteList(view, text, md)) return true;
         const line = view.state.doc.lineAt(sel.from);
         const textBefore = line.text.slice(0, sel.from - line.from);
         // 見出しやリストを含む時は、行の途中に貼っても新しい行から始める
@@ -136,6 +129,10 @@ export const pasteHandlers = EditorView.domEventHandlers({
         for (const u of uploads) u.send(view);
         return true;
       }
+    }
+    if (!shiftHeld && pasteList(view, text, text)) {
+      e.preventDefault();
+      return true;
     }
     return false;
   },

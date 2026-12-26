@@ -20,10 +20,12 @@ import { currentAnchor, navigate, pageUrl, setAnchor, setScrollProbe, takeRestor
 import { onJump, takeJump } from "../../store/jump";
 import { evmTables } from "../evm/domain/timesheet";
 import { findHeading, headingsOf } from "../../note/headings";
+import { sectionAt, takeOut } from "../../note/takeOut";
 import { copyText } from "../../kit/clipboard";
 import {
   createPage,
   deletePage,
+  moveHeadings,
   pastBody,
   editPage,
   editorsOf,
@@ -143,7 +145,9 @@ export function PageView({ id }: { id: string }) {
       env: {
         pageId: id,
         pages: () => state.pages.values(),
+        hasPage: (p) => state.pages.has(p),
         navigate,
+        takeOut: (from, to) => takeOutPage(from, to),
         createPage: (title) => createPage({ title, body: newNoteBody(), folder: state.pages.get(id)?.folder }),
         upload: (file) =>
           uploadFile(file).catch((e) => {
@@ -295,12 +299,38 @@ export function PageView({ id }: { id: string }) {
     return () => removeEventListener("keydown", onKey);
   });
 
+  /** 選んだ所（選んでいなければ、カーソルのある見出しの節）を新しいページに切り出し、リンクを残す */
+  const takeOutPage = (from: number, to: number) => {
+    const v = viewRef.current;
+    const now = state.pages.get(id);
+    if (!v || !mod || !now) return;
+    mod.finishCell(v);
+    const doc = v.state.doc.toString();
+    const place = from === to ? sectionAt(doc, from) : { from, to };
+    if (!place) return toast("切り出したい所を選ぶか、見出しの下にカーソルを置いてから、もう一度選んでください");
+    const cut = takeOut(doc, place.from, place.to);
+    if (!cut) return toast("ここは切り出せません。コードブロックやトグルは、全体を選んでください");
+    const p = createPage({ title: cut.title, body: newNoteBody() + cut.body, folder: now.folder });
+    mod.rewriteDoc(v, `${doc.slice(0, cut.from)}${cut.before}[${cut.title.replace(/[[\]]/g, "")}](/p/${p.id})${doc.slice(cut.to)}`);
+    const linksBack = moveHeadings(id, p.id, cut.headings, cut.headings[0] === cut.title ? cut.title : "");
+    const after = v.state.doc.toString();
+    toast(`「${cut.title}」を新しいページにしました`, {
+      label: "元に戻す",
+      run: () => {
+        if (viewRef.current !== v || v.state.doc.toString() !== after) return toast("その後に本文が変わったので、まとめて戻せません。「履歴」から前の版に戻せます");
+        linksBack();
+        mod.undoEdit(v, true);
+        void deletePage(p.id);
+      },
+    });
+  };
+
   /** 見出しへ移動。URL の # も合わせる（そのままアドレス欄からコピーしても見出しの位置で開ける） */
   const goHeading = (text: string, updateUrl = true) => {
     const v = viewRef.current;
     if (!v || !mod) return;
     const h = findHeading(v.state.doc.toString(), text);
-    if (!h) return;
+    if (!h) return toast(`見出し「${text}」は、このページに見つかりません。名前が変わったか、消されています`);
     mod.scrollToLine(v, h.line);
     if (updateUrl) setAnchor(id, h.text);
   };
@@ -365,6 +395,11 @@ export function PageView({ id }: { id: string }) {
   useEffect(() => {
     if (viewRef.current) mod?.refreshEvm(viewRef.current);
   }, [rates, sheets, mod]);
+  // リンク先のページが消えた・戻った時に、リンクの見た目を直す
+  const gone = useMemo(() => [...(page?.body.matchAll(/\]\(\/p\/([\w-]+)/g) ?? [])].flatMap(([, to = ""]) => (state.pages.has(to) ? [] : [to])).join(), [references, page?.body]);
+  useEffect(() => {
+    if (viewRef.current) mod?.refreshLinks(viewRef.current);
+  }, [gone, mod]);
   // 開いているページのお知らせは既読にする
   useEffect(() => {
     if (visible) markNoticesRead(id);
@@ -489,6 +524,11 @@ export function PageView({ id }: { id: string }) {
           onHistory={() => setShowHistory(true)}
           onFiles={() => setShowFiles(true)}
           onSlides={() => setSlides(true)}
+          onTakeOut={() => {
+            const v = rawRef.current ?? viewRef.current;
+            const { from = 0, to = 0 } = v?.state.selection.main ?? {};
+            takeOutPage(from, to);
+          }}
           onEditInfo={() => setInfo(true)}
           onPrint={() => void print()}
           onCopilot={(kind) => startCopilot(kind)}

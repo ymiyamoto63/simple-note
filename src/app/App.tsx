@@ -147,7 +147,7 @@ export function App() {
         if (!e.repeat) dispatchEvent(new Event("save-asked"));
         return;
       }
-      if (mod && e.key.toLowerCase() === "k") {
+      if (mod && !e.shiftKey && e.key.toLowerCase() === "k") { // Shift 付きは、本文の行を消すキー
         e.preventDefault();
         if (!inUse()) return;
         setPalette((v) => !v);

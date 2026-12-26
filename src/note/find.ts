@@ -20,7 +20,7 @@ const readable = (s: string) =>
     .replace(RULE_LINE, "$1")
     .replace(LINE_MARK, "$1")
     .replace(/!?\[([^\]\n]*)\](?=[ \t]{2})/g, "$1") // リンクの URL は、もう空白になっている
-    .replace(/\*\*|~~|`/g, "")
+    .replace(/\*\*|~~|`|(?<![\w=])==(?=[^\s=])|(?<=[^\s=])==(?![\w=])/g, "")
     .replace(/[ \t]*(?<!\|)\|(?!\|)[ \t]*/g, " ")
     .replace(/[ \t]*\n\s*/g, "　")
     .replace(/[ \t]+/g, " ");
@@ -82,7 +82,7 @@ export function findTerms(body: string, terms: string[], max = 500): Range[] {
 }
 
 /** 開いた後に見せる場所。line はその行そのもの（やること・お知らせ）、terms は光らせる言葉（検索） */
-export type Jump = { terms?: string[]; line?: string };
+export type Jump = { terms?: string[]; line?: string; /** 最初の言葉の、何番目（0 始まり）の出現か */ nth?: number };
 
 /** 見せる場所を決める。main が画面に出す位置、hits が光らせる範囲 */
 export function locate(body: string, j: Jump): { main: Range; hits: Range[] } | null {
@@ -95,7 +95,7 @@ export function locate(body: string, j: Jump): { main: Range; hits: Range[] } | 
       return { main: line, hits: inside.length ? inside : [line] };
     }
   }
-  const [first] = hits;
+  const first = hits[j.nth ?? 0] ?? hits[0];
   return first ? { main: first, hits } : null;
 }
 

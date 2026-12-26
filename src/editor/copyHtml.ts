@@ -6,7 +6,8 @@ import { OWN_HTML } from "./ownHtml";
 import { escapeHtml as escape } from "../note/html";
 import { cellSpans, splitRow } from "../features/tables/domain/table";
 import { cjkMarkdown } from "./cjk";
-import { inCodeBlock } from "./paste";
+import { readCallout } from "../note/callout";
+import { inCodeBlock } from "./inCode";
 
 /**
  * コピーに書式（HTML）を付ける。Teams・Outlook・Word に貼ると、見出し・箇条書き・表のまま入る。
@@ -18,8 +19,8 @@ type Node = ReturnType<typeof parser.parse>["topNode"];
 
 const CELL = 'style="border:1px solid #bbb;padding:4px 8px;text-align:';
 /** 表示しない記号 */
-const MARKS = new Set(["EmphasisMark", "StrikethroughMark", "CodeMark", "LinkMark", "HeaderMark", "QuoteMark", "ListMark", "TaskMarker", "URL", "LinkTitle"]);
-const INLINE: Record<string, string> = { Emphasis: "em", StrongEmphasis: "strong", Strikethrough: "s" };
+const MARKS = new Set(["HighlightMark", "EmphasisMark", "StrikethroughMark", "CodeMark", "LinkMark", "HeaderMark", "QuoteMark", "ListMark", "TaskMarker", "URL", "LinkTitle"]);
+const INLINE: Record<string, string> = { Emphasis: "em", StrongEmphasis: "strong", Strikethrough: "s", Highlight: "mark" };
 
 /**
  * 書式の無い文章（ただの段落）なら null。text だけ渡せばよい。
@@ -50,6 +51,8 @@ export function markdownToHtml(text: string, origin = "", read = false): string 
       const tag = INLINE[c.name];
       if (tag) out += `<${tag}>${inline(c)}</${tag}>`;
       else if (c.name === "InlineCode") out += `<code>${escape(slice(c).replace(/^(`+)([^]*)\1$/, "$2"))}</code>`;
+      else if (c.name === "FootnoteRef") out += `<sup>[${escape(slice(c).slice(2, -1))}]</sup>`;
+      else if (c.name === "FootnoteMark") out += `<sup>[${escape(slice(c).slice(2, -2))}]</sup>`;
       else if (c.name === "Link" || c.name === "Image") {
         const [open, close] = c.getChildren("LinkMark");
         const url = c.getChild("URL");
@@ -84,6 +87,7 @@ export function markdownToHtml(text: string, origin = "", read = false): string 
     const heading = /^(?:ATX|Setext)Heading(\d)$/.exec(n.name);
     if (heading) return `<h${heading[1]}>${inline(n).trim()}</h${heading[1]}>`;
     switch (n.name) {
+      case "Footnote":
       case "Paragraph":
         return `<p>${inline(n)}</p>`;
       case "BulletList":
@@ -99,7 +103,18 @@ export function markdownToHtml(text: string, origin = "", read = false): string 
         return `<li>${out}</li>`;
       }
       case "Blockquote":
-        return `<blockquote>${blocks(n)}</blockquote>`;
+      {
+        const first = n.getChild("Paragraph");
+        const line = first ? slice(first).split("\n")[0] ?? "" : "";
+        const c = readCallout(line);
+        if (!c || !first) return `<blockquote>${blocks(n)}</blockquote>`;
+        // 注意書き。種類の名前を太字の1行にする
+        const title = c.title ? inline(first, first.from + line.length - line.slice(c.length).trimStart().length, first.from + line.length) : c.label;
+        const rest = first.from + line.length < first.to ? inline(first, first.from + line.length, first.to).replace(/^(?:<br>)+/, "") : "";
+        let after = "";
+        for (let x = first.nextSibling; x; x = x.nextSibling) after += block(x);
+        return `<blockquote${read ? ` data-callout="${c.type.toLowerCase()}"` : ""}><p><strong>${title}</strong>${rest && `<br>${rest}`}</p>${after}</blockquote>`;
+      }
       case "FencedCode":
       case "CodeBlock": {
         const info = read && n.getChild("CodeInfo");

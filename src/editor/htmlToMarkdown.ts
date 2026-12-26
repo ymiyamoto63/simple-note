@@ -182,6 +182,8 @@ function inline(n: Node): string {
     case "s":
     case "strike":
       return wrap("~~", inner());
+    case "mark":
+      return wrap("==", inner());
     case "code": {
       const text = el.textContent ?? "";
       const ticks = text.includes("`") ? "``" : "`";

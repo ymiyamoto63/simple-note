@@ -2,7 +2,12 @@ import { searchFold } from "../../../../shared/normalize";
 import { nameOnly } from "../../../../shared/people";
 
 export type ParsedQuery = {
+  /** 探す言葉。"…" で囲んだ語句は、空白を含んだまま1つになる */
   terms: string[];
+  /** 語句として囲んだ言葉 */
+  phrases: string[];
+  /** 含むページを除く言葉 */
+  exclude: string[];
   folder: string | null;
   /** 最後に更新した人（名前の一部） */
   by: string | null;
@@ -51,11 +56,30 @@ export function parsePeriod(s: string, now = new Date()): { from: number; to: nu
   return null;
 }
 
+/** 空白で分ける。"…" の中は分けない（全角の “ ” ＂ でもよい）。閉じていない " は、打っている途中とみなしてそこから最後まで */
+const WORD = /([-－−]?)["“”＂]([^"“”＂]+)(?:["“”＂]|$)|[^\s　]+/g;
+/** 「-言葉」。オプションの --force や、1つだけ打った -v はそのまま探す */
+const MINUS = /^[-－−]([^-－−].*)$/;
+
 /** 「in:ワークスペース」「by:名前」「更新:今週」を同じ入力欄で受け付ける（in: は配下の入れ子も含む） */
 export function parseQuery(q: string, now = new Date()): ParsedQuery {
-  const out: ParsedQuery = { terms: [], folder: null, by: null, updated: null, text: "" };
-  for (const w of q.trim().split(/[\s　]+/)) {
-    if (!w) continue;
+  const out: ParsedQuery = { terms: [], phrases: [], exclude: [], folder: null, by: null, updated: null, text: "" };
+  const minus: { word: string; raw: string }[] = [];
+  for (const [w, sign, quoted] of q.matchAll(WORD)) {
+    const phrase = quoted?.trim().replace(/[\s　]+/g, " ");
+    if (phrase) {
+      if (sign) minus.push({ word: phrase, raw: phrase });
+      else {
+        out.terms.push(phrase);
+        out.phrases.push(phrase);
+      }
+      continue;
+    }
+    const word = MINUS.exec(w)?.[1];
+    if (word) {
+      minus.push({ word, raw: w });
+      continue;
+    }
     const [, name = "", value = ""] = /^(in|by|更新)[:：](.+)$/i.exec(w) ?? [];
     const key = name.toLowerCase();
     if (key === "in") out.folder = value;
@@ -66,6 +90,11 @@ export function parseQuery(q: string, now = new Date()): ParsedQuery {
       else out.terms.push(w);
     }
   }
+  if (out.terms.length || hasFilter(out)) {
+    // 打っている途中の「-」1文字は、まだ何も指していない
+    if (minus.length || out.terms.length > 1) out.terms = out.terms.filter((t) => !/^[-－−]$/.test(t));
+    out.exclude = minus.map((m) => m.word);
+  } else out.terms = minus.map((m) => m.raw);
   out.text = out.terms.join(" ");
   return out;
 }

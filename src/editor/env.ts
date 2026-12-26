@@ -11,7 +11,11 @@ import type { Glossary } from "../features/glossary/domain/glossary";
 export type EditorEnv = {
   pageId: string;
   pages: () => Iterable<Page>;
+  /** まだあるページか（消したページへのリンクを見分ける） */
+  hasPage: (id: string) => boolean;
   navigate: (path: string) => void;
+  /** 本文の from〜to（同じ位置なら、その見出しの節）を新しいページに切り出す */
+  takeOut: (from: number, to: number) => void;
   createPage: (title: string) => Page;
   upload: (file: File) => Promise<{ url: string; name: string }>;
   /** 本文の一部を置き換える。エディタを閉じた後に終わったアップロードを反映する */

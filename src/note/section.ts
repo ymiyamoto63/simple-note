@@ -1,4 +1,5 @@
 import { readOkf } from "../../shared/okf";
+import { anchorOf } from "./links";
 import { headingsOf, findHeading } from "./headings";
 import { isBlankNote } from "./newNote";
 
@@ -32,4 +33,4 @@ export function readEmbed(text: string): Embed | null {
   return { id: m[2] ?? "", heading, label: m[1] ?? "" };
 }
 export const embedText = (id: string, title: string, heading = "") =>
-  `[${EMBED_LABEL}${(title || "無題").replace(/[[\]]/g, "")}](/p/${id}${heading ? `#${encodeURIComponent(heading).replace(/[()]/g, (c) => (c === "(" ? "%28" : "%29"))}` : ""})`;
+  `[${EMBED_LABEL}${(title || "無題").replace(/[[\]]/g, "")}](/p/${id}${heading ? `#${anchorOf(heading)}` : ""})`;
