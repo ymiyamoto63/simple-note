@@ -23,6 +23,8 @@ type Row = {
   body: string;
   folder: string | null;
   position: number | null;
+  /** 題名か本文が最後に変わった時刻。置き場所を移しただけでは動かない。この列ができる前のページは null */
+  text_at: number | null;
   pinned: number;
   version: number;
   updated_by: string;
@@ -69,12 +71,13 @@ export class Db {
         id TEXT PRIMARY KEY, title TEXT NOT NULL, body TEXT NOT NULL, folder TEXT, tags TEXT NOT NULL DEFAULT '[]', -- tags は廃止（過去の値を消さないよう列だけ残す）
         pinned INTEGER NOT NULL DEFAULT 0, version INTEGER NOT NULL, updated_by TEXT NOT NULL,
         created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, deleted_at INTEGER, deleted_by TEXT, seq INTEGER NOT NULL,
-        position REAL
+        position REAL, text_at INTEGER
       );
       CREATE INDEX IF NOT EXISTS pages_seq ON pages(seq);
       CREATE TABLE IF NOT EXISTS versions (
         id INTEGER PRIMARY KEY AUTOINCREMENT, page_id TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL,
-        author TEXT NOT NULL, created_at INTEGER NOT NULL
+        author TEXT NOT NULL, created_at INTEGER NOT NULL,
+        text_at INTEGER, unused INTEGER NOT NULL DEFAULT 0 -- その文になった時刻と、ぶつかって使われなかった版の印
       );
       CREATE INDEX IF NOT EXISTS versions_page ON versions(page_id, created_at);
       CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL);
@@ -97,6 +100,10 @@ export class Db {
     // 並べ替えができる前に作られた DB（戻したバックアップも）には、位置の列が無い
     for (const table of ["pages", "workspaces"]) {
       if (!this.sql.prepare("SELECT 1 FROM pragma_table_info(?) WHERE name = 'position'").get(table)) this.sql.exec(`ALTER TABLE ${table} ADD COLUMN position REAL`);
+    }
+    // 過去の日の本文を取り出せるようになる前の DB には、その文になった時刻と、使われなかった版の印が無い
+    for (const [table, column, type] of [["pages", "text_at", "INTEGER"], ["versions", "text_at", "INTEGER"], ["versions", "unused", "INTEGER NOT NULL DEFAULT 0"]] as const) {
+      if (!this.sql.prepare("SELECT 1 FROM pragma_table_info(?) WHERE name = ?").get(table, column)) this.sql.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
     }
     // ノートブックができる前に作られた DB には、その印の列が無い
     if (!this.sql.prepare("SELECT 1 FROM pragma_table_info('workspaces') WHERE name = 'notebook'").get()) this.sql.exec("ALTER TABLE workspaces ADD COLUMN notebook INTEGER NOT NULL DEFAULT 0");
@@ -234,20 +241,20 @@ export class Db {
       if (!cur) {
         this.sql.prepare("DELETE FROM purged WHERE id = ?").run(p.id);
         this.sql
-          .prepare("INSERT INTO pages (id, title, body, folder, position, pinned, version, updated_by, created_at, updated_at, seq) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)")
-          .run(p.id, p.title, p.body, p.folder, p.position ?? null, p.pinned ? 1 : 0, author, p.createdAt || now, now, seq);
+          .prepare("INSERT INTO pages (id, title, body, folder, position, pinned, version, updated_by, created_at, updated_at, text_at, seq) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?)")
+          .run(p.id, p.title, p.body, p.folder, p.position ?? null, p.pinned ? 1 : 0, author, p.createdAt || now, now, now, seq);
       } else {
         const last = this.sql.prepare("SELECT created_at FROM versions WHERE page_id = ? ORDER BY created_at DESC LIMIT 1").get(p.id) as { created_at: number } | undefined;
         const changedText = cur.title !== p.title || cur.body !== p.body;
         if (changedText && (keep || deleted || cur.updated_by !== author || now - (last?.created_at ?? cur.created_at) >= SNAPSHOT_GAP_MS)) {
-          this.sql.prepare("INSERT INTO versions (page_id, title, body, author, created_at) VALUES (?, ?, ?, ?, ?)").run(p.id, cur.title, cur.body, cur.updated_by, cur.updated_at);
+          this.sql.prepare("INSERT INTO versions (page_id, title, body, author, created_at, text_at) VALUES (?, ?, ?, ?, ?, ?)").run(p.id, cur.title, cur.body, cur.updated_by, cur.updated_at, cur.text_at);
         }
         // 位置を送ってこない以前の画面からは、置き場所が同じなら今の位置を残す
         const position = p.position !== undefined ? p.position : p.folder === cur.folder ? cur.position : null;
         const onlyOrder = !deleted && !changedText && p.folder === cur.folder && position !== cur.position;
         this.sql
-          .prepare("UPDATE pages SET title = ?, body = ?, folder = ?, position = ?, pinned = ?, version = version + 1, updated_by = ?, updated_at = ?, seq = ?, deleted_at = NULL, deleted_by = NULL WHERE id = ?")
-          .run(p.title, p.body, p.folder, position, p.pinned ? 1 : 0, onlyOrder ? cur.updated_by : author, onlyOrder ? cur.updated_at : now, seq, p.id);
+          .prepare("UPDATE pages SET title = ?, body = ?, folder = ?, position = ?, pinned = ?, version = version + 1, updated_by = ?, updated_at = ?, text_at = ?, seq = ?, deleted_at = NULL, deleted_by = NULL WHERE id = ?")
+          .run(p.title, p.body, p.folder, position, p.pinned ? 1 : 0, onlyOrder ? cur.updated_by : author, onlyOrder ? cur.updated_at : now, changedText ? now : (cur.text_at ?? cur.updated_at), seq, p.id);
       }
       const saved = this.row(p.id);
       if (!saved) throw new Error("保存したページを読めませんでした");
@@ -360,7 +367,7 @@ export class Db {
   /** ページは変えずに、使われなかった版を履歴に残す */
   addVersion(id: string, title: string, body: string, author: string, now = Date.now()) {
     if (!this.row(id)) return false;
-    this.sql.prepare("INSERT INTO versions (page_id, title, body, author, created_at) VALUES (?, ?, ?, ?, ?)").run(id, title, body, author, now);
+    this.sql.prepare("INSERT INTO versions (page_id, title, body, author, created_at, unused) VALUES (?, ?, ?, ?, ?, 1)").run(id, title, body, author, now);
     return true;
   }
 
@@ -370,6 +377,15 @@ export class Db {
   }
   version(id: string, vid: string) {
     return (this.sql.prepare("SELECT title, body FROM versions WHERE page_id = ? AND id = ?").get(id, Number(vid)) as { title: string; body: string } | undefined) ?? null;
+  }
+
+  /** at（ミリ秒）の時点の本文。まだページが無かったか、履歴に無ければ null */
+  bodyAt(id: string, at: number): string | null {
+    const cur = this.row(id);
+    if (!cur) return null;
+    if ((cur.text_at ?? cur.updated_at) <= at) return cur.body;
+    const old = this.sql.prepare("SELECT body FROM versions WHERE page_id = ? AND unused = 0 AND coalesce(text_at, created_at) <= ? ORDER BY coalesce(text_at, created_at) DESC, id DESC LIMIT 1").get(id, at) as { body: string } | undefined;
+    return old?.body ?? null;
   }
 
   members(): Member[] {

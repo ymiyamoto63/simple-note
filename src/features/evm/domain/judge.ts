@@ -5,6 +5,7 @@ import { clean } from "../../schedule/domain/schedule";
 import { cellToText, isTableRule, setCell, splitRow } from "../../tables/domain/table";
 import { parseNum, plain } from "../../tables/domain/tableView";
 import { basisOf, basisText, evmColumns, type EvmRow, type Metrics, metrics, readEvm, round2, totalOf } from "./evm";
+import { pastRows } from "./past";
 import type { Rates, Unit } from "./rates";
 import { type Point, pointsOf, recordColumns } from "./record";
 import { type TermKey, termName, termTitle } from "./terms";
@@ -30,8 +31,8 @@ const valueText = (k: Exclude<JudgeKey, "all">, m: Metrics) => {
 
 export type Book = { title: string; basis: Date; unit: Unit; rows: EvmRow[]; dates: string[]; total: Metrics; points: Point[] };
 
-/** 本文の nth 番目の工数管理表を、評価に渡す形で読む。basis が null なら、本文の「基準日：」か今日 */
-export function readBook(body: string, nth: number, basis: Date | null, page: { id: string; title: string }, rates: Rates, sheets: Timesheets, now = new Date()): Book | null {
+/** 本文の nth 番目の工数管理表を、評価に渡す形で読む。basis が null なら、本文の「基準日：」か今日。past は、基準日が過ぎた日の時の、その日の本文 */
+export function readBook(body: string, nth: number, basis: Date | null, page: { id: string; title: string }, rates: Rates, sheets: Timesheets, now = new Date(), past: string | null = null): Book | null {
   const lines = body.split("\n");
   const tables = evmTables(body);
   const table = tables[nth];
@@ -40,7 +41,7 @@ export function readBook(body: string, nth: number, basis: Date | null, page: { 
   const written = lines.slice(0, table.line).flatMap((l) => basisText(l) ?? []).at(-1) ?? null;
   const day = basis ?? basisOf(written, now).day;
   const { rows: logged } = loggedRows(workItems(tables), sheets.byTarget.get(page.id) ?? [], nth, day);
-  const rows = readEvm(table.rows, col, day, rates, now, logged);
+  const rows = readEvm(past === null ? table.rows : pastRows(tables, nth, past, rates).rows, col, day, rates, now, logged);
   const dates = table.rows.map((r) => [col.start, col.end].map((c) => plain(r[c] ?? "").trim()).join("〜"));
   let points: Point[] = [];
   for (const t of below(lines, table.line)) {

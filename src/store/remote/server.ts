@@ -132,6 +132,12 @@ export const serverRemote: Remote = {
   async versions(p): Promise<VersionMeta[]> {
     return (await api(`/api/pages/${p.id}/versions`)).json();
   },
+  async bodyAt(id, at) {
+    const res = await api(`/api/pages/${id}/at/${at}`);
+    if (!res.ok) throw new ServerError(res.status);
+    const { body } = (await res.json()) as { body: unknown };
+    return typeof body === "string" ? body : null;
+  },
   async versionContent(p, vid) {
     const res = await api(`/api/pages/${p.id}/versions/${vid}`);
     if (!res.ok) throw new ServerError(res.status); // 空の本文を返すと「この版に戻す」で白紙になる

@@ -1081,6 +1081,7 @@ body.side-resizing, body.side-resizing * { cursor: col-resize !important; user-s
 .cm-table tr.is-group > td { border-left-color: transparent; border-right-color: transparent; background: var(--soft); font-weight: 600; }
 .cm-table td.is-auto, .cm-table tr.is-group > td.is-auto, .cm-table tr.is-group > td.is-calc { color: var(--muted); font-weight: 400; white-space: nowrap; }
 .cm-table td[data-auto] { cursor: default; }
+.cm-past-now { display: block; color: var(--muted); font-size: 12px; white-space: nowrap; }
 .cm-table td.is-unused { text-decoration: underline dotted var(--warn); text-underline-offset: 4px; }
 .is-evm .cm-table td.is-name { padding-left: calc(8px + var(--depth, 0) * 18px); }
 .is-evm .cm-table td.is-name.is-editing { padding-left: 0; }

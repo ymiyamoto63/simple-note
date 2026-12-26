@@ -181,6 +181,11 @@ export const mockRemote: Remote = {
     }
     return out;
   },
+  async bodyAt(id, at) {
+    const f = db.files[id];
+    if (!f) return null;
+    return f.page.updatedAt <= at ? f.page.body : (f.versions.find((v) => v.at <= at)?.body ?? null);
+  },
   async versionContent(p, vid) {
     const v = db.files[p.id]?.versions.find((x) => x.id === vid);
     return { title: v?.title ?? p.title, body: v?.body ?? "" };

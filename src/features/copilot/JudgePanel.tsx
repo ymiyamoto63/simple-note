@@ -1,7 +1,9 @@
-import { useMemo, useState } from "preact/hooks";
-import { state, TEMPLATE_FOLDER } from "../../store";
+import { useEffect, useMemo, useState } from "preact/hooks";
+import { pastBody, state, TEMPLATE_FOLDER } from "../../store";
 import { dayKey } from "../../note/calendar";
 import { type JudgeKey, JUDGE_KEYS, judgedAt, judgeName, judgePrompt, putJudge, readAnswer, readBook, type Verdict } from "../evm/domain/judge";
+import { basisOf } from "../evm/domain/evm";
+import type { Past } from "../evm/domain/past";
 import { ratesOf } from "../evm/domain/rates";
 import { termName } from "../evm/domain/terms";
 import { timesheetsOf } from "../evm/domain/timesheet";
@@ -18,7 +20,16 @@ export function JudgePanel({ page, evm, onApply, onClose }: PanelProps) {
   const [replace, setReplace] = useState(true);
   const { nth, basis } = evm ?? { nth: 0, basis: null };
   // 渡してから答えを貼るまでに数字が変わっても、渡した時の値で残す
-  const [book] = useState(() => readBook(page.body, nth, basis, page, ratesOf(state.pages.values(), TEMPLATE_FOLDER), timesheetsOf(state.pages.values(), TEMPLATE_FOLDER)));
+  const [readAt] = useState(() => (past: string | null) => readBook(page.body, nth, basis, page, ratesOf(state.pages.values(), TEMPLATE_FOLDER), timesheetsOf(state.pages.values(), TEMPLATE_FOLDER), undefined, past));
+  const [now] = useState(() => readAt(null));
+  // 過ぎた基準日なら、その日の進捗が届いてから渡す
+  const [past, setPast] = useState<Past | null>(null);
+  useEffect(() => {
+    if (!now || now.basis >= basisOf(null).day) return;
+    const look = () => setPast(pastBody(page.id, now.basis, look));
+    look();
+  }, [now]);
+  const book = useMemo(() => (past?.state === "ok" ? readAt(past.body) : now), [now, past]);
   const prompt = useMemo(() => (book?.total.bac ? judgePrompt(book, note) : null), [book, note]);
   const before = judgedAt(page.body, nth);
 
@@ -34,8 +45,10 @@ export function JudgePanel({ page, evm, onApply, onClose }: PanelProps) {
     <Frame title="Copilotで工数管理表を評価する" onClose={onClose}>
       {!book || !prompt ? (
         <p>計画工数の入った工数管理表がまだ無いので、評価できません。</p>
+      ) : past?.state === "loading" ? (
+        <p role="status">{dayKey(book.basis)} の時点の進捗を取り出しています…</p>
       ) : !found ? (
-        <Steps prompt={prompt} what={`${dayKey(book.basis)} 時点の指標と作業（担当の名前と金額は渡しません）`} onAnswer={read}>
+        <Steps prompt={prompt} what={`${dayKey(book.basis)} 時点の指標と作業（担当の名前と金額は渡しません${past?.state === "failed" ? "。その日の進捗を取り出せなかったので、今の進捗です" : ""}）`} onAnswer={read}>
           <div class="copilot-row">
             <input class="copilot-note" value={note} placeholder="補足（例：来週から1人増える）" aria-label="評価の補足" onInput={(e) => setNote(e.currentTarget.value)} />
           </div>

@@ -68,6 +68,8 @@ export interface Remote {
   /** ページは変えずに、使われなかった版を履歴に残す。デモには無い */
   keepVersion?(p: Page): Promise<void>;
   versions(p: Page): Promise<VersionMeta[]>;
+  /** その時刻（ミリ秒）の本文。まだページが無かったか、履歴に無ければ null */
+  bodyAt(id: string, at: number): Promise<string | null>;
   versionContent(p: Page, versionId: string): Promise<{ title: string; body: string }>;
   /** 添付を保存し、本文に書く URL を返す */
   upload(file: Blob, name: string): Promise<{ url: string }>;
