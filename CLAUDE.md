@@ -73,6 +73,7 @@ Node.js 22.18 以上（TS 直接実行のため）。Docker イメージは Node
 - 見出しの名前を変えた時のリンクの書き換えは、書いた人の画面だけが行う（`src/store/pages.ts` の `followHeadings`）。ほかの人の変更や自動の書き換えでは動かさない（全員の画面が同時に書き換えるのを防ぐ）。
 - 端末に本文を残す物を増やしたら、ログアウト（`src/store/account.ts` の `signOut`）で消す。取り消しの記録（`src/store/undoStates.ts`）は本文が入っているので、タブの間だけの sessionStorage に置く。
 - ページ内検索の間は、表を記号に戻さず、描いたセルに色を重ねる（`src/editor/findInBlocks.ts`）。
+- 済んだ項目を隠すか・長いコードを開いたかは、トグルの開閉と同じ所（`toggleOpen`）に、頭に改行を付けた名前で覚える。検索などで中を指す時は、`src/editor/index.ts` の `unhide` で開く。隠す物を足したら、ここと印刷（`printCode`）も見る。
 - 消す・捨てる前の確認は `src/kit/confirmRemove.tsx`（`window.confirm` は使わない。oxlint が止める）。元に戻せない事は `final` に書く。
 - 画面に出すキーは `combo("K")`（`src/kit/util.ts`）で書く（「Ctrl+K」「⌘K」にそろえる）。角の丸みは 4・6・8・12・16px から選ぶ。
 - 左メニューで自動で開いたワークスペースは、ほかのページへ移ると閉じる（`src/features/workspace/domain/autoOpen.ts`）。

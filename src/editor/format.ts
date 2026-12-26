@@ -1,6 +1,6 @@
 import { EditorSelection } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
-import { setLinePrefix } from "./complete";
+import { ITEMS, runItem, setLinePrefix } from "./complete";
 import { deeper, shallower } from "./lists";
 import { okfRange } from "./okf";
 import { inCodeBlock } from "./inCode";
@@ -110,12 +110,26 @@ const wrapTyped = EditorView.inputHandler.of((view, _from, _to, text) => {
 });
 export const formatting = [formatKeys, wrapTyped];
 
-/** スマホの書式バー（ui/FormatBar.tsx）のボタン */
+const insert = (label: string) => (v: EditorView) => {
+  const item = ITEMS.find((it) => it.label === label);
+  if (item) runItem(item, v);
+};
+/** 本文の取り消し。左右に並べている時も、記録のある側に働く（PageView が受ける） */
+const history = (back: boolean) => () => dispatchEvent(new CustomEvent("edit-undo", { detail: back }));
+
+/** スマホの書式バー（features/page/FormatBar.tsx）のボタン。よく使う順で、入りきらない分は横に送る */
 export const FORMATS: { label: string; run: (view: EditorView) => unknown }[] = [
+  { label: "元に戻す", run: history(true) },
   { label: "見出し", run: (v) => setLinePrefix(v, "## ") },
   { label: "チェック", run: (v) => setLinePrefix(v, "- [ ] ") },
   { label: "箇条書き", run: (v) => setLinePrefix(v, "- ") },
+  { label: "番号", run: (v) => setLinePrefix(v, "1. ") },
   { label: "太字", run: (v) => toggleMark(v, "**") },
+  { label: "リンク", run: insert("ページリンク") },
+  { label: "画像", run: insert("画像・ファイル") },
   { label: "字下げ", run: deeper },
   { label: "字上げ", run: shallower },
+  { label: "強調", run: (v) => toggleMark(v, "==") },
+  { label: "期限", run: insert("期限") },
+  { label: "やり直す", run: history(false) },
 ];

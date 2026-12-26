@@ -37,12 +37,20 @@ const Snippet = ({ of: s }: { of: { snippet: string; matchStart: number; matchEn
   </span>
 );
 
+/** 前に探した言葉と、開いた物。結果を順に見る時に、打ち直さずに済むよう残す（端末には書かない） */
+let last: { q: string; opened: string; at: number } | null = null;
+const KEEP_MS = 10 * 60_000;
+const recall = () => (last && Date.now() - last.at < KEEP_MS ? last : null);
+/** 一覧の中で同じ物か */
+const idOf = (item: Item) => (item.kind === "place" ? `${item.page.id}:${item.place.nth}` : "page" in item ? item.page.id : "");
+
 /**
  * Cmd+K。タイトルはメインスレッドで同期的に（1打鍵で即表示）、本文は Worker で並行して引く。
  * 何も打たない時はピン留め→最近開いた順。これが実質のホーム画面。
  */
 export function Palette({ onClose }: { onClose: () => void }) {
-  const [q, setQ] = useState("");
+  const [before] = useState(recall);
+  const [q, setQ] = useState(before?.q ?? "");
   /** 本文の一致。of はどの検索の結果か（打っている間は、1つ前の結果を出したまま次を待つ） */
   const [{ hits, of }, setHits] = useState<{ hits: SearchHit[]; of: unknown }>({ hits: [], of: null });
   /** 矢印やマウスで自分で選んだもの。of はどの一覧で選んだか（一覧が変わったら既定の選択に戻す） */
@@ -52,7 +60,20 @@ export function Palette({ onClose }: { onClose: () => void }) {
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
 
-  useLayoutEffect(() => input.current?.focus(), []);
+  useLayoutEffect(() => {
+    input.current?.focus();
+    input.current?.select(); // そのまま打てば、新しい検索になる
+  }, []);
+  // 選ばずに閉じても、打った言葉は残す
+  const typed = useRef(q);
+  typed.current = q;
+  const keep = useRef<string | null>(before?.opened ?? "");
+  useEffect(
+    () => () => {
+      last = typed.current.trim() && keep.current !== null ? { q: typed.current, opened: keep.current, at: Date.now() } : null;
+    },
+    [],
+  );
 
   const parsed = useMemo(() => parseQuery(q), [q]);
   const latest = useRef(parsed);
@@ -167,7 +188,9 @@ export function Palette({ onClose }: { onClose: () => void }) {
   // 既定の選択: 題名に一致するページ、操作、本文に一致するページの順で、あればそれ。なければ「新規作成」。
   // 描いた後に選び直すと、その隙の Enter が新規作成になるので、一覧と同時に決める
   const picked = pick.of === found;
-  const sel = picked ? pick.i : items[0]?.kind === "create" && items.length > 1 ? 1 : 0;
+  /** 前に開いた物 */
+  const again = !picked && before?.opened && q === before.q ? items.findIndex((i) => idOf(i) === before.opened) : -1;
+  const sel = picked ? pick.i : again >= 0 ? again : items[0]?.kind === "create" && items.length > 1 ? 1 : 0;
   const setSel = (i: number) => setPick({ i, of: found });
   /** 見つかった所を開く・閉じる。下に出し入れするだけなので、押した行の番号は変わらない */
   const toggle = (i: number, on?: boolean) => {
@@ -186,6 +209,8 @@ export function Palette({ onClose }: { onClose: () => void }) {
   }, [sel]);
 
   const open = (item: Item | undefined, forceCreate = false) => {
+    // 作った後や、操作を選んだ後は、探し終えている
+    if (item || forceCreate) keep.current = !item || (forceCreate && parsed.text) || item.kind === "create" || item.kind === "command" ? null : idOf(item);
     if (forceCreate && parsed.text) {
       newPage(parsed.text, parsed.folder ?? currentFolder());
     } else if (!item) return;

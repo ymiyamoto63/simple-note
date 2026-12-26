@@ -73,12 +73,12 @@ function renumber(lines: string[], line: number, start?: number): string[] {
     const old = /\d+/.exec(l)?.[0] ?? "";
     out[at] = l.replace(/\d+/, next);
     const wider = next.length - old.length;
-    if (wider) for (let j = at + 1, end = endOf(lines, at, it.indent); j <= end; j++) out[j] = shift(lines[j] ?? "", wider);
+    if (wider) for (let j = at + 1, end = endOf(lines, at, it.indent); j <= end; j++) out[j] = shiftLine(lines[j] ?? "", wider);
   });
   return out;
 }
 
-const shift = (l: string, by: number) => (blank(l) ? l : by > 0 ? " ".repeat(by) + l : l.slice(Math.min(-by, indentOf(l))));
+export const shiftLine = (l: string, by: number) => (blank(l) ? l : by > 0 ? " ".repeat(by) + l : l.slice(Math.min(-by, indentOf(l))));
 
 /**
  * first〜last の項目を、下の項目ごと1段深く（浅く）する。箇条書きでなければ null。これ以上動かせない時は、そのままの行を返す。
@@ -109,7 +109,7 @@ export function indentItems(lines: string[], first: number, last: number, dir: 1
   }
   const seq = sequence(lines, first);
   const tidy = inOrder(lines, seq);
-  let out = lines.map((l, i) => (i >= first && i <= end ? shift(l, to - me.indent) : l));
+  let out = lines.map((l, i) => (i >= first && i <= end ? shiftLine(l, to - me.indent) : l));
   if (me.num !== null) {
     const joined = sequence(out, first);
     if (joined[0] === first) out = renumber(out, first, 1);
@@ -165,6 +165,27 @@ export function nextMark(lines: string[], line: number): string | null {
 
 /** line のある番号の並びを、先頭から続けて数え直す */
 export const recount = (lines: string[], line: number) => ((readItem(lines[line] ?? "")?.num ?? null) === null ? lines : renumber(lines, line));
+
+/**
+ * 項目を離れた所へ動かした後の番号。抜けた並びと、入った並びの両方を続けて数え直す。
+ * from は動かす前の行、to は動かした後の行、map は動かしていない行の新しい位置
+ */
+export function recountMoved(before: string[], after: string[], from: number, to: number, map: (line: number) => number): string[] {
+  let out = after;
+  const old = sequence(before, from);
+  const [rest] = old.filter((l) => l !== from);
+  if (rest !== undefined && inOrder(before, old)) {
+    const at = map(rest);
+    const seq = sequence(out, to);
+    // 同じ並びの中で動いただけなら、1回で済む
+    if (seq.includes(at)) return renumber(out, to, numberAt(before, old[0] ?? 0));
+    out = renumber(out, at, sequence(out, at)[0] === at ? numberAt(before, old[0] ?? 0) : undefined);
+  }
+  const joined = sequence(out, to);
+  const others = joined.filter((l) => l !== to);
+  if (joined.length && inOrder(out, others)) out = renumber(out, to, joined[0] !== to ? undefined : others[0] === undefined ? 1 : numberAt(out, others[0]));
+  return out;
+}
 
 /** 見出し・引用・表・コード・HTML の始まり。項目の中身にはしない */
 const BLOCK = /^\s*(?:#{1,6}\s|>|\||`{3}|~~~|<|\$\$|-{3,}\s*$)/;

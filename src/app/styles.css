@@ -478,7 +478,9 @@ input:focus-visible, .cm-content:focus-visible { outline: none; }
 .cm-task.is-checked { background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%232b1f05' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/80% no-repeat; border-color: var(--accent); animation: check .15s var(--ease); }
 @keyframes check { 50% { transform: scale(1.15); } }
 .cm-task-done { color: var(--muted); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--muted) 60%, transparent); }
-.cm-progress { display: inline-flex; align-items: center; gap: 4px; margin-left: 10px; text-indent: 0; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; vertical-align: middle; user-select: none; }
+.cm-progress { display: inline-flex; align-items: center; gap: 4px; margin-left: 10px; text-indent: 0; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; vertical-align: middle; user-select: none; cursor: pointer; }
+.cm-progress:hover { color: var(--fg); }
+.cm-progress:focus-visible { outline: 2px solid var(--accent); border-radius: 4px; }
 .cm-progress svg { width: 14px; height: 14px; transform: rotate(-90deg); fill: none; stroke: var(--line); stroke-width: 2.6; }
 .cm-progress circle + circle { stroke: var(--accent); stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: var(--left); transition: stroke-dashoffset .3s var(--ease), stroke .3s; }
 .cm-progress[style*="--left: 100"] circle + circle { stroke: none; }
@@ -488,14 +490,38 @@ input:focus-visible, .cm-content:focus-visible { outline: none; }
 .cm-code { font-family: var(--mono); font-size: 14px; background: var(--code-bg); padding: 0 14px !important; }
 .cm-code-first { border-radius: 8px 8px 0 0; padding-top: 6px !important; color: var(--muted); position: relative; }
 .cm-code-last { border-radius: 0 0 8px 8px; padding-bottom: 6px !important; color: var(--muted); }
-.cm-code-copy { position: absolute; top: 4px; right: 6px; z-index: 1; padding: 2px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--muted); font: 12px/1.5 var(--font); opacity: 0; transition: opacity .12s; }
-.cm-code-copy:hover { color: var(--fg); }
+.cm-code-tools { position: absolute; top: 4px; right: 6px; z-index: 1; display: flex; gap: 4px; text-indent: 0; }
+.cm-code-tools button { position: relative; padding: 2px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--muted); font: 12px/1.5 var(--font); opacity: 0; transition: opacity .12s; }
+.cm-code-tools button:hover { color: var(--fg); }
 /* 行ごとに別の要素なので、ブロックのどの行に載せても出るよう、続く行もたどる */
-.cm-code-first:hover .cm-code-copy, .cm-code-first:has(~ .cm-code:hover) .cm-code-copy, .cm-code-copy:focus-visible { opacity: 1; }
-@media (hover: none) { .cm-code-copy { opacity: .85; } }
+.cm-code-first:hover .cm-code-tools button, .cm-code-first:has(~ .cm-code:hover) .cm-code-tools button, .cm-code-wide:hover .cm-code-tools button, .cm-code-tools button:focus-visible { opacity: 1; }
+@media (hover: none) { .cm-code-tools button { opacity: .85; } }
 /* 見た目は小さいまま、指で押せる範囲だけ 40px に広げる（下のコードにかぶせない） */
-@media (pointer: coarse) { .cm-code-copy { top: 2px; min-height: 0; }
-  .cm-code-copy::after { content: ""; position: absolute; inset: -9px -6px; } }
+@media (pointer: coarse) { .cm-code-tools { top: 2px; } .cm-code-tools button { min-height: 0; }
+  .cm-code-tools button::after { content: ""; position: absolute; inset: -9px -2px; } }
+/* 長いコードの続き */
+.cm-code-rest { background: var(--code-bg); }
+.cm-code-more { display: block; width: 100%; padding: 6px 14px; border: 0; border-top: 1px solid var(--line); background: none; color: var(--muted); font: 13px/1.5 var(--font); text-align: left; cursor: pointer; }
+.cm-code-more:hover { color: var(--fg); background: var(--soft); }
+.cm-code-rest.has-hit, .cm-code-wide.has-hit { box-shadow: inset 3px 0 0 var(--accent); }
+.cm-code-rest.has-changed, .cm-code-wide.has-changed { box-shadow: inset 3px 0 0 var(--ok); }
+/* 折り返さないコード */
+.cm-code-wide { position: relative; overflow: hidden; border-radius: 8px; background: var(--code-bg); }
+.cm-code-wide pre { margin: 0; padding: 6px 14px; overflow-x: auto; font: 14px/1.4 var(--mono); white-space: pre; cursor: text; }
+.cm-code-wide pre:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 8px; }
+/* 済んだ項目を隠している帯 */
+.cm-done-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 2px 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
+.cm-done-bar button { padding: 1px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--fg); font: inherit; cursor: pointer; }
+.cm-done-bar button:hover { background: var(--soft); }
+@media (pointer: coarse) { .cm-done-bar button, .cm-code-more { min-height: 40px; } }
+/* 行をつまんで動かす */
+.cm-drag-handle { position: absolute; z-index: 2; width: 16px; height: 24px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--muted); cursor: grab; touch-action: none; }
+.cm-drag-handle::before { content: ""; position: absolute; inset: 4px 3px; background: radial-gradient(circle, currentColor 1.2px, transparent 1.7px) 0 0 / 5px 5.33px; }
+.cm-drag-handle:hover { background: var(--soft); color: var(--fg); }
+.cm-drag-handle[hidden] { display: none; }
+.is-dragging-line, .is-dragging-line * { cursor: grabbing !important; user-select: none; }
+.cm-drag-area { position: absolute; z-index: 1; border-radius: 6px; background: var(--accent-soft); opacity: .6; pointer-events: none; }
+.cm-drag-line { position: absolute; z-index: 3; height: 3px; margin-top: -1.5px; border-radius: 2px; background: var(--accent); pointer-events: none; }
 .link-preview { position: fixed; z-index: 45; width: max-content; max-width: min(420px, calc(100vw - 16px)); padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); box-shadow: var(--shadow); font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; animation: fade-in .1s; }
 .link-preview-body { max-height: 220px; overflow: hidden; }
 .link-preview-url { max-height: 5em; overflow: hidden; color: var(--muted); font-size: 12px; }
@@ -1018,7 +1044,7 @@ body.side-resizing, body.side-resizing * { cursor: col-resize !important; user-s
 /* ---- 印刷（題名と本文だけ） ---- */
 @page { margin: 16mm; }
 @media print {
-  .topbar, .sidebar, .format-bar, .ws-menu, .side-backdrop, .banner, .demo-bar, .toast, .page-meta, .last-edit, .toc, .toc.is-open, .changes, .conflict, .copilot-panel, .templates, .backlinks, .drawer-backdrop, .image-view, .diagram-view, .palette-backdrop, .cm-gutters, .cm-panels, .cm-table-tools, .cm-evm-head button, .cm-trend-box .seg, .cm-trend-ahead, .cm-image-edit, .cm-image-tools, .cm-image-grip, .cm-code-copy, .link-preview, .cm-selection-bar, .cm-placeholder, .cm-cursorLayer, .cm-selectionLayer { display: none !important; }
+  .topbar, .sidebar, .format-bar, .ws-menu, .side-backdrop, .banner, .demo-bar, .toast, .page-meta, .last-edit, .toc, .toc.is-open, .changes, .conflict, .copilot-panel, .templates, .backlinks, .drawer-backdrop, .image-view, .diagram-view, .palette-backdrop, .cm-gutters, .cm-panels, .cm-table-tools, .cm-evm-head button, .cm-trend-box .seg, .cm-trend-ahead, .cm-image-edit, .cm-image-tools, .cm-image-grip, .cm-code-tools, .cm-drag-handle, .cm-done-bar button, .link-preview, .cm-selection-bar, .cm-placeholder, .cm-cursorLayer, .cm-selectionLayer { display: none !important; }
   .main, .main:has(> .page-layout > .toc) { max-width: none; margin: 0; padding: 0; }
   .main-wrap { container-type: normal; }
   .page-layout, .page-layout:has(> .toc) { display: block; }

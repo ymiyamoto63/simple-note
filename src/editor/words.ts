@@ -44,7 +44,7 @@ const remove =
   };
 
 type Spot = { pos: number; assoc: number };
-function wordRange(state: EditorState, { pos, assoc }: Spot) {
+export function wordRange(state: EditorState, { pos, assoc }: Spot) {
   const line = state.doc.lineAt(pos);
   const w = wordAt(line.text, pos - line.from, assoc);
   return w ? { from: line.from + w.from, to: line.from + w.to } : (state.wordAt(pos) ?? { from: pos, to: pos });

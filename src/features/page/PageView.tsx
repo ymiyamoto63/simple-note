@@ -536,6 +536,7 @@ export function PageView({ id }: { id: string }) {
           page={page}
           copied={copied === "page"}
           onCopyLink={() => copyLink("page")}
+          onFind={() => viewRef.current && mod?.openFind(viewRef.current)}
           onHistory={() => setShowHistory(true)}
           onFiles={() => setShowFiles(true)}
           onSlides={() => setSlides(true)}
