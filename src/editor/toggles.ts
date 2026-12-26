@@ -1,6 +1,6 @@
 import { type EditorState, StateEffect, StateField, type Text, Transaction } from "@codemirror/state";
 import { type EditorView, WidgetType } from "@codemirror/view";
-import { editorEnv, type SavedToggles, type ToggleOpenMap } from "./env";
+import type { SavedToggles, ToggleOpenMap } from "./env";
 import { markClass } from "./marks";
 import { fenceScanner } from "../../shared/fence";
 
@@ -68,6 +68,8 @@ export function findToggles(doc: Text): Toggle[] {
 }
 
 export const setToggle = StateEffect.define<{ key: string; open: boolean }>();
+/** 見せるために開いた印。openState.ts が覚え直さない */
+export const peek = StateEffect.define<null>();
 export const loadToggleState = StateEffect.define<SavedToggles>();
 
 /** 以前の保存形式（トグルの通し番号の配列）を、今の本文のトグル名へ読み替える */
@@ -170,9 +172,8 @@ export class EmptyBlock extends WidgetType {
 
 /** pos が閉じたトグルの中なら、それを開く指示。見せるために開くだけなので、開閉は覚えない */
 export function revealEffects(state: EditorState, pos: number): StateEffect<unknown>[] {
-  return findToggles(state.doc)
-    .filter((t) => pos > t.headerTo && pos < t.to && !isOpen(state, t))
-    .map((t) => setToggle.of({ key: t.key, open: true }));
+  const closed = findToggles(state.doc).filter((t) => pos > t.headerTo && pos < t.to && !isOpen(state, t));
+  return [...closed.map((t) => setToggle.of({ key: t.key, open: true })), peek.of(null)];
 }
 
 export function flipToggle(view: EditorView, drawnAt: Toggle) {
@@ -191,6 +192,4 @@ export function flipToggle(view: EditorView, drawnAt: Toggle) {
     else effects.push(hideRaw.of(null));
   }
   view.dispatch({ effects, selection });
-  const env = view.state.facet(editorEnv);
-  env?.toggles.save(view.state.field(toggleOpen));
 }

@@ -113,6 +113,21 @@ export function setAnchor(id: string, heading: string) {
   }
 }
 
+/** アプリの中の path（/p/ID や /p/ID#見出し）を、新しいタブで開く */
+export function openTab(path: string) {
+  const [, id, anchor = ""] = /^\/p\/([^#]+)(?:#(.*))?$/.exec(path) ?? [];
+  let heading = anchor;
+  try {
+    heading = decodeURIComponent(anchor);
+  } catch {
+    /* そのまま */
+  }
+  open(id ? pageUrl(id, heading) : path, "_blank", "noopener");
+}
+
+/** 押した時に、別のタブで開くか（Ctrl/⌘ を押しながら、または中ボタン） */
+export const wantsTab = (e: MouseEvent) => e.button === 1 || e.metaKey || e.ctrlKey;
+
 export function navigate(path: string, replace = false) {
   const [base = "", anchor = ""] = path.split("#");
   if (HASH_MODE) {
