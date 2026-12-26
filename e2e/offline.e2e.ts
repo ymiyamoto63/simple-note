@@ -5,11 +5,14 @@ test("つながらない間に書いた・作った・消した分が、開き�
   await login(page, uniqueTitle("出先の人"));
   const written = await putPage(page.request, uniqueTitle("書き足す"), "前からの本文");
   const removedTitle = uniqueTitle("消す");
-  const removed = await putPage(page.request, removedTitle, "消すページ");
+  // 未分類はほかのテストのページが増えると「ほか N 件」に畳まれるので、自分だけのワークスペースに置いて開いておく
+  const ws = uniqueTitle("出先");
+  const removed = await putPage(page.request, removedTitle, "消すページ", ws);
   await page.goto(`/p/${removed}`);
   await expect(editor(page)).toContainText("消すページ");
   await page.goto(`/p/${written}`);
   await expect(editor(page)).toContainText("前からの本文");
+  await page.locator(`.ws-row[data-ws="${ws}"] .ws-select`).click();
   // つながらなくても開けるよう、Service Worker が画面を控え終えるのを待つ
   await page.evaluate("navigator.serviceWorker.ready");
   await expect.poll(() => page.evaluate("caches.match('/').then((r) => !!r)")).toBe(true);
