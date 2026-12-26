@@ -30,6 +30,7 @@ import { toast as showToast, type ToastAction } from "../kit/toast";
 import { getTheme, setTheme } from "../kit/theme";
 import { useTheme } from "../kit/useTheme";
 import { Icon } from "../kit/icons";
+import { Logo } from "../kit/Logo";
 
 const DemoBar = import.meta.env.VITE_DEMO === "1" ? lazy(() => import("../demo/DemoBar").then((m) => ({ default: m.DemoBar }))) : null;
 const Help = lazy(() => import("./Help").then((m) => ({ default: m.Help })));
@@ -219,8 +220,7 @@ export function App() {
             navigate("/");
           }}
         >
-          <span class="brand-mark" />
-          <span class="brand-name">サクノ</span>
+          <Logo height={32} compact />
         </a>
         {state.needLogin ? (
           <span class="spacer" />

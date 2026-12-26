@@ -67,7 +67,9 @@ const EXCEPTIONS = ["src/store/remote/index.ts → src/demo/mockRemote.ts"];
 type Import = { from: string; to: string; kind: "static" | "type" | "dynamic" };
 
 const files = globSync(["src/**/*.{ts,tsx}", "server/**/*.ts", "shared/**/*.ts"]).map((f) => f.replaceAll("\\", "/")).sort();
-const known = new Set(files);
+/** 画面で使う画像。import できるが、中身は読まない */
+const images = new Set(globSync("src/**/*.svg").map((f) => f.replaceAll("\\", "/")));
+const known = new Set([...files, ...images]);
 
 function resolve(from: string, spec: string): string {
   if (!spec.startsWith(".")) return spec;

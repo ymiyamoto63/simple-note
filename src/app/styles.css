@@ -88,10 +88,11 @@ kbd { font-family: var(--font); font-size: 11px; padding: 2px 6px; border: 1px s
 
 /* ---- 枠 ---- */
 .topbar { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 12px; height: 56px; padding: 0 18px; background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); }
-.brand { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: 8px; color: var(--fg); font-weight: 700; letter-spacing: .02em; }
+.brand { display: flex; align-items: center; padding: 4px 6px; border-radius: 8px; }
 .brand:hover { background: var(--soft); }
-.brand-mark { width: 20px; height: 20px; border-radius: 6px; background: linear-gradient(145deg, color-mix(in srgb, var(--accent) 70%, #fff), var(--accent)); box-shadow: inset 0 -3px 0 rgba(0,0,0,.1), 0 1px 3px rgba(120, 75, 20, .12); transition: transform .2s var(--ease); }
-.brand:hover .brand-mark { transform: rotate(-8deg) scale(1.06); }
+.logo { display: flex; }
+.logo img { display: block; width: auto; transition: transform .2s var(--ease); }
+.brand:hover .logo img { transform: rotate(-2deg) scale(1.03); }
 .search-trigger { margin: 0 auto; display: flex; align-items: center; gap: 9px; width: min(460px, 50vw); height: 38px; padding: 0 8px 0 13px; border: 1px solid var(--line); border-radius: 12px; background: color-mix(in srgb, var(--soft) 55%, var(--panel)); color: var(--muted); font-size: 14px; white-space: nowrap; transition: border-color .15s, box-shadow .15s, background .15s; }
 .search-trigger:hover { border-color: color-mix(in srgb, var(--accent) 65%, var(--line)); background: var(--panel); box-shadow: 0 0 0 3px var(--accent-soft); }
 .search-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: left; }
@@ -217,8 +218,7 @@ input:focus-visible, .cm-content:focus-visible { outline: none; }
 .empty-hero p { color: var(--muted); margin: 0 0 24px; }
 .welcome-page { min-height: calc(100vh - 56px); display: grid; place-items: center; align-content: center; padding: 32px 0 12vh; }
 .welcome-card { width: min(520px, calc(100vw - 32px)); text-align: center; animation: fade-in .24s var(--ease); }
-.welcome-brand { display: grid; place-items: center; width: 44px; height: 44px; margin: 0 auto 18px; border-radius: 12px; background: var(--accent-soft); }
-.welcome-brand .brand-mark { display: block; width: 22px; height: 22px; }
+.welcome-brand { display: flex; justify-content: center; margin: 0 0 18px; }
 .welcome-card h1 { margin: 0 0 10px; font-size: 30px; line-height: 1.25; letter-spacing: -.03em; }
 .welcome-note { margin: 5px 0 26px; color: var(--muted); font-size: 13px; }
 .welcome-card .fields { width: min(390px, 100%); margin: 22px auto 14px; }
@@ -634,7 +634,7 @@ input:focus-visible, .cm-content:focus-visible { outline: none; }
 .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 90; padding: 11px 17px; border-radius: 12px; background: var(--fg); color: var(--bg); font-size: 14px; box-shadow: var(--shadow); animation: pop .15s var(--ease); max-width: 90vw; }
 @media (max-width: 640px) {
   .topbar { gap: 4px; padding: 0 8px; }
-  .brand-name, .copilot-label { display: none; }
+  .copilot-label { display: none; }
   .copilot-trigger { width: 32px; padding: 0; justify-content: center; }
   .search-trigger { width: auto; flex: 1; min-width: 0; margin: 0 4px; }
   .greeting { margin-top: 20px; }
