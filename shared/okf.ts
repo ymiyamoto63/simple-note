@@ -12,6 +12,13 @@ export const OKF_VERSION = "0.3";
 export const DEFAULT_TYPE = "ノート";
 /** アプリ独自の項目の頭（仕様 §4.1 の x-<名前>-…） */
 const OWN = "x-simple-note-";
+/** 画面で選べる種類と状態 */
+export const OKF_TYPES = [DEFAULT_TYPE, "設計書", "仕様書", "議事録", "手順書", "作業記録", "調査メモ", "決定記録", "用語"];
+export const OKF_STATUS: [value: string, label: string][] = [
+  ["draft", "下書き"],
+  ["stable", "確定"],
+  ["deprecated", "廃止"],
+];
 const KNOWN = new Set(["type", "title", "description", "resource", "tags", "status", "superseded_by", "stale_after", "sources", "usage_window", "generated", "verified"]);
 const MAX_LINES = 200;
 
@@ -197,6 +204,34 @@ function isTree(lines: string[]): boolean {
     }
   }
   return true;
+}
+
+/**
+ * 本文の先頭の OKF の項目を values に変えた本文を返す。空の値は項目ごと消し、残る項目が無ければ --- ごと消す。
+ * 値が変わらない項目と、values に無い項目は、書いてある行のまま残す
+ */
+export function setOkf(text: string, values: [key: string, value: string][]): string {
+  const okf = readOkf(text);
+  const entries = [...(okf?.entries ?? [])];
+  values.forEach(([key, raw], n) => {
+    const value = raw.replace(/\s+/g, " ").trim();
+    if (value === okfText(okf, key)) return;
+    const at = entries.findIndex((e) => e.key === key);
+    if (!value) return void (at >= 0 && entries.splice(at, 1));
+    const plain: Entry = { key, lines: [`${key}: ${value}`] };
+    // そのまま書くと別の意味になる値（引用符・# ・コロンなど）は、引用符で囲む
+    const safe = scalar(value) === value && okfText({ entries: [plain], end: 0 }, key) === value;
+    const comments = (entries[at]?.lines.slice(1) ?? []).filter((l) => l.startsWith("#"));
+    const entry: Entry = { key, lines: [safe ? `${key}: ${value}` : `${key}: ${quote(value)}`, ...comments] };
+    if (at >= 0) return void (entries[at] = entry);
+    // 新しい項目は、values の順で前にある項目の下へ
+    const before = values.slice(0, n).map(([k]) => entries.findIndex((e) => e.key === k));
+    entries.splice(Math.max(-1, ...before) + 1, 0, entry);
+  });
+  const body = text.slice(okf?.end ?? 0);
+  if (!entries.length) return body;
+  if (!entries.some((e) => KNOWN.has(e.key))) entries.unshift({ key: "type", lines: [`type: ${DEFAULT_TYPE}`] });
+  return `---\n${entries.flatMap((e) => e.lines).join("\n")}\n---\n${body}`;
 }
 
 export type OkfPage = { id: string; title: string; body: string; folder: string | null; pinned: boolean; updatedBy: string; createdAt: number; updatedAt: number };

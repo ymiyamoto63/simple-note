@@ -389,7 +389,7 @@ export function restoreSpot(view: EditorView, s: ScrollSpot) {
   view.dispatch({ effects: EditorView.scrollIntoView(Math.min(s.pos, view.state.doc.length), { y: "start", yMargin: s.dy ?? TOPBAR }) });
 }
 export { finishCell } from "../features/tables/editor/tableEdit";
-export { editOkf } from "./okf";
+export { editOkfSource } from "./okf";
 /** 図として描けるか（書き方の誤りを、入れる前に見つける） */
 export { renderRead } from "./readView";
 export { refreshTerms } from "../features/glossary/editor/terms";

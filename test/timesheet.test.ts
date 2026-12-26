@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Page } from "../shared/types";
 import { evmColumns, readEvm, totalOf } from "../src/features/evm/domain/evm";
 import { buildRates, readSheet as readRates } from "../src/features/evm/domain/rates";
-import { evmTables, loggedRows, matcher, newSheetBody, parseHours, payOf, readSheet, relabel, setHours, sheetOwner, timesheetsOf, weekOf, workItems } from "../src/features/evm/domain/timesheet";
+import { evmTables, loggedRows, matcher, newSheetBody, parseHours, parseProgress, payOf, readSheet, relabel, setHours, setProgress, sheetOwner, timesheetsOf, weekOf, workItems } from "../src/features/evm/domain/timesheet";
 
 const now = new Date(2026, 11, 25);
 const d = (day: number, month = 12) => new Date(2026, month - 1, day);
@@ -135,5 +135,23 @@ describe("工数管理表に集めた実績", () => {
     const { rows } = evm([["佐藤", 14, 3, 7], ["佐藤", 21, 3, 7]], d(18));
     expect(rows[5]).toMatchObject({ kind: "task", effort: { bac: 0, ac: 1 } });
     expect(rows[5].issues).toContain("noPlan");
+  });
+});
+
+describe("進捗を実績の入力から直す", () => {
+  const cellOf = (body: string | null, label: string) => workItems(evmTables(body ?? "")).find((t) => t.label === label)?.progress;
+  it("その作業の進捗だけを変え、同じ名前は上の段と番号で見分ける", () => {
+    const next = setProgress(BOOK, { no: "2.1", label: "開発 › レビュー" }, 45);
+    expect(next?.split("\n").filter((l, i) => l !== BOOK.split("\n")[i])).toEqual(["| 2.1 | レビュー | 田中 | 12/21 | 1/15 | 30 | 7 | 45% |"]);
+    expect(cellOf(setProgress(BOOK, { no: "1.1", label: "要件定義" }, null), "要件定義")).toBe("");
+    expect(setProgress(BOOK, { no: "1.1", label: "消した作業" }, 10)).toBeNull();
+  });
+  it("% の無い表には付けず、引用の中の表も直せる", () => {
+    const quoted = BOOK.replaceAll("%", "").replace(/^/gm, "> ");
+    const next = setProgress(`前\n${quoted}`, { no: "1.1", label: "要件定義" }, 50);
+    expect(next).toContain("> | 1.1 | 要件定義 | 佐藤 | 12/7 | 12/11 | 10 | 11 | 50 ");
+  });
+  it("読めるのは 0〜100", () => {
+    expect(["", "40", "４０％", "100%", "101", "-1", "3h", "あ"].map(parseProgress)).toEqual([null, 40, 40, 100, undefined, undefined, undefined, undefined]);
   });
 });
