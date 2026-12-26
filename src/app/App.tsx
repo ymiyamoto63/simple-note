@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useState } from "preact/hooks";
-import { navigate, takeRestore, usePath } from "../kit/router";
+import { navigate, takeRestore, usePath, wantsTab } from "../kit/router";
 import { redo, state, undo, workspaces } from "../store";
 import { useStore } from "../store/useStore";
 import { Palette } from "../features/search/Palette";
@@ -179,6 +179,16 @@ export function App() {
     addEventListener("keydown", onKey);
     return () => removeEventListener("keydown", onKey);
   }, [palette]);
+
+  // どの画面のページへのリンクも、Ctrl/⌘ を押しながらなら、ブラウザに任せて新しいタブで開く。左メニューのページだけは「複数選ぶ」に使う
+  useEffect(() => {
+    if (import.meta.env.VITE_DEMO === "1") return; // デモ版は、パスでは開けない
+    const onClick = (e: MouseEvent) => {
+      if (wantsTab(e) && e.target instanceof Element && e.target.closest("a[href]") && !e.target.closest(".ws-page")) e.stopPropagation();
+    };
+    addEventListener("click", onClick, true);
+    return () => removeEventListener("click", onClick, true);
+  }, []);
 
   useEffect(() => addCommands(commands), []);
 

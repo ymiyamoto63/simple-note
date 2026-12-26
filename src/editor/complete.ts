@@ -5,6 +5,7 @@ import { dayKey } from "../note/calendar";
 import { anchorOf } from "../note/links";
 import { headingsOf } from "../note/headings";
 import { type EditorEnv, envOf } from "./env";
+import { editLinkAtCursor } from "./linkEdit";
 import { diagramCode, findDiagrams, type Diagram } from "../features/diagrams/domain/diagrams";
 import { editOkf } from "./okf";
 import { openCell } from "../features/tables/editor/tableEdit";
@@ -167,6 +168,8 @@ export function runItem(item: Item, view: EditorView) {
   if (item.kind === "prefix") return setLinePrefix(view, item.insert);
   const sel = view.state.selection.main;
   if (item.kind === "inline") {
+    // もうリンクの中なら、入れ子にせず、そのリンクを直す
+    if (item.insert.startsWith("[[") && editLinkAtCursor(view)) return;
     // 選んだ文字は消さない。ページリンクなら表示名にし、ほかは後ろに入れる
     if (!sel.empty && item.insert.startsWith("[[")) return linkSelection(view);
     applyItem(item, view, sel.to, sel.to);

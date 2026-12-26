@@ -61,6 +61,9 @@ export function parseTsv(text: string): string[][] {
   return rows;
 }
 
+/** parseTsv の逆。改行やタブの入ったセルは "..." で囲む（Excel と同じ） */
+export const toTsv = (rows: string[][]) => rows.map((r) => r.map((c) => (/[\t\n"]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c)).join("\t")).join("\n");
+
 const escapeCell = (c: string) => c.trim().replace(/\|/g, "\\|").replace(/\n/g, "<br>");
 
 export function tsvToMarkdown(text: string): string {
@@ -170,9 +173,9 @@ const buildGrid = (g: Grid) =>
     .join("\n");
 
 /** row は 0 が見出し、1 からが中身の行 */
-export type TableOp = { kind: "insertRow"; row: number; /** 列の番号 → 入れておく文字 */ cells?: Map<number, string> } | { kind: "deleteRow"; row: number } | { kind: "insertCol"; col: number } | { kind: "deleteCol"; col: number } | { kind: "paste"; row: number; col: number; cells: string[][]; /** 書き込まない列（見出しは除く） */ skip?: number };
+export type TableOp = { kind: "insertRow"; row: number; /** 列の番号 → 入れておく文字 */ cells?: Map<number, string> } | { kind: "deleteRow"; row: number } | { kind: "insertCol"; col: number } | { kind: "deleteCol"; col: number } | { kind: "moveRow"; row: number; to: number } | { kind: "moveCol"; col: number; to: number } | { kind: "paste"; row: number; col: number; cells: string[][]; /** 書き込まない列（見出しは除く） */ skip?: number };
 
-/** 行・列の追加と削除、Excel の範囲の貼り付け。できない操作（見出しや最後の列の削除）なら元のまま返す */
+/** 行・列の追加・削除・移動、Excel の範囲の貼り付け。できない操作（見出しや最後の列の削除、端から外への移動）なら元のまま返す */
 export function editTable(source: string, op: TableOp): string {
   const lines = source.split("\n");
   const g = parseGrid(source);
@@ -183,6 +186,17 @@ export function editTable(source: string, op: TableOp): string {
     if (op.kind === "insertRow") lines.splice(op.row + 1, 0, `${g.indent}|${g.header.map((_h, i) => (op.cells?.get(i) ? ` ${textToCell(op.cells.get(i) ?? "")} |` : "  |")).join("")}`);
     else lines.splice(op.row + 1, 1);
     return lines.join("\n");
+  }
+  if (op.kind === "moveRow") {
+    const [first, last] = [1, lines.length - 2];
+    const [moved] = op.row < first || op.row > last || op.to < first || op.to > last ? [] : lines.splice(op.row + 1, 1);
+    if (moved !== undefined) lines.splice(op.to + 1, 0, moved);
+    return lines.join("\n");
+  }
+  if (op.kind === "moveCol") {
+    if (op.to < 0 || op.to >= cols) return source;
+    for (const r of [g.aligns, g.header, ...g.body]) r.splice(op.to, 0, ...r.splice(op.col, 1));
+    return buildGrid(g);
   }
   if (op.kind === "insertCol") {
     g.aligns.splice(op.col, 0, "---");

@@ -496,7 +496,25 @@ input:focus-visible, .cm-content:focus-visible { outline: none; }
 /* 見た目は小さいまま、指で押せる範囲だけ 40px に広げる（下のコードにかぶせない） */
 @media (pointer: coarse) { .cm-code-copy { top: 2px; min-height: 0; }
   .cm-code-copy::after { content: ""; position: absolute; inset: -9px -6px; } }
-.link-preview { position: fixed; z-index: 45; width: max-content; max-width: min(420px, calc(100vw - 16px)); max-height: 300px; overflow: hidden; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); box-shadow: var(--shadow); font-size: 13px; line-height: 1.6; pointer-events: none; overflow-wrap: anywhere; animation: fade-in .1s; }
+.link-preview { position: fixed; z-index: 45; width: max-content; max-width: min(420px, calc(100vw - 16px)); padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); box-shadow: var(--shadow); font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; animation: fade-in .1s; }
+.link-preview-body { max-height: 220px; overflow: hidden; }
+.link-preview-url { max-height: 5em; overflow: hidden; color: var(--muted); font-size: 12px; }
+.link-preview-row { display: flex; gap: 4px; margin: 8px -6px -6px; }
+.link-preview-row:first-child { margin-top: -6px; }
+.link-preview-row button { padding: 4px 8px; border: 0; border-radius: 6px; background: none; color: var(--fg); font: inherit; cursor: pointer; }
+.link-preview-row button:hover { background: var(--accent-soft); }
+.link-edit { position: fixed; z-index: 46; box-sizing: border-box; width: min(360px, calc(100vw - 16px)); padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); box-shadow: var(--shadow); font-size: 13px; }
+.link-edit label { display: grid; grid-template-columns: 56px minmax(0, 1fr); align-items: center; margin-bottom: 8px; color: var(--muted); }
+.link-edit input { box-sizing: border-box; width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); font: 14px/1.5 var(--font); outline: none; }
+.link-edit input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.link-edit-pages button { display: block; width: 100%; padding: 6px 8px; border: 0; border-radius: 6px; background: none; color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
+.link-edit-pages :is(button:hover, button:focus-visible) { background: var(--accent-soft); outline: none; }
+.link-edit-pages small { margin-left: 8px; color: var(--muted); font-size: 12px; }
+.link-edit-note { margin: 4px 0; color: var(--warn); }
+.link-edit-note:empty { display: none; }
+.link-edit-row { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; }
+.link-edit-row button { padding: 5px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--fg); font: inherit; cursor: pointer; }
+.link-edit-row .primary { border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
 .link-preview-folder, .link-preview-empty { color: var(--muted); font-size: 12px; }
 .link-preview-title { margin-bottom: 4px; font-size: 14px; font-weight: 700; }
 .link-preview-body { white-space: pre-line; }
@@ -548,6 +566,8 @@ input:focus-visible, .cm-content:focus-visible { outline: none; }
 .cm-table { border-collapse: collapse; font-size: 14px; line-height: 1.55; }
 .cm-table th, .cm-table td { border: 1px solid var(--line); padding: 7px 12px; vertical-align: top; }
 .cm-table th { background: var(--soft); font-weight: 600; }
+.cm-table-wrap.is-picking { outline: none; }
+.cm-table .is-picked { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
 .cm-table code { font-family: var(--mono); font-size: .9em; background: var(--code-bg); padding: 0 3px; border-radius: 3px; }
 .cm-mermaid { display: flex; justify-content: center; margin: 8px 0; padding: 12px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); cursor: zoom-in; min-height: 60px; position: relative; }
 .cm-mermaid svg { max-width: 100%; height: auto; }
@@ -575,6 +595,10 @@ input:focus-visible, .cm-content:focus-visible { outline: none; }
 .cm-completionMatchedText { text-decoration: none; font-weight: 700; }
 .cm-panels { background: var(--panel); color: var(--fg); border-color: var(--line) !important; }
 .cm-searchMatch { background: var(--sel); }
+/* 表の中の一致（src/editor/findInBlocks.ts） */
+::highlight(find) { background-color: var(--sel); }
+::highlight(find-now) { background-color: color-mix(in srgb, var(--accent) 60%, transparent); }
+.cm-table .is-found { box-shadow: inset 0 0 0 2px var(--accent); }
 
 .tok-link { color: var(--link); }
 .tok-url { color: var(--muted); }
@@ -699,11 +723,15 @@ input:focus-visible, .cm-content:focus-visible { outline: none; }
 /* ---- 目次 ---- */
 .toc { display: none; }
 .toc-head { font-size: 12px; color: var(--muted); font-weight: 600; margin: 0 0 6px 8px; }
-.toc-item { display: flex; align-items: center; border-radius: 6px; }
+.toc-item { position: relative; display: flex; align-items: center; border-radius: 6px; }
 .toc-item a { flex: 1; padding: 5px 8px; color: var(--fg); text-decoration: none; font-size: 14px; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .toc-item.lv2 a { padding-left: 20px; }
 .toc-item.lv3 a { padding-left: 32px; font-size: 13px; color: var(--muted); }
 .toc-item:hover { background: var(--soft); }
+/* 今読んでいる所。太字にすると文字の幅が変わるので、線と色だけで示す */
+.toc-item:has([aria-current]) { box-shadow: inset 2px 0 var(--accent); border-radius: 0 6px 6px 0; }
+.toc-item a[aria-current] { color: var(--accent-text, var(--fg)); }
+.toc-item.is-dragging { opacity: .4; }
 .toc-copy { opacity: 0; border: 0; background: none; cursor: pointer; font-size: 12px; padding: 4px 6px; color: var(--muted); }
 .toc-item:hover .toc-copy { opacity: .8; }
 .toc-copy.did, .toc-item:hover .toc-copy.did { opacity: 1; color: var(--ok); }
@@ -1020,10 +1048,10 @@ body.side-resizing, body.side-resizing * { cursor: col-resize !important; user-s
 .cm-table th:hover .cm-th-edit, .cm-th-edit:focus-visible, .cm-table th:hover .cm-agg-hide, .cm-table tfoot:hover .cm-agg-hide, .cm-agg-hide:focus-visible { opacity: 1; }
 .cm-th-edit:hover, .cm-agg-hide:hover { background: var(--line); color: var(--fg); }
 @media (hover: none) { .cm-focused .cm-table-wrap :is(.cm-th-edit, .cm-agg-hide), .is-editing :is(.cm-th-edit, .cm-agg-hide) { opacity: .7; } }
-.cm-table-tools.cm-table-edit { display: none; opacity: 1; white-space: nowrap; }
+.cm-table-tools.cm-table-edit { display: none; box-sizing: border-box; max-width: 100%; overflow-x: auto; scrollbar-width: none; opacity: 1; white-space: nowrap; }
 .cm-table-wrap.is-editing > .cm-table-edit { display: flex; }
 .cm-table-wrap.is-editing > .cm-table-tools:not(.cm-table-edit) { display: none; }
-.cm-table-edit button { border-color: var(--line); background: var(--panel); }
+.cm-table-edit button { flex: none; border-color: var(--line); background: var(--panel); }
 .cm-table tfoot .cm-agg-hide { margin-left: 0; }
 @media print { .cm-table-add, .cm-th-edit, .cm-agg-hide { display: none !important; } .cm-table-grid { display: block; } }
 

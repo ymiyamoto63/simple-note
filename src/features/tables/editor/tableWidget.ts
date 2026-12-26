@@ -24,6 +24,7 @@ import { drawSchedule } from "../../schedule/editor/scheduleView";
 import { markTerms } from "../../glossary/editor/terms";
 import { cellToText, setCell, splitRow } from "../domain/table";
 import { AGG_LABEL, AGG_ORDER, type AggKind, aggregate, aggregateAcross, columnInfo, filterRows, formatNum, nextAgg, parseFilter, sortRows } from "../domain/tableView";
+import { dropRange, extendTo, listenRange, trackDrag } from "./tableRange";
 import { changeTable, finishCell, isEditingCell, lockColumn, openCell, placeTable, tableFrom } from "./tableEdit";
 
 type Cell = { text: string; pos: number };
@@ -93,9 +94,13 @@ const EDIT_ACTIONS = [
   ["above", "上に行", "上に行を追加"],
   ["below", "下に行", "下に行を追加"],
   ["delRow", "行を削除", "この行を削除"],
+  ["rowUp", "行↑", "この行を上へ（Alt+↑）"],
+  ["rowDown", "行↓", "この行を下へ（Alt+↓）"],
   ["left", "左に列", "左に列を追加"],
   ["right", "右に列", "右に列を追加"],
   ["delCol", "列を削除", "この列を削除"],
+  ["colLeft", "列←", "この列を左へ"],
+  ["colRight", "列→", "この列を右へ"],
   ["raw", "Markdown", "表を Markdown のまま編集"],
 ] as const;
 /** 消せる集計。右端の列（行ごと）と、下の行（列ごと） */
@@ -784,8 +789,15 @@ export class TableWidget extends WidgetType {
       }
       e.stopPropagation();
     };
+    if (editable) listenRange(view, wrap);
     wrap.onmousedown = (e) => {
       const target = e.target as HTMLElement;
+      const pressed = target.closest<HTMLElement>("td[data-r], th[data-r]");
+      if (editable && e.button === 0 && pressed && !target.closest("a.cm-link, button")) {
+        if (e.shiftKey && !target.closest(".cm-cell-input") && extendTo(view, pressed, e)) return e.preventDefault();
+        dropRange(view);
+        if (!e.shiftKey && pressed.tagName === "TD") trackDrag(view, pressed); // 見出しは押すと並べ替わる
+      }
       if (e.button !== 0 || target.closest("a.cm-link, .cm-cell-input") || target === input) return;
       if (target === basisBox && !isEditingCell(view)) return; // 日付を打ったり選んだりできるように
       if (target === basisBox) {
@@ -837,7 +849,15 @@ export class TableWidget extends WidgetType {
         else if (act === "delRow") changeTable(view, (row) => ({ kind: "deleteRow", row }), (row, col, rows) => [Math.min(row, rows), col]);
         else if (act === "left") changeTable(view, (_r, col) => ({ kind: "insertCol", col }), (_r, col) => [0, col]);
         else if (act === "right") changeTable(view, (_r, col) => ({ kind: "insertCol", col: col + 1 }), (_r, col) => [0, col + 1]);
-        else if (act === "delCol") changeTable(view, (_r, col) => ({ kind: "deleteCol", col }), (row, col, _n, cols) => [row, Math.min(col, cols - 1)]);
+        else if (act === "rowUp" || act === "rowDown") {
+          if (st.sort || st.filter) return toast("並べ替えや絞り込みの間は、行を動かせません。「元の並び」を押してから動かしてください");
+          st.folded.clear(); // 閉じたまとめの中に入ると、動かした行が見えなくなる
+          const d = act === "rowUp" ? -1 : 1;
+          changeTable(view, (row) => ({ kind: "moveRow", row, to: row + d }), (row, col, rows) => [row && Math.min(rows, Math.max(1, row + d)), col]);
+        } else if (act === "colLeft" || act === "colRight") {
+          const d = act === "colLeft" ? -1 : 1;
+          changeTable(view, (_r, col) => ({ kind: "moveCol", col, to: col + d }), (row, col, _n, cols) => [row, Math.min(cols - 1, Math.max(0, col + d))]);
+        } else if (act === "delCol") changeTable(view, (_r, col) => ({ kind: "deleteCol", col }), (row, col, _n, cols) => [row, Math.min(col, cols - 1)]);
         else if (act === "raw") {
           const line = first(); // 確定すると表は描き直される
           finishCell(view);

@@ -7,6 +7,7 @@ import { ConflictPanel } from "./ConflictPanel";
 import { useEditor } from "./editorModule";
 import { PageInfo } from "./PageInfo";
 import { PageMenu } from "./PageMenu";
+import { Toc } from "./Toc";
 import { FIRST_TEMPLATES } from "../templates/domain/firstTemplates";
 import { summaryPath } from "../../note/workspace";
 import { useFileDrop } from "./useFileDrop";
@@ -29,6 +30,9 @@ import {
   pastBody,
   editPage,
   editorsOf,
+  keepUndoState,
+  storeUndoStates,
+  undoStateOf,
   loadToggles,
   pingEditing,
   pull,
@@ -79,8 +83,6 @@ import { useDismiss } from "../../kit/useDismiss";
 import { fitHeight, isTypingTarget, nameOf } from "../../kit/util";
 import { copilotPrompts, copilotUrl, openPromptPage } from "../copilot/promptPage";
 
-/** 最近開いたページの、取り消しの記録（この画面を閉じるまで） */
-const undoStates = new Map<string, unknown>();
 const PagePanel = lazy(() => import("../copilot/PagePanel").then((m) => ({ default: m.PagePanel })));
 
 export function PageView({ id }: { id: string }) {
@@ -141,7 +143,7 @@ export function PageView({ id }: { id: string }) {
     const view = createEditor({
       parent: host.current,
       doc: p.body,
-      saved: undoStates.get(id),
+      saved: undoStateOf(id),
       env: {
         pageId: id,
         pages: () => state.pages.values(),
@@ -220,15 +222,16 @@ export function PageView({ id }: { id: string }) {
       if (remote && state.pages.has(id)) applyRemoteDoc(view, np.body);
     });
     const unwatch = watchPresence(id, () => Date.now() - lastTyped < 30_000);
+    const keepUndo = () => keepUndoState(id, state.pages.has(id) && mod.saveState(view));
+    const onLeave = () => (keepUndo(), storeUndoStates());
+    addEventListener("pagehide", onLeave);
     return () => {
+      removeEventListener("pagehide", onLeave);
       mod.finishCell(view); // 書きかけの表のセルを捨てない
       setScrollProbe(null);
       unsub();
       unwatch();
-      undoStates.delete(id);
-      if (state.pages.has(id)) undoStates.set(id, mod.saveState(view));
-      const [oldest] = undoStates.keys();
-      if (oldest && undoStates.size > 20) undoStates.delete(oldest);
+      keepUndo();
       view.destroy();
       viewRef.current = null;
     };
@@ -333,6 +336,18 @@ export function PageView({ id }: { id: string }) {
     if (!h) return toast(`見出し「${text}」は、このページに見つかりません。名前が変わったか、消されています`);
     mod.scrollToLine(v, h.line);
     if (updateUrl) setAnchor(id, h.text);
+  };
+  /** 目次でドラッグした節を動かす */
+  const moveInToc = (line: number, before: number) => {
+    const v = viewRef.current;
+    if (!v || !mod) return;
+    mod.finishCell(v);
+    if (!mod.moveSection(v, line, before)) return;
+    const after = v.state.doc;
+    toast("見出しを中身ごと動かしました", {
+      label: "元に戻す",
+      run: () => (viewRef.current === v && v.state.doc.eq(after) ? mod.undoEdit(v, true) : toast("その後に本文が変わったので、ここからは戻せません。本文で Ctrl+Z を押してください")),
+    });
   };
   // 同じページ内の見出しリンク（/p/ID#見出し）をたどった時
   const anchorNow = useAnchor();
@@ -689,26 +704,19 @@ export function PageView({ id }: { id: string }) {
     <div class={"page-layout" + (split ? " is-split" : hasEvm ? " is-wide" : "")}>
       {content}
       {headings.length >= 2 && (
-        <nav id="page-toc" class={"toc" + (tocOpen ? " is-open" : "")} aria-label="目次">
-          <div class="toc-head">目次</div>
-          {headings.map((h, i) => (
-            <div key={i} class={`toc-item lv${h.level}`}>
-              <a
-                href={pageUrl(id, h.text)}
-                onClick={(e) => {
-                  e.preventDefault();
-                  goHeading(h.text);
-                  setTocOpen(false);
-                }}
-              >
-                {h.text}
-              </a>
-              <button class={"toc-copy" + (copied === `h${i}` ? " did" : "")} title="この見出しへのリンクをコピー（Teams やメールに貼るとこの位置で開きます）" onClick={() => void copyLink(`h${i}`, h.text)}>
-                <Icon name={copied === `h${i}` ? "done" : "link"} size={14} />
-              </button>
-            </div>
-          ))}
-        </nav>
+        <Toc
+          id={id}
+          headings={headings}
+          open={tocOpen}
+          copied={copied}
+          topLine={() => (viewRef.current && mod ? mod.topLine(viewRef.current) : 0)}
+          onGo={(h) => {
+            goHeading(h);
+            setTocOpen(false);
+          }}
+          onCopy={(key, h) => void copyLink(key, h)}
+          onMove={moveInToc}
+        />
       )}
     </div>
   );
