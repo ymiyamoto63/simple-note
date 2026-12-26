@@ -3,11 +3,8 @@ import { dayKey } from "../../note/calendar";
 import { navigate } from "../../kit/router";
 import { toast } from "../../kit/toast";
 import { createPage, people, state, TEMPLATE_FOLDER } from "../../store";
-import { DailySetup } from "./DailySetup";
-import { isDailyPrompt, isNoMeeting, splitMeetings } from "./domain/daily";
 import { lastMeeting, readRecap, recapBody } from "./domain/recap";
 import { firstFolder, FolderSelect } from "./FolderSelect";
-import { MeetingList } from "./MeetingList";
 
 /** Teams の会議の要約を貼って、議事録ページを作る。Microsoft には問い合わせない */
 export function RecapPaste() {
@@ -18,8 +15,6 @@ export function RecapPaste() {
   /** 自分で直した値。直していなければ、貼った文から読み取った値を使う */
   const [own, setOwn] = useState<{ name?: string; day?: string; folder?: string }>({});
   const recap = useMemo(() => readRecap(text, people()), [text]);
-  const daily = useMemo(() => splitMeetings(text, people()), [text]);
-  const nothing = isDailyPrompt(text) ? "これは Copilot に渡す文です。Copilot の答えをコピーしてから貼ってください。" : isNoMeeting(text) ? "議事録にする会議はありません。" : "";
   const pages = [...state.pages.values()].filter((p) => p.folder !== TEMPLATE_FOLDER);
 
   const name = own.name ?? recap.name;
@@ -42,8 +37,7 @@ export function RecapPaste() {
   return (
     <div class="home ask">
       <h1>Teamsの要約から議事録を作る</h1>
-      <p class="muted">Teams の会議の要約で「共有」→「メールで共有」を選び、できた下書きの本文をコピーして貼ります。何件もの会議を Copilot にまとめてもらった答えも、ここに貼ると会議ごとのページに分かれます。</p>
-      <DailySetup />
+      <p class="muted">Teams の会議の要約で「共有」→「メールで共有」を選び、できた下書きの本文をコピーして貼ります。</p>
       <textarea
         class="ask-input recap-input"
         value={text}
@@ -61,9 +55,7 @@ export function RecapPaste() {
           void paste(html, e.clipboardData?.getData("text/plain") ?? "");
         }}
       />
-      {nothing && <p role="alert">{nothing}</p>}
-      {!nothing && daily.meetings.length > 0 && <MeetingList key={text} digest={daily} pages={pages} />}
-      {text.trim() && !nothing && !daily.meetings.length && (
+      {text.trim() && (
         <section class="copilot-panel" aria-label="作るページ">
           <div class="copilot-row">
             <label class="copilot-field">

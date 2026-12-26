@@ -4,7 +4,7 @@ import { fenceScanner } from "../../../../shared/fence";
  * Microsoft 365 Copilot との連携（API は使えないので、クリップボード＋横に並べた Copilot の窓）。
  * - 右クリックのメニュー項目は「Copilotプロンプト」というページの `## 見出し` ごとに1つ。無ければ既定の項目
  * - 選ぶと、プロンプトに選択箇所を差し込んでクリップボードへ入れ、Copilot の窓を前に出す。利用者はそこで貼って送る
- * - 答えは、ページの「答えを取り込む」（panels.ts）で違いを見て本文に入れる
+ * - 答えは、利用者が本文に貼り付ける（書式は Markdown に直る）
  */
 
 export type CopilotPrompt = { label: string; template: string };

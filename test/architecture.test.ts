@@ -45,8 +45,7 @@ const FEATURE_USES: Record<string, string[]> = {
   home: ["page", "tasks", "transfer"],
   overview: ["copilot", "page", "tasks", "workspace"],
   page: ["copilot", "diagrams", "files", "history", "slides", "transfer", "workspace"],
-  search: ["copilot", "notices", "page"],
-  teams: ["copilot"],
+  search: ["notices", "page"],
   transfer: ["files"],
   workspace: ["page", "transfer"],
 };
@@ -55,7 +54,7 @@ const FEATURE_USES: Record<string, string[]> = {
 const STORE_DOORS = ["index", "jump", "search", "search.worker", "useStore", "remote/types"].map((f) => `src/store/${f}.ts`);
 
 /** サーバーの機能どうしで使ってよい相手。main・app は組み立て役、http・db・live は土台なので除く */
-const SERVER_USES: Record<string, string[]> = { accounts: ["ops"], ops: ["due"], pages: ["files"] };
+const SERVER_USES: Record<string, string[]> = { accounts: ["ops"], pages: ["files"] };
 
 /** 起動の時に読み込むと遅くなるもの。使う時に import() で読む */
 const LAZY = ["@codemirror/", "@lezer/", "mermaid", "fflate"];

@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { cleanAnswer, insertBelow, localLinks, losesLines, mergeParts, partsOf, replaceText } from "../src/features/copilot/domain/answer";
-import { askPrompt, digestPrompt, excerpt, isQuestion, pack, rank, wordsOf } from "../src/features/copilot/domain/material";
+import { cleanAnswer, localLinks } from "../src/features/copilot/domain/answer";
+import { digestPrompt, excerpt, pack } from "../src/features/copilot/domain/material";
 import { applyEntries, planMinutes, REVIEW, reviewPrompt } from "../src/features/copilot/domain/minutes";
 
 const now = new Date(2026, 11, 25);
 
-describe("答えの取り込み", () => {
+describe("答えの整え方", () => {
   it("本文に入れる所だけを取り出す", () => {
     expect(cleanAnswer("直しました。\n\n```markdown\n## 甲\n本文\n```\n\nほかにもあれば")).toBe("## 甲\n本文");
     expect(cleanAnswer("```\n本文\n```")).toBe("本文");
@@ -14,32 +14,6 @@ describe("答えの取り込み", () => {
     const code = "説明\n\n```ts\nconst a = 1;\n```";
     expect(cleanAnswer(code)).toBe(code);
     expect(cleanAnswer("````markdown\n前\n```ts\na\n```\n後\n````")).toBe("前\n```ts\na\n```\n後");
-  });
-
-  it("違いを1か所ずつ選べる。空行だけの違いは数えない", () => {
-    const before = "一行目\n\n二行目\n三行目\n四行目";
-    const after = "一行目を直した\n二行目\n三行目\n四行目\n五行目";
-    const parts = partsOf(before, after);
-    const ids = parts.flatMap((p) => ("same" in p ? [] : [p.id]));
-    expect(ids).toEqual([0, 1]);
-    expect(mergeParts(parts, () => false)).toBe(before);
-    expect(mergeParts(parts, (id) => id === 1)).toBe(`${before}\n五行目`);
-    expect(partsOf("a\n\nb", "a\nb").every((p) => "same" in p)).toBe(true);
-    expect(mergeParts(partsOf("a\n\nb", "a\nb"), () => true)).toBe("a\n\nb");
-  });
-
-  it("答えが途中で切れていて行が大きく減る所を見分ける", () => {
-    const lost = (a: string, b: string) => partsOf(a, b).flatMap((p) => ("same" in p ? [] : [losesLines(p)]));
-    expect(lost("a\nb\nc\nd", "a")).toEqual([true]);
-    expect(lost("a\nb", "a2\nb")).toEqual([false]);
-  });
-
-  it("同じ文が2つあれば、選んでいた方を直す。もう無ければ直さない", () => {
-    expect(replaceText("甲\n乙\n甲", "甲", 4, "丙")).toBe("甲\n乙\n丙");
-    expect(replaceText("乙", "甲", 0, "丙")).toBeNull();
-    expect(insertBelow("前\n甲の行\n後", "甲", 2, "足す")).toBe("前\n甲の行\n\n足す\n\n後");
-    expect(insertBelow("前\n", "", 0, "足す")).toBe("前\n\n足す\n");
-    expect(insertBelow("", "", 0, "足す")).toBe("足す\n");
   });
 
   it("ノートのページへの URL を、ページへのリンクに直す", () => {
@@ -63,47 +37,28 @@ describe("設計書のレビュー", () => {
   });
 });
 
-describe("ノートに質問する", () => {
-  it("質問から探す言葉を取り出す", () => {
-    const words = (q: string) => wordsOf(q).map((w) => w.text);
-    expect(words("本番のサーバー証明書を更新する手順は？")).toEqual(expect.arrayContaining(["本番", "サーバー", "証明書", "更新", "手順"]));
-    expect(words("障害対応手順はどこ")).toEqual(["障害対応手順", "障害", "対応", "手順"]);
-    expect(words("打ち合わせの API v2")).toEqual(["打ち合わせ", "API", "v2"]);
-    expect(words("あれはどう？")).toEqual([]);
-    expect(["証明書はどこ", "リリースの手順は？", "権限とは"].map(isQuestion)).toEqual([true, true, false]);
-    expect(["会議", "リリース手順", "議事録 12/25"].some(isQuestion)).toBe(false);
-  });
-
-  it("題名にある言葉と、珍しい言葉のあるページを上に出す", () => {
-    const pages = [..."abcdef"].map((id) => ({ id, title: id === "c" ? "証明書の更新" : "メモ" }));
-    const common = pages.map((p) => ({ id: p.id, score: 3 }));
-    expect(rank([{ text: "サーバー", weight: 1 }, { text: "証明書", weight: 1 }], [common, [{ id: "b", score: 3 }]], pages).slice(0, 2)).toEqual(["c", "b"]);
-    // 消えたページは出さない
-    expect(rank([{ text: "甲", weight: 1 }], [[{ id: "z", score: 3 }]], pages)).toEqual([]);
-  });
-
-  it("長いページは、言葉のある所を優先して字数に収める", () => {
+describe("近況をまとめる", () => {
+  it("長いページは、上から字数に収める", () => {
     const filler = Array.from({ length: 12 }, (_, i) => `## 章${i}\n${"あ".repeat(400)}`).join("\n\n");
     const body = `${filler}\n\n## 更新の手順\n証明書を差し替える\n\n${filler}`;
-    const e = excerpt(body, [{ text: "証明書", weight: 1 }], 1500);
+    const e = excerpt(body, 1500);
     expect(e.whole).toBe(false);
-    expect(e.text).toContain("## 更新の手順\n証明書を差し替える");
+    expect(e.text).toContain("## 章0\n");
     expect(e.text).toContain("（中略）");
     expect(e.text.length).toBeLessThanOrEqual(1500);
-    const one = excerpt("い".repeat(5000), [], 1500);
+    const one = excerpt("い".repeat(5000), 1500);
     expect(one.text.length).toBeGreaterThan(400);
     expect(one.text.length).toBeLessThanOrEqual(1500);
-    const packed = pack(Array.from({ length: 20 }, () => ({ body })), [], 8000);
+    const packed = pack(Array.from({ length: 20 }, () => ({ body })), 8000);
     expect(packed.reduce((n, m) => n + m.text.length, 0)).toBeLessThanOrEqual(8000);
     expect(packed.length).toBeGreaterThan(2);
   });
 
-  it("渡す文に、質問・材料・リンクが入る", () => {
+  it("渡す文に、材料・リンクが入る", () => {
     const m = { title: "手順", url: "https://note/p/1", updated: "2026/12/25", text: "差し替える" };
-    expect(askPrompt("更新は？", [m])).toContain("質問：更新は？");
-    expect(askPrompt("更新は？", [m])).toContain("### 資料1：手順\nリンク：https://note/p/1");
     const d = digestPrompt({ workspace: "開発", form: "weekly", days: 7, today: now, late: [{ text: "甲", page: "定例" }], tasks: [], open: [], decided: [], materials: [m] });
     expect(d).toContain("期限切れのやること：\n- 甲（定例）\n\n残っているやること：\n- なし");
+    expect(d).toContain("### 資料1：手順\nリンク：https://note/p/1");
     expect(d).toContain("2026年12月25日");
   });
 });

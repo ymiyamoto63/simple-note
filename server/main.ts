@@ -10,10 +10,9 @@ import { liveHub } from "./live.ts";
 import { adminAlert } from "./ops/alert.ts";
 import { backupThread } from "./ops/backup.ts";
 import { keepConsole, logConfig, logFile } from "./ops/log.ts";
+import { mailConfig, mailSender, publicOrigin } from "./ops/mail.ts";
 import { ALERT_STATE, inspect, type StatusConfig } from "./ops/status.ts";
 import { Db } from "./db.ts";
-import { mailConfig, mailSender } from "./due/mail.ts";
-import { dueNotifier, publicOrigin } from "./due/notify.ts";
 import { folderCopy } from "./export/folder-copy.ts";
 import { removeFile } from "./files/remove.ts";
 import { settingsText } from "./ops/settings.ts";
@@ -25,7 +24,6 @@ import { defaultHosts, ensureLocalCerts, loadCerts, type TlsFiles } from "./http
  *     http（PORT、既定 8080）は画面の表示を https へ転送し、API などは移行中の古い画面のために答え続ける。HTTPS=0 で http だけ
  *   - データは DATA_DIR（既定 /data）の notes.db と files/ だけ。バックアップはこのフォルダを丸ごと
  *   - 操作とエラーの記録を DATA_DIR/logs に残し、管理者のアドレスの設定があれば、困り事をメールで知らせる
- *   - チャネルのメールアドレスの設定があれば、やることの期限を営業日の朝にメールで知らせる
  */
 const env = process.env; // .env の「名前=」だけの行は空文字で届くので、既定の値は || で補う
 const PORT = Number(env.PORT || 8080);
@@ -67,12 +65,11 @@ const statusConfig: StatusConfig = {
   backupDir: keepDays > 0 ? BACKUP_DIR : null,
   keepDays,
   startedAt: Date.now(),
-  teamsDue: !!env.TEAMS_CHANNEL_MAIL,
   cert: () => tls && { until: +tls.notAfter, own: !!ownCert },
 };
 
 // 管理者のアドレスがあれば、困り事をメールで知らせる
-const adminMail = mailConfig(env, "ADMIN_MAIL");
+const adminMail = mailConfig(env);
 if (adminMail && "missing" in adminMail) console.warn(`管理者へのメールは送りません。.env の ${adminMail.missing} を書いてください`);
 const alert =
   adminMail && !("missing" in adminMail)
@@ -144,19 +141,6 @@ if (env.NOTE_EXPORT_DIR) {
   const copy = folderCopy(db, env.NOTE_EXPORT_DIR, DATA_DIR);
   every(5 * 60_000, "folder-copy", copy.run);
   console.info(`ノートと添付の書き出し: ${env.NOTE_EXPORT_DIR}（5分おき）`);
-}
-
-// Teams のチャネルのメールアドレスがあれば、営業日の朝にやることの期限を1通送る
-const mail = mailConfig(env);
-if (mail && "missing" in mail) console.warn(`期限の知らせは送りません。.env の ${mail.missing} を書いてください`);
-else if (mail) {
-  const hour = Number(env.TEAMS_DUE_HOUR || 9);
-  const origin = publicOrigin(env);
-  const notifier = dueNotifier(db, { hour, origin }, mailSender(mail));
-  every(10 * 60_000, "teams-due", async () => {
-    if (notifier.due()) await notifier.run();
-  });
-  console.info(`Teams への期限の知らせ: 営業日の ${hour} 時以降に1回、${mail.host}:${mail.port} から（リンク先 ${origin ?? "なし。TLS_HOSTS か PUBLIC_URL を設定してください"}）`);
 }
 
 const stop = () => {

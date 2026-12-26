@@ -13,7 +13,6 @@ import { autoColumns, basisOf, evmColumns, type EvmRow, type Issue, readEvm, rou
 import { hasRates } from "../../evm/domain/rates";
 import { evmTables, loggedRows, payOf, sheetOwner, workItems } from "../../evm/domain/timesheet";
 import { judgeColumns, type Judged } from "../../evm/domain/judge";
-import { toHours } from "../../evm/domain/toHours";
 import { pointsOf, recordChange, recordColumns } from "../../evm/domain/record";
 import { amount, calcCells, calcExport, calcExportHeads, calcHeads, basisInput, drawBand, loggedText, updateBand } from "../../evm/editor/evmView";
 import { payCell, payHead, payNote } from "../../evm/editor/payView";
@@ -581,7 +580,6 @@ export class TableWidget extends WidgetType {
             return;
           }
           if (act === "clearUsed" || act === "clearUnused") return clearHand(act);
-          if (act === "toHours") return changeToHours();
           if (act === "judge") {
             const moved = settle("[data-judge]");
             if (moved || !wrap.isConnected) return moved?.click();
@@ -684,18 +682,6 @@ export class TableWidget extends WidgetType {
         label: "元に戻す",
         run: () => (view.state.doc.eq(after) ? undo(view) : toast("その後に本文が変わったので、ここからは戻せません。本文で Ctrl+Z を押してください")),
       });
-    };
-    /** 人日などで書いてある表と、その下の推移の記録を、人時に直す */
-    const changeToHours = () => {
-      const moved = settle("[data-hours]");
-      if (moved || !wrap.isConnected) return moved?.click();
-      if (!evm || !costs) return;
-      const { doc } = view.state;
-      const { dayHours, monthDays } = costs.rates;
-      const lines = toHours(doc.toString().split("\n"), doc.lineAt(tableFrom(wrap)).number - 1, costs.rates);
-      const changes = [...lines].map(([i, insert]) => ({ from: doc.line(i + 1).from, to: doc.line(i + 1).to, insert }));
-      view.dispatch({ changes, userEvent: "input.table" });
-      toastUndo(`工数を人時に直しました（${evm.unit === "人月" ? `1人月 = ${monthDays}人日、` : ""}1人日 = ${dayHours}時間）`);
     };
     /** 今の PV・EV・AC を、表の下の「推移の記録」に書く */
     const recordNow = () => {

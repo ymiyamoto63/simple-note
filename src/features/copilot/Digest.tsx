@@ -43,7 +43,7 @@ export function Digest({ workspace, pages, tasks, open, decided, onClose }: Prop
       tasks: tasks.filter((t) => !late.includes(t)).map((t) => line(t.page, t.task.text)),
       open: open.map((x) => line(x.page, x.d.text)),
       decided: decided.filter((x) => isRecent.has(x.page.id)).map((x) => line(x.page, x.d.text)),
-      materials: toSources(pack(recent, [], budget)),
+      materials: toSources(pack(recent, budget)),
     });
   }, [workspace, form, days, recent, tasks, open, decided, budget]);
 

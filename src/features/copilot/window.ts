@@ -49,5 +49,5 @@ export async function handToCopilot(text: string, url?: string): Promise<boolean
 /** プロンプトを組み立ててクリップボードへ入れ、Copilot の窓を出す */
 export async function sendToCopilot(prompt: CopilotPrompt, vars: { selection: string; title: string }, url?: string) {
   const ok = await handToCopilot(fillPrompt(prompt.template, vars), url);
-  toast(ok ? `「${prompt.label}」をコピーしました。Copilot の入力欄に貼り付けて（Ctrl+V）送信してください。直した文章は、右上の … の「答えを取り込む」で違いを見て入れられます` : "クリップボードに入れられませんでした", undefined, ok ? 7000 : 3000);
+  toast(ok ? `「${prompt.label}」をコピーしました。Copilot の入力欄に貼り付けて（Ctrl+V）送信してください。返ってきた答えは、本文に貼り付けられます` : "クリップボードに入れられませんでした", undefined, ok ? 7000 : 3000);
 }

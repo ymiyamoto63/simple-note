@@ -7,14 +7,14 @@ import { seriesFolder } from "./domain/recap";
 export const firstFolder = (last: Page | null) => (last ? (last.folder ?? "") : MINUTES_FOLDER);
 
 /** 議事録の置き場所。今の値・前回と同じ所・会議の名前の所を先に、残りのワークスペースを後に並べる */
-export function FolderSelect({ value, onValue, meeting, last, label, caption }: { value: string; onValue: (folder: string) => void; meeting: string; last: Page | null; label?: string; caption?: string }) {
+export function FolderSelect({ value, onValue, meeting, last, caption }: { value: string; onValue: (folder: string) => void; meeting: string; last: Page | null; caption: string }) {
   const own = meeting.trim() ? [seriesFolder(meeting)] : [];
   const folders = new Set([value, firstFolder(last), MINUTES_FOLDER, ...own, ...workspaces().filter((ws) => ws !== TEMPLATE_FOLDER)]);
   folders.delete("");
   return (
     <label class="copilot-field">
       {caption}
-      <select aria-label={label} value={value} onChange={(e) => onValue(e.currentTarget.value)}>
+      <select value={value} onChange={(e) => onValue(e.currentTarget.value)}>
         {[...folders].map((f) => (
           <option key={f} value={f}>
             {f}

@@ -77,8 +77,6 @@ import { copilotPrompts, copilotUrl, openPromptPage } from "../copilot/promptPag
 
 /** 最近開いたページの、取り消しの記録（この画面を閉じるまで） */
 const undoStates = new Map<string, unknown>();
-/** 右クリックから最後に Copilot へ渡した部分（ページごと） */
-const lastSent = new Map<string, { part: string; from: number }>();
 const PagePanel = lazy(() => import("../copilot/PagePanel").then((m) => ({ default: m.PagePanel })));
 
 export function PageView({ id }: { id: string }) {
@@ -105,9 +103,7 @@ export function PageView({ id }: { id: string }) {
     const v = viewRef.current;
     const { from = 0, to = 0 } = v?.state.selection.main ?? {};
     const part = v?.state.sliceDoc(from, to).trim() ?? "";
-    // 答えを貼る時は、選び直していなければ、さっき渡した部分と比べる
-    const sent = kind === "answer" && !part ? lastSent.get(id) : undefined;
-    setCopilot({ kind, ...(sent && v?.state.doc.toString().includes(sent.part) ? sent : { part, from }), evm });
+    setCopilot({ kind, part, from, evm });
   };
   const visible = useVisible();
 
@@ -166,12 +162,7 @@ export function PageView({ id }: { id: string }) {
         title: () => state.pages.get(id)?.title ?? "",
         copilot: {
           prompts: copilotPrompts,
-          send: (prompt, vars) => {
-            const { from, empty } = view.state.selection.main;
-            if (empty) lastSent.delete(id);
-            else lastSent.set(id, { part: vars.selection.trim(), from });
-            void sendToCopilot(prompt, vars, copilotUrl());
-          },
+          send: (prompt, vars) => void sendToCopilot(prompt, vars, copilotUrl()),
           open: () => openCopilot(copilotUrl()),
           editPrompts: openPromptPage,
           start: startCopilot,
