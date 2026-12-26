@@ -5,6 +5,7 @@ import type { EvmTarget, PanelKind } from "../copilot/domain/panels";
 import { Backlinks } from "./Backlinks";
 import { ConflictPanel } from "./ConflictPanel";
 import { useEditor } from "./editorModule";
+import { PageInfo } from "./PageInfo";
 import { PageMenu } from "./PageMenu";
 import { FIRST_TEMPLATES } from "../templates/domain/firstTemplates";
 import { summaryPath } from "../../note/workspace";
@@ -22,6 +23,7 @@ import { findHeading, headingsOf } from "../../note/headings";
 import { copyText } from "../../kit/clipboard";
 import {
   createPage,
+  deletePage,
   pastBody,
   editPage,
   editorsOf,
@@ -95,6 +97,7 @@ export function PageView({ id }: { id: string }) {
   const [diagram, setDiagram] = useState<string | null>(null);
   const [image, setImage] = useState<{ url: string; alt: string; src: string; edit?: boolean } | null>(null);
   const [slides, setSlides] = useState(false);
+  const [info, setInfo] = useState(false);
   /** 前に見た時からの変更。at は次に見せる場所の番号 */
   const [changes, setChanges] = useState<{ count: number; added: number; removed: number; at: number } | null>(null);
   /** Copilot との受け渡し。part は選んだ部分（選んでいなければ空）、from はその位置 */
@@ -158,6 +161,7 @@ export function PageView({ id }: { id: string }) {
         pastBody: (day) => pastBody(id, day, () => viewRef.current === view && refreshEvm(view)),
         watchPage: subscribePage,
         openDiagram: setDiagram,
+        editInfo: () => setInfo(true),
         openPdf: (url, name) => setPdf({ url, name }),
         title: () => state.pages.get(id)?.title ?? "",
         copilot: {
@@ -379,6 +383,11 @@ export function PageView({ id }: { id: string }) {
     const now = state.pages.get(id);
     if (t && now && isBlankNote(now.body)) applyTemplate(t);
   };
+  /** 議事録は別の画面で作る。作ったばかりで何も書いていないこのページは、残さない */
+  const startRecap = () => {
+    navigate("/minutes", true);
+    if (state.mine.has(id) && page && !page.title.trim() && isBlankNote(page.body)) void deletePage(id);
+  };
   const isOwn = (name: string) => tpls.some((t) => templateName(t.title) === name);
   const applyTemplate = (t: { title: string; body: string }) => {
     if (!page) return;
@@ -427,7 +436,8 @@ export function PageView({ id }: { id: string }) {
     });
   };
 
-  const conflict = state.outbox.get(id)?.conflict;
+  const unsent = state.outbox.get(id);
+  const conflict = unsent?.conflict;
   const editors = editorsOf(id);
 
   const content = (
@@ -479,7 +489,7 @@ export function PageView({ id }: { id: string }) {
           onHistory={() => setShowHistory(true)}
           onFiles={() => setShowFiles(true)}
           onSlides={() => setSlides(true)}
-          onEditInfo={() => viewRef.current && mod?.editOkf(viewRef.current)}
+          onEditInfo={() => setInfo(true)}
           onPrint={() => void print()}
           onCopilot={(kind) => startCopilot(kind)}
         />
@@ -516,7 +526,7 @@ export function PageView({ id }: { id: string }) {
         }}
       />
       <LastEdit page={page} onClick={() => setShowHistory(true)} />
-      {conflict && <ConflictPanel id={id} mine={page.body} theirs={conflict.body} who={conflict.updatedBy} />}
+      {conflict && <ConflictPanel id={id} base={unsent.baseBody} mine={page.body} theirs={conflict.body} who={conflict.updatedBy} />}
       {copilot && mod && (
         <Suspense fallback={null}>
           <PagePanel
@@ -573,6 +583,9 @@ export function PageView({ id }: { id: string }) {
               {FIRST_TEMPLATES.filter((name) => !isOwn(name)).map((name) => (
                 <button key={name} onClick={() => void startDevTemplate(name)}>{name}</button>
               ))}
+              {!makingTemplate && (
+                <button onClick={startRecap}>Teamsの要約から議事録</button>
+              )}
               <button class="is-more" onClick={() => void loadDevTemplates().then(setDevTpls)}>
                 ほかのテンプレート…
               </button>
@@ -600,6 +613,22 @@ export function PageView({ id }: { id: string }) {
         />
       )}
       {slides && mod && <SlideView title={page.title} body={page.body} render={(text, done) => mod.renderRead(text, { pages: () => state.pages.values(), navigate: (path) => (setSlides(false), navigate(path)) }, { embeds: true, done })} onClose={() => setSlides(false)} />}
+      {info && mod && (
+        <PageInfo
+          body={page.body}
+          onClose={() => setInfo(false)}
+          onSource={() => {
+            setInfo(false);
+            // 小窓が閉じて、フォーカスが戻った後に移す
+            setTimeout(() => viewRef.current && mod.editOkfSource(viewRef.current));
+          }}
+          onSave={(rewrite) => {
+            setInfo(false);
+            const v = viewRef.current;
+            if (v) mod.rewriteDoc(v, rewrite(v.state.doc.toString()));
+          }}
+        />
+      )}
       {pdf && <PdfView {...pdf} onClose={() => setPdf(null)} />}
       {showFiles && <Attachments page={page} onClose={() => setShowFiles(false)} />}
       {showHistory && (

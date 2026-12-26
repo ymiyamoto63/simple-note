@@ -168,7 +168,7 @@ function groupsOf({ page, onCopyLink, onHistory, onFiles, onSlides, onEditInfo, 
       name: MANAGE,
       actions: [
         ...(DEMO ? [] : [{ label: "添付ファイル", keys: "file attachment てんぷ ファイル", run: onFiles }]),
-        { label: "ページ情報（OKF）", keys: "okf metadata メタデータ 状態 種類", run: onEditInfo },
+        { label: "ページ情報", keys: "OKF okf metadata メタデータ 状態 種類", run: onEditInfo },
         // 消す操作は、早打ちの Enter で動かないように検索欄へ出さない
         { main: true, label: "ゴミ箱へ移動", keys: null, danger: true, run: () => void removePage(id, () => {}) },
       ],

@@ -226,7 +226,13 @@ test("各人が週ごとに入れた時間の合計が、工数管理表の実�
   await expect(cell).toHaveValue("14");
   await expect(page.locator(".timesheet-sum")).toContainText("21時間");
 
+  // 今の進捗も、ここで直せる
+  const progress = book.getByLabel("基本設計 の今の進捗");
+  await progress.fill("45");
+  await progress.press("Enter");
+
   await book.getByRole("link", { name: title }).click();
+  await expect(page.locator(".cm-table td", { hasText: /^45%$/ })).toHaveCount(1);
   await expect(actual).toHaveText("2.5");
   await expect(actual).toHaveAttribute("title", /17\.5時間/);
   await expect(page.locator(".cm-evm-notes")).toContainText("各人の実績表の合計を使っています");

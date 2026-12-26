@@ -8,6 +8,13 @@ export function timeAgo(t: number) {
   return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`;
 }
 
+/** 日付と時刻。今年なら年は省く */
+export function dateTime(t: number) {
+  const d = new Date(t);
+  const year = d.getFullYear() === new Date().getFullYear() ? "" : `${d.getFullYear()}/`;
+  return `${year}${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
 /** 画面に出す名前。メールアドレスを名前にしている人は @ の前だけ出す */
 export const nameOf = (name: string) => name.replace(/@.*/s, "");
 

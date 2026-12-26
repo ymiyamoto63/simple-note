@@ -3,11 +3,11 @@ import { isUploading } from "../features/files/domain/uploads";
 import { errorText } from "../kit/errorText";
 import * as idb from "../kit/idb";
 import { nameOf } from "../kit/util";
-import { merge3 } from "../note/merge";
+import { joinParts, merge3, mergeParts, type Side } from "../note/merge";
 import { connected, remote } from "./connection";
 import { indexSoon } from "./indexing";
 import { sendKept } from "./kept";
-import { type SaveResult, ServerError } from "./remote/types";
+import { ServerError } from "./remote/types";
 import { removeDocs } from "./search";
 import { dropSeen } from "./seen";
 import { type OutboxItem, appToast, dropOutbox, emitPage, hasUnsent, notify, pageChanged, putOutbox, putPage, state, unsentWorkspaces } from "./state";
@@ -222,38 +222,45 @@ async function resolveConflict(item: OutboxItem, page: Page, theirs: Page) {
 }
 
 /**
- * 同じ行がぶつかった時の選択。どちらを選んでも負けた側も履歴に残る。
- * 「相手の版」を選んだ時は、自分の版を一度保存してから相手の版で上書きし、両方を履歴に残す。
+ * 同じ行がぶつかった所を、上から順に picks のとおりに選ぶ。ぶつかっていない所は、両方の変更を入れる。
+ * 相手の分を選んで自分の文が落ちる所があれば、自分の版を一度保存してから上書きし、両方を履歴に残す（相手の版はサーバーにもうある）。
  */
-export async function chooseVersion(id: string, which: "mine" | "theirs") {
+export async function settleConflict(id: string, picks: Side[]) {
   const item = state.outbox.get(id);
   const page = state.pages.get(id);
   if (!item?.conflict || !page) return;
   let theirs = item.conflict;
-  if (which === "mine") {
-    putOutbox({ id, baseEtag: theirs.etag, baseTitle: theirs.title, baseBody: theirs.body, baseFolder: theirs.folder, basePosition: theirs.position, rev: item.rev + 1 });
-    putPage({ ...page, ...mergePlace(item, page, theirs), etag: theirs.etag });
-    scheduleFlush(0);
-  } else {
-    let r: SaveResult | null = null;
+  const spots = (t: Page) => mergeParts(item.baseBody, page.body, t.body).filter((p) => !("ok" in p)).length;
+  const count = spots(theirs);
+  let saved: string | null = null;
+  if (picks.includes("theirs")) {
     try {
-      r = await connected().save(page, theirs.etag);
-      // 選んでいる間に、また書き換えられていたら新しい方に合わせる
+      let r = await connected().save(page, theirs.etag);
+      // 選んでいる間に、また書き換えられていたら新しい方に合わせる。ぶつかる所が変わっていたら選び直してもらう
       for (let i = 0; i < 3 && !r.ok; i++) {
         theirs = r.current ?? { ...theirs, etag: null };
+        if (spots(theirs) !== count) {
+          putOutbox({ ...item, conflict: theirs });
+          notify();
+          return appToast(`${nameOf(theirs.updatedBy)}さんがさらに書き換えました。もう一度選んでください`);
+        }
         r = await connected().save(page, theirs.etag);
       }
+      if (r.ok) saved = r.etag;
     } catch (e) {
       // 自分の版を履歴に残せないうちは、捨てずに選び直してもらう（大きすぎて受け付けられない時だけは残せない）
       if (!(e instanceof ServerError) || !e.refused) return appToast(`まだ選べませんでした。${errorText(e)}`);
     }
-    const back: Page = { ...theirs, etag: r && r.ok ? r.etag : theirs.etag };
-    putPage(back);
-    if (r && r.ok) putOutbox({ id, baseEtag: r.etag, baseTitle: page.title, baseBody: page.body, baseFolder: page.folder, basePosition: page.position, rev: 1, keep: true });
-    else dropOutbox(id);
-    emitPage(back, true);
-    indexSoon(back);
-    scheduleFlush(0);
   }
+  const body = joinParts(mergeParts(item.baseBody, page.body, theirs.body), picks);
+  const allTheirs = picks.length > 0 && picks.every((p) => p === "theirs");
+  const title = allTheirs || page.title === item.baseTitle ? theirs.title : page.title;
+  const next: Page = { ...page, title, body, ...mergePlace(item, page, theirs), etag: saved ?? theirs.etag };
+  const from = saved === null ? theirs : page;
+  putPage(next);
+  putOutbox({ id, baseEtag: next.etag, baseTitle: from.title, baseBody: from.body, baseFolder: from.folder, basePosition: from.position, rev: item.rev + 1, keep: true });
+  emitPage(next, true);
+  indexSoon(next);
+  scheduleFlush(0);
   notify();
 }

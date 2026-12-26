@@ -220,16 +220,30 @@ describe("他の人の変更との行き違い", () => {
     store.editPage(p.id, { body: "自分" });
     await vi.waitFor(() => expect(store.state.outbox.get(p.id)?.conflict).toBeTruthy(), { timeout: 4000 });
     down = true;
-    await store.chooseVersion(p.id, "theirs");
+    await store.settleConflict(p.id, ["theirs"]);
     expect(store.state.pages.get(p.id)!.body).toBe("自分");
     expect(store.state.outbox.get(p.id)?.conflict).toBeTruthy();
     // 選ぶまでの間に相手がさらに書いていたら、新しい方になる
     down = false;
     other(p.id, { body: "相手の続き" });
-    await store.chooseVersion(p.id, "theirs");
+    await store.settleConflict(p.id, ["theirs"]);
     await sent();
     expect(db.page(p.id)!.body).toBe("相手の続き");
     expect(db.versions(p.id).map((v) => db.version(p.id, v.id)!.body)).toContain("自分");
+  });
+
+  it("ぶつかった所ごとに選べて、ほかの行には両方の変更が入る", async () => {
+    const p = store.createPage({ title: "a", body: "1\n\n2\n\n3\n\n4\n\n5" });
+    await sent();
+    other(p.id, { title: "b", body: "1相手\n\n2相手\n\n3相手\n\n4\n\n5相手" });
+    store.editPage(p.id, { body: "1自分\n\n2自分\n\n3自分\n\n4自分\n\n5" });
+    await vi.waitFor(() => expect(store.state.outbox.get(p.id)?.conflict).toBeTruthy(), { timeout: 4000 });
+    await store.settleConflict(p.id, ["mine", "theirs", "both"]);
+    await sent();
+    expect(db.page(p.id)).toMatchObject({ title: "b", body: "1自分\n\n2相手\n\n3相手\n3自分\n\n4自分\n\n5相手" });
+    const past = db.versions(p.id).map((v) => db.version(p.id, v.id)!.body);
+    expect(past).toContain("1自分\n\n2自分\n\n3自分\n\n4自分\n\n5");
+    expect(past).toContain("1相手\n\n2相手\n\n3相手\n\n4\n\n5相手");
   });
 
   it("自動の書き換えだけがぶつかったら、選ばせずに相手の版を使い、こちらの版は履歴に残す", async () => {

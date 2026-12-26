@@ -31,16 +31,16 @@ test("別の行への編集は、選ばせずに両方とも残る", async ({ pa
 });
 
 for (const { pick, kept, lost } of [
-  { pick: "自分の版を使う", kept: "一行目は自分", lost: "一行目は相手" },
-  { pick: "相手さんの版を使う", kept: "一行目は相手", lost: "一行目は自分" },
+  { pick: "自分の行を残す", kept: "一行目は自分", lost: "一行目は相手" },
+  { pick: "相手さんの行を残す", kept: "一行目は相手", lost: "一行目は自分" },
 ]) {
   test(`同じ行がぶつかったら選んでもらい、「${pick}」を選んでも、もう片方は履歴に残る`, async ({ page, request }) => {
     const { id, connect } = await writeApart(page, request, "は自分", (b) => b.replace("一行目", "一行目は相手"));
     await connect();
     const panel = page.locator(".conflict");
     await expect(panel).toContainText("相手さんの変更と同じ行がぶつかりました");
-    await expect(panel.locator(".diff-add")).toContainText("一行目は自分");
-    await expect(panel.locator(".diff-del")).toContainText("一行目は相手");
+    await expect(panel.locator(".is-mine")).toContainText("一行目は自分");
+    await expect(panel.locator(".is-theirs")).toContainText("一行目は相手");
     // 選ぶまでは、相手の版を上書きしない
     expect(await bodyOf(request, id)).toContain("一行目は相手");
 

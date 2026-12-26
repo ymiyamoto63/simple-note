@@ -2,7 +2,7 @@ import { strFromU8 } from "fflate";
 import { describe, expect, it } from "vitest";
 import { parse as parseYaml } from "yaml";
 import { fileNameFor, parse } from "../shared/frontmatter";
-import { okfIndex, okfList, okfText, readOkf, toOkfFile } from "../shared/okf";
+import { okfIndex, okfList, okfText, readOkf, setOkf, toOkfFile } from "../shared/okf";
 import { bundle } from "../src/features/transfer/domain/bundle";
 import { headingsOf } from "../src/note/headings";
 
@@ -118,5 +118,28 @@ describe("OKF のメタデータ", () => {
     expect(index).toContain("\n* [API (v2)](%E9%96%8B%E7%99%BA/%E8%A8%AD%E8%A8%88/API%20%28v2%29.md) - 説明\n");
     expect(fileNameFor("LOG")).toBe("LOG_.md");
     expect(okfIndex([])).toContain("\n# ");
+  });
+});
+
+describe("画面の欄から書く", () => {
+  const yaml = (text: string) => parseYaml(text.split("---\n")[1] ?? "") as Record<string, unknown>;
+  it("無ければ先頭に足し、空にした項目は消し、何も無くなれば --- ごと消す", () => {
+    const made = setOkf("本文", [["type", "設計書"], ["status", ""], ["description", "1文"]]);
+    expect(made).toBe("---\ntype: 設計書\ndescription: 1文\n---\n本文");
+    expect(setOkf(made, [["type", ""], ["description", "1文"]])).toBe("---\ndescription: 1文\n---\n本文");
+    expect(setOkf(made, [["type", ""], ["description", ""]])).toBe("本文");
+    expect(setOkf("---\n議題\n---\n", [["type", ""]])).toBe("---\n議題\n---\n");
+  });
+  it("変えていない行と、欄に無い項目は、そのまま残す", () => {
+    const body = "---\ntype: '設計書' # メモ\ntags: [a, b]\nowner: 佐藤\nstatus: draft\n---\n本文";
+    expect(setOkf(body, [["type", "設計書"], ["status", "stable"], ["description", ""]])).toBe(body.replace("draft", "stable"));
+    expect(readOkf(setOkf("---\ntype: x\nowner: 佐藤\n---\n", [["type", ""]]))?.entries.map((e) => e.key)).toEqual(["type", "owner"]);
+  });
+  it("記号の入った文も、YAML として同じ文に読める", () => {
+    for (const text of ['「a」: b', "a # b", '"引用"', "[x]", "- a", "it's", "{a}", "*強調*", "a\\b", "100%"]) {
+      const next = setOkf("本文", [["description", text]]);
+      expect(yaml(next).description).toBe(text);
+      expect(okfText(readOkf(next), "description")).toBe(text);
+    }
   });
 });

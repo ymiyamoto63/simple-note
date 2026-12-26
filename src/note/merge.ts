@@ -5,13 +5,30 @@ export function merge3(base: string, mine: string, theirs: string): string | nul
   if (mine === theirs) return mine;
   if (base === theirs) return mine;
   if (base === mine) return theirs;
-  const regions = diff3Merge(mine.split("\n"), base.split("\n"), theirs.split("\n"), { excludeFalseConflicts: true });
-  const out: string[] = [];
-  for (const r of regions) {
-    if (r.conflict) return null;
-    out.push(...r.ok);
-  }
-  return out.join("\n");
+  const parts = mergeParts(base, mine, theirs);
+  return parts.every((p) => "ok" in p) ? joinParts(parts, []) : null;
+}
+
+/** 3-way merge の1区切り。mine と theirs は、同じ行がぶつかった所にそれぞれが書いた行 */
+export type MergePart = { ok: string[] } | { mine: string[]; theirs: string[] };
+/** ぶつかった所で、どちらの行を残すか */
+export type Side = "mine" | "theirs" | "both";
+
+/** ぶつかった所と、そうでない所（どちらの変更も入っている）に分ける */
+export function mergeParts(base: string, mine: string, theirs: string): MergePart[] {
+  return diff3Merge(mine.split("\n"), base.split("\n"), theirs.split("\n"), { excludeFalseConflicts: true }).map((r) => (r.conflict ? { mine: r.conflict.a, theirs: r.conflict.b } : { ok: r.ok ?? [] }));
+}
+
+/** ぶつかった所を、上から順に picks のとおりに選んで1つの本文にする。both は相手・自分の順に並べる */
+export function joinParts(parts: MergePart[], picks: Side[]): string {
+  let n = 0;
+  return parts
+    .flatMap((p) => {
+      if ("ok" in p) return p.ok;
+      const pick = picks[n++] ?? "mine";
+      return pick === "both" ? [...p.theirs, ...p.mine] : p[pick];
+    })
+    .join("\n");
 }
 
 export type DiffLine = { kind: "same" | "add" | "del"; text: string };
@@ -26,6 +43,23 @@ export function lineDiff(a: string, b: string): DiffLine[] {
     }
   }
   return out;
+}
+
+/** 差分のうち、変わった所から離れた行の並びをまとめる。around は変わった所の前後に残す行数 */
+export function foldSame(diff: DiffLine[], around = 2): { hidden: boolean; lines: DiffLine[] }[] {
+  const near = diff.map(() => false);
+  diff.forEach((d, i) => {
+    if (d.kind !== "same") near.fill(true, Math.max(0, i - around), i + around + 1);
+  });
+  const out: { hidden: boolean; lines: DiffLine[] }[] = [];
+  diff.forEach((d, i) => {
+    const hidden = !near[i];
+    const last = out[out.length - 1];
+    if (last?.hidden === hidden) last.lines.push(d);
+    else out.push({ hidden, lines: [d] });
+  });
+  // 1行だけなら、隠しても短くならない
+  return out.map((g) => (g.lines.length === 1 ? { ...g, hidden: false } : g));
 }
 
 /** 変わった場所1か所。line は新しい本文の行番号（1始まり）、lines が 0 なら消えただけ（line の前で消えた） */

@@ -111,6 +111,31 @@ const PENCIL = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stro
 
 const judgedKey = (j: Judged | null) => j && JSON.stringify([j.day, [...j.items]]);
 
+/**
+ * 横に長い表で、何の行かが分かる列（作業名など。番号の列はその次）を左に残す。続きのある側は端を薄くする。
+ * 残す列だけで画面の半分を超える時は、ほかの列が見えなくなるので残さない
+ */
+function keepName(wrap: HTMLElement, grid: HTMLElement, table: HTMLTableElement, col: number) {
+  // 狭い画面で、ほかの列の場所を残すために幅を抑える（styles.css）
+  if ((table.rows[0]?.cells.length ?? 0) >= 4) wrap.classList.add(`names-${col}`);
+  const check = () => {
+    if (!grid.clientWidth) return;
+    const name = table.querySelector<HTMLElement>(`thead [data-c="${col}"]`);
+    const room = grid.clientWidth;
+    const width = name?.offsetWidth ?? 0;
+    const long = table.offsetWidth > room + 1;
+    const keep = long && col < 3 && width <= room * 0.55;
+    for (let i = 0; i < 3; i++) wrap.classList.toggle(`keeps-${i}`, keep && i === col);
+    grid.style.scrollPaddingLeft = keep ? `${width}px` : "";
+    wrap.classList.toggle("is-scrolled", keep && !!name && grid.scrollLeft > (table.rows[0]?.cells[0] === name ? 0 : (table.rows[0]?.cells[0]?.offsetWidth ?? 0)));
+    wrap.classList.toggle("has-more", long && grid.scrollLeft + room < table.offsetWidth - 1);
+  };
+  grid.addEventListener("scroll", check, { passive: true });
+  const size = new ResizeObserver(check);
+  size.observe(grid);
+  size.observe(table);
+}
+
 export class TableWidget extends WidgetType {
   constructor(readonly source: string, readonly from: number, readonly to: number, readonly marks = "", readonly key = "", /** 工数管理表の基準日として書いてある文字 */ readonly basis: string | null = null, readonly judged: Judged | null = null, /** 推移の記録のもとになる、工数管理表の元の文字 */ readonly plan: string | null = null) {
     super();
@@ -353,6 +378,7 @@ export class TableWidget extends WidgetType {
     grid.className = "cm-table-grid";
     grid.append(table);
     wrap.append(tools, grid);
+    keepName(wrap, grid, table, evm ? evm.name : isNumberColumn(header[0]?.text ?? "") && ncol > 1 ? 1 : 0);
     if (editable) {
       tools.after(editTools);
       grid.append(adder("addCol", "右に列を追加"), adder("addRow", "下に行を追加"));
