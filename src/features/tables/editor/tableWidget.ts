@@ -17,12 +17,13 @@ import { toHours } from "../../evm/domain/toHours";
 import { pointsOf, recordChange, recordColumns } from "../../evm/domain/record";
 import { amount, calcCells, calcExport, calcExportHeads, calcHeads, basisInput, drawBand, loggedText, updateBand } from "../../evm/editor/evmView";
 import { payCell, payHead, payNote } from "../../evm/editor/payView";
+import { pastRows } from "../../evm/domain/past";
 import { forecast } from "../../evm/domain/forecast";
 import { drawTrend } from "../../evm/editor/trendView";
 import { isNumberColumn, readSchedule, scheduleColumns } from "../../schedule/domain/schedule";
 import { drawSchedule } from "../../schedule/editor/scheduleView";
 import { markTerms } from "../../glossary/editor/terms";
-import { setCell, splitRow } from "../domain/table";
+import { cellToText, setCell, splitRow } from "../domain/table";
 import { AGG_LABEL, AGG_ORDER, type AggKind, aggregate, aggregateAcross, columnInfo, filterRows, formatNum, nextAgg, parseFilter, sortRows } from "../domain/tableView";
 import { changeTable, finishCell, isEditingCell, lockColumn, openCell, placeTable, tableFrom } from "./tableEdit";
 
@@ -268,7 +269,10 @@ export class TableWidget extends WidgetType {
       const tables = evmTables(doc.toString());
       const nth = tables.findIndex((t) => t.line === doc.lineAt(tableFrom(wrap)).number - 1);
       const { rows: logged, lost } = loggedRows(workItems(tables), sheets.byTarget.get(env.pageId) ?? [], nth, basis.day);
-      const rows = readEvm(body.map((r) => r.src.map((c) => c.text)), evm, basis.day, rates, undefined, logged);
+      // 過ぎた基準日なら、進捗はその日の終わりの本文から
+      const past = basis.day < basisOf(null).day ? env.pastBody(basis.day) : null;
+      const was = past?.state === "ok" ? pastRows(tables, nth, past.body, rates) : null;
+      const rows = readEvm(was?.rows ?? body.map((r) => r.src.map((c) => c.text)), evm, basis.day, rates, undefined, logged);
       // 並べ替え・絞り込み・書き出しにも、集めた実績・引き継いだ担当・まとめの行の合計を使う
       body.forEach((r, i) => {
         r.cells = r.src.map((c) => c.text);
@@ -279,6 +283,7 @@ export class TableWidget extends WidgetType {
           while (r.cells.length <= c) r.cells.push("");
           r.cells[c] = text;
         };
+        if (was?.found.has(i)) for (const j of [evm.progress, evm.actual]) set(j, cellToText(was.rows[i]?.[j] ?? ""));
         if (row.whoFrom) set(evm.who, row.who);
         if (row.logged) set(evm.actual, String(round2(row.effort.ac)));
         if (row.group) for (const j of autoColumns(evm)) set(j, autoText(row, j));
@@ -286,7 +291,7 @@ export class TableWidget extends WidgetType {
       infos[evm.actual] = columnInfo(body.map((r) => r.cells), evm.actual);
       const names = new Map<string, number>();
       if (nth === 0) for (const e of lost) names.set(e.label, (names.get(e.label) ?? 0) + e.hours);
-      return { rates, rows, lost: [...names].map(([label, hours]) => ({ label, hours })), unread: sheets.sheets.filter((s) => s.bad).map((s) => s.who) };
+      return { rates, rows, past: past && { state: past.state, missing: was?.missing ?? [] }, was, lost: [...names].map(([label, hours]) => ({ label, hours })), unread: sheets.sheets.filter((s) => s.bad).map((s) => s.who) };
     };
     /** まとめの行に、下の作業から出す値。無ければ空 */
     const autoText = (row: EvmRow, j: number) => {
@@ -404,6 +409,16 @@ export class TableWidget extends WidgetType {
           td.textContent ||= "—"; // 押す所が分かるように
           td.title += `。書いてある「${written}」は使っていません。押すと消せます`;
         } else td.dataset.auto = "";
+      } else if (j === evm.progress && costs?.was?.found.has(i)) {
+        const then = (body[i]?.cells[j] ?? "").trim();
+        if (then === written) return;
+        // 計算に使った値を出し、直すのは今の値だと分かるように添える
+        td.textContent = then || "—";
+        const now = document.createElement("small");
+        now.className = "cm-past-now";
+        now.textContent = `今は ${written || "空"}`;
+        td.append(now);
+        td.title = `${dayKey(basis.day)} の時点の値です。押すと、今の値を直せます`;
       }
     };
     /** 「設計に作業を足す」の行。まとめの行の、最後の作業の下に出す */
@@ -450,6 +465,7 @@ export class TableWidget extends WidgetType {
             td.dataset.auto = "";
             if (cost?.kind === "task") {
               td.classList.add("is-calc");
+              if (costs?.was?.found.has(at)) td.textContent = (r.cells[j] ?? "").trim();
               td.textContent ||= "—";
               td.title = "各人が「自分の実績を入れる」から入れた時間の合計が出ます";
             }
@@ -556,7 +572,7 @@ export class TableWidget extends WidgetType {
       band = null;
       if (evm && costs) {
         const { list, effort, money } = shownCosts(shown);
-        const flags = { basis: basis.day, today: basisOf(null).day, basisBad: basis.bad, mixed: evm.mixed, unit: evm.unit, money: st.money, detail: st.detail, terms: st.terms, priced: hasRates(costs.rates), filtered: !!st.filter, canRecord: editable, lost: costs.lost, unread: costs.unread, judged: this.judged };
+        const flags = { basis: basis.day, today: basisOf(null).day, basisBad: basis.bad, mixed: evm.mixed, unit: evm.unit, money: st.money, detail: st.detail, terms: st.terms, priced: hasRates(costs.rates), filtered: !!st.filter, canRecord: editable, past: costs.past, lost: costs.lost, unread: costs.unread, judged: this.judged };
         if (basisBox && document.activeElement !== basisBox) basisBox.value = dayKey(basis.day);
         const next = drawBand({ ...flags, rows: list, total: st.money ? money : effort }, old ? null : basisBox, (act) => {
           if (act === "today") {
@@ -686,6 +702,8 @@ export class TableWidget extends WidgetType {
       const moved = settle("[data-record]");
       if (moved || !wrap.isConnected) return moved?.click();
       if (!evm || !costs) return;
+      const state = costs.past?.state;
+      if (state === "loading" || state === "failed") return toast(state === "loading" ? "その日の進捗を取り出しています。少し待って、もう一度押してください" : "その日の進捗を取り出せないので、記録していません。つながってから、もう一度押してください");
       const { doc } = view.state;
       const all = shownCosts(body);
       const priced = hasRates(costs.rates);
@@ -712,7 +730,7 @@ export class TableWidget extends WidgetType {
       planBtn.textContent = on ? "表に戻る" : "予定表";
       planBtn.title = on ? "" : "開始と終了の列を、横棒の予定表で見る（本文は変わりません）";
       if (!on) return;
-      const s = readSchedule(shown.map((r) => (costOf(r)?.kind === "group" ? r.cells.map((c, j) => (auto.has(j) ? "" : c)) : r.cells)), plan);
+      const s = readSchedule(shown.map((r) => (costOf(r)?.kind === "group" ? r.cells.map((c, j) => (auto.has(j) ? "" : c)) : r.cells.map((c, j) => (j === evm?.progress ? (r.src[j]?.text ?? "") : c)))), plan);
       if (s) chart = drawSchedule(s);
       else {
         chart = document.createElement("div");

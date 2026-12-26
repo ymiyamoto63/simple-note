@@ -142,6 +142,37 @@ describe("社内サーバー API", () => {
     expect(none.pages).toHaveLength(0);
   });
 
+  it("過ぎた時刻の本文を取り出せる。置き場所の移動や、使われなかった版には左右されない", async () => {
+    const { app, db } = setup();
+    const day = (n: number) => 1_700_000_000_000 + n * 86400_000;
+    let etag: string | null = null;
+    const save = (body: string, at: number, folder: string | null = null) => {
+      const r = db.save({ id: ID, title: "a", body, folder, pinned: false, createdAt: day(1) }, etag, "佐藤", at);
+      if (r.ok) etag = r.page.etag;
+    };
+    save("1日目", day(1));
+    save("3日目", day(3));
+    save("3日目", day(6), "開発"); // 移しただけ
+    db.addVersion(ID, "a", "使われなかった版", "鈴木", day(4));
+    const at = async (n: number) => (await (await app.request(`/api/pages/${ID}/at/${day(n)}`)).json()).body;
+    expect([await at(0), await at(2), await at(3), await at(5), await at(7)]).toEqual([null, "1日目", "3日目", "3日目", "3日目"]);
+    save("8日目", day(8), "開発");
+    expect([await at(2), await at(5), await at(7), await at(8)]).toEqual(["1日目", "3日目", "3日目", "8日目"]);
+    expect((await app.request(`/api/pages/${ID}/at/x`)).status).toBe(400);
+  });
+
+  it("前からある DB でも、過ぎた時刻の本文を取り出せる", () => {
+    const file = join(dir, "old.db");
+    const old = new Db(file);
+    old.save({ id: ID, title: "a", body: "前", folder: null, pinned: false, createdAt: 1000 }, null, "佐藤", 1000);
+    old.save({ id: ID, title: "a", body: "後", folder: null, pinned: false, createdAt: 1000 }, "1", "鈴木", 5000);
+    old.sql.exec("ALTER TABLE pages DROP COLUMN text_at; ALTER TABLE versions DROP COLUMN text_at; ALTER TABLE versions DROP COLUMN unused");
+    old.sql.close();
+    const db = new Db(file);
+    expect([db.bodyAt(ID, 500), db.bodyAt(ID, 3000), db.bodyAt(ID, 6000)]).toEqual([null, "前", "後"]);
+    db.sql.close();
+  });
+
   it("履歴は編集者が替わった時に控える。ゴミ箱から戻せる", async () => {
     const { app, put, db } = setup();
     const e1 = (await (await put(ID, { title: "a", body: "1", baseEtag: null })).json()).etag;

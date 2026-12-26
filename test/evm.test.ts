@@ -3,7 +3,8 @@ import type { Page } from "../shared/types";
 import { basisOf, basisText, type EvmRow, evmColumns, evmTable, isHandIssue, isOff, isMoneyIssue, levelOf, metrics, plannedShare, readEvm, round2, totalOf } from "../src/features/evm/domain/evm";
 import { buildRates, rateFor, ratesOf, readSheet, sameRank } from "../src/features/evm/domain/rates";
 import { isMoved, judgedAt, judgePrompt, putJudge, readAnswer, readBook } from "../src/features/evm/domain/judge";
-import type { Timesheets } from "../src/features/evm/domain/timesheet";
+import { evmTables, type Timesheets } from "../src/features/evm/domain/timesheet";
+import { pastRows } from "../src/features/evm/domain/past";
 import { forecast } from "../src/features/evm/domain/forecast";
 import { type Point, pointsOf, recordChange, recordColumns, recordedTable } from "../src/features/evm/domain/record";
 import { toHours } from "../src/features/evm/domain/toHours";
@@ -367,5 +368,27 @@ describe("推移の予測", () => {
     expect(recordedTable(body.join("\n"), 4)).toBe(one.join("\n"));
     expect(recordedTable(body.join("\n"), 11)).toContain("| 2 |");
     expect(recordedTable(body.join("\n"), 0)).toBeNull();
+  });
+});
+
+describe("過ぎた基準日の進捗", () => {
+  const table = (unit: string, rows: string[]) => [`| No | 作業 | 担当 | 開始 | 終了 | 計画工数(${unit}) | 実績工数(${unit}) | 進捗 |`, "|---|---|---|---|---|---|---|---|", ...rows].join("\n");
+  const now = table("人時", ["| 1 | 設計 | | | | | | |", "| 1.1 | 要件 | 佐藤 | 12/7 | 12/11 | 70 | 77 | 100% |", "| 1.2 | 追加分 | | 12/7 | 12/11 | 7 | | 40% |", "| 1.3 | 基本設計 | | 12/14 | 12/25 | 140 | 70 | 80% |"]);
+  it("名前で結び付け、進捗と手で書いた実績だけをその日の値にする。無い作業は今の値で、知らせる", () => {
+    const was = table("人日", ["| 1 | 設計 | | | | | | |", "| 1.1 | 要件 | 鈴木 | 12/1 | 12/2 | 5 | 4 | 50% |", "| 1.2 | 基本設計 | | 12/14 | 12/25 | 20 | | |"]);
+    const got = pastRows(evmTables(now), 0, was, rates);
+    expect(got.rows[1]).toEqual(["1.1", "要件", "佐藤", "12/7", "12/11", "70", "28", "50%"]); // 人日で書いてあった実績は、今の単位に
+    expect(got.rows[2][7]).toBe("40%");
+    expect(got.rows[3].slice(5)).toEqual(["140", "", ""]);
+    expect([[...got.found], got.missing]).toEqual([[1, 3], ["追加分"]]);
+  });
+  it("同じ名前の作業がほかの表にもあれば、同じ順番の表を見る", () => {
+    const two = `${table("人時", ["| 1 | 要件 | | 12/7 | 12/11 | 1 | | 10% |"])}\n\n${table("人時", ["| 1 | 要件 | | 12/7 | 12/11 | 1 | | 20% |"])}`;
+    expect(pastRows(evmTables(two), 1, two, rates).rows[0][7]).toBe("20%");
+  });
+  it("Copilot に渡す値にも使う", () => {
+    const sheets = { byTarget: new Map() } as unknown as Timesheets;
+    const book = readBook(now, 0, new Date(2026, 11, 11), { id: "p", title: "" }, rates, sheets, new Date(2026, 11, 25), now.replace("100%", "50%"));
+    expect(book?.rows[1].effort.ev).toBe(35);
   });
 });

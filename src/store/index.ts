@@ -20,6 +20,7 @@ export { backlinksOf, mentionsOf } from "./links";
 export { TEMPLATE_FOLDER } from "../../shared/tasks";
 export { templates, fillTemplate } from "./templates";
 export { pageFiles, removeFile, uploadFile } from "./files";
+export { pastBody } from "./pastBody";
 export { serverStatus, sendError, listVersions, versionContent } from "./server";
 export { signIn, register, signOut, saveProfile, saveAvatar, changePassword, members } from "./account";
 export { boot } from "./boot";

@@ -1,4 +1,5 @@
 import { type EvmRow, isHandIssue, isMoneyIssue, ISSUE_TEXT, type Issue, levelOf, type Logged, metrics, type Metrics, round2, type Sums } from "../domain/evm";
+import type { Past } from "../domain/past";
 import { isMoved, JUDGE_KEYS, type Judged, type Level } from "../domain/judge";
 import { TERM_EXAMPLE_TEXT, TERM_GROUPS, TERM_INTRO, type TermKey, termName, termTitle } from "../domain/terms";
 
@@ -110,6 +111,8 @@ export type Band = {
   lost: { label: string; hours: number }[];
   /** 実績表に読めない行のある人 */
   unread: string[];
+  /** 過ぎた基準日の時の、進捗の出どころ。missing は、その日の本文に見つからなかった作業 */
+  past: { state: Past["state"]; missing: string[] } | null;
   /** 本文に残してある、Copilot の評価 */
   judged: Judged | null;
 };
@@ -146,6 +149,13 @@ export function updateBand(band: HTMLElement, next: HTMLElement) {
   newHead.remove();
   band.append(...next.childNodes);
 }
+
+const PAST_TEXT: Record<Past["state"], string> = {
+  ok: "進捗と、手で書いた実績工数も、その日の値です（ページの履歴から）。計画の日付と工数は、今の表の値です",
+  none: "まだこのページが無かった日なので、進捗は、今の表の値で計算しています",
+  loading: "その日の進捗を取り出しています…（出ているのは、今の進捗での値です）",
+  failed: "その日の進捗を取り出せなかったので、今の表の値で計算しています。つながったら、日付を選び直してください",
+};
 
 /** 総合の評価と、いつの評価か */
 function drawJudged({ day, items }: Judged, m: Metrics) {
@@ -227,13 +237,15 @@ export function drawBand(b: Band, input: HTMLInputElement | null, act: (a: BandA
   if (b.terms) root.append(drawTerms(m, b.money));
 
   const notes: [text: string, rows: string[], clear?: BandAction][] = [];
-  if (!isToday) notes.push([`PV と実績表の時間は、${b.basis.getFullYear()}/${b.basis.getMonth() + 1}/${b.basis.getDate()} までの分です。進捗は、その日の値ではなく、今の表の値で計算しています`, []]);
+  const day = `${b.basis.getFullYear()}/${b.basis.getMonth() + 1}/${b.basis.getDate()}`;
+  if (!isToday) notes.push([`PV と実績表の時間は、${day} までの分です。${b.past ? PAST_TEXT[b.past.state] : "進捗は、今の表の値です"}`, []]);
+  if (b.past?.missing.length) notes.push([`${day} の本文に同じ名前の作業が無いので、今の進捗で計算しています`, b.past.missing]);
   if (b.basisBad) notes.push(["基準日を日付として読めないので、今日で計算しています", []]);
   if (b.mixed) notes.push([`計画工数と実績工数の単位が違います（どちらも${b.unit}として計算）`, []]);
   for (const issue of Object.keys(ISSUE_TEXT) as Issue[]) {
     if (isMoneyIssue(issue) && !b.money) continue;
     const names = b.rows.filter((r) => r.issues.includes(issue)).map((r) => r.name);
-    if (names.length) notes.push([ISSUE_TEXT[issue], names, isHandIssue(issue) && b.canRecord ? (issue === "handUsed" ? "clearUsed" : "clearUnused") : undefined]);
+    if (names.length) notes.push([ISSUE_TEXT[issue], names, isHandIssue(issue) && b.canRecord && b.past?.state !== "ok" ? (issue === "handUsed" ? "clearUsed" : "clearUnused") : undefined]);
   }
   if (b.lost.length) notes.push(["作業の名前が変わって行き先の無い実績があり、合計に入れていません。「自分の実績を入れる」の画面で付け直せます", b.lost.map((x) => `${x.label} ${num(x.hours, 2)}時間`)]);
   if (b.unread.length) notes.push(["実績表に、週・工数管理表・作業・時間のどれかを読めない行があり、合計に入れていません", b.unread]);

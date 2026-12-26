@@ -2,6 +2,7 @@ import { type EditorState, Facet } from "@codemirror/state";
 import type { Page } from "../../shared/types";
 import type { EvmTarget, PanelKind } from "../features/copilot/domain/panels";
 import type { CopilotPrompt } from "../features/copilot/domain/prompts";
+import type { Past } from "../features/evm/domain/past";
 import type { Rates } from "../features/evm/domain/rates";
 import type { Timesheets } from "../features/evm/domain/timesheet";
 import type { Glossary } from "../features/glossary/domain/glossary";
@@ -27,6 +28,8 @@ export type EditorEnv = {
   rates: () => Rates;
   /** 今の全員の実績表 */
   timesheets: () => Timesheets;
+  /** このページの、過ぎた日の終わりの本文。取りに行っている間は loading を返し、届いたら工数管理表を描き直す */
+  pastBody: (day: Date) => Past;
   /** ほかのページが変わったら知らせる（差し込みの描き直し） */
   watchPage: (id: string, fn: () => void) => () => void;
   /** 画像を大きく出す。src は本文に書いてある URL */

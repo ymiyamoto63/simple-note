@@ -113,6 +113,11 @@ export function pageRoutes(app: App, db: Db, hub: Hub, dataDir: string) {
     if (typeof b.title !== "string" || typeof b.body !== "string") return c.json({ error: "bad request" }, 400);
     return db.addVersion(c.req.param("id"), b.title.slice(0, 300), b.body, who(c)) ? c.body(null, 204) : c.json({ error: "not found" }, 404);
   });
+  // その時刻の本文。まだページが無かった時は null
+  app.get("/api/pages/:id/at/:time", (c) => {
+    const at = Number(c.req.param("time"));
+    return Number.isFinite(at) ? c.json({ body: db.bodyAt(c.req.param("id"), at) }) : c.json({ error: "bad request" }, 400);
+  });
   app.get("/api/pages/:id/versions/:vid", (c) => {
     const v = db.version(c.req.param("id"), c.req.param("vid"));
     return v ? c.json(v) : c.json({ error: "not found" }, 404);

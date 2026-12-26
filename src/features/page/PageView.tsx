@@ -22,6 +22,7 @@ import { findHeading, headingsOf } from "../../note/headings";
 import { copyText } from "../../kit/clipboard";
 import {
   createPage,
+  pastBody,
   editPage,
   editorsOf,
   loadToggles,
@@ -131,7 +132,7 @@ export function PageView({ id }: { id: string }) {
   useEffect(() => {
     const p = state.pages.get(id);
     if (!p || !host.current || !mod) return;
-    const { createEditor, applyRemoteDoc, loadToggleState } = mod;
+    const { createEditor, applyRemoteDoc, loadToggleState, refreshEvm } = mod;
     touchRecent(id);
     let toggles: SavedToggles = {};
     let lastTyped = 0;
@@ -158,6 +159,7 @@ export function PageView({ id }: { id: string }) {
         glossary: () => glossaryOf(state.pages.values(), TEMPLATE_FOLDER),
         rates: () => ratesOf(state.pages.values(), TEMPLATE_FOLDER),
         timesheets: () => timesheetsOf(state.pages.values(), TEMPLATE_FOLDER),
+        pastBody: (day) => pastBody(id, day, () => viewRef.current === view && refreshEvm(view)),
         watchPage: subscribePage,
         openDiagram: setDiagram,
         openPdf: (url, name) => setPdf({ url, name }),

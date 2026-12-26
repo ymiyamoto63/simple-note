@@ -430,3 +430,51 @@ test("推移のグラフに、完了の見込みまでの予測が点線で出�
   await expect(ahead).toHaveCount(0);
   await expect(trend.locator(".cm-trend-line")).toHaveCount(3);
 });
+
+test("過ぎた基準日では、その日に入っていた進捗で計算する", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.addInitScript("window.open = () => null");
+  await login(page);
+  const now = TABLE.slice(TABLE.indexOf("|")).replaceAll("人日", "人時");
+  await write(page, uniqueTitle("過去の進捗"), now);
+  // 履歴に残る時刻は変えられないので、サーバーの答えを差し替える
+  let answer: { status: number; body: string } = { status: 200, body: JSON.stringify({ body: now.replace("80%", "30%").replace("| 2.1 | 実装 |", "| 2.1 | 別の名前 |") }) };
+  const asked: string[] = [];
+  await page.route("**/api/pages/*/at/*", (route) => {
+    asked.push(route.request().url());
+    return route.fulfill({ status: answer.status, contentType: "application/json", body: answer.body });
+  });
+  const before = await saved(page);
+  const band = page.locator(".cm-evm");
+  const spi = band.locator(".cm-evm-tile b").first();
+  await band.getByLabel("基準日").fill("2026-12-18");
+  await expect(spi).toHaveText("1.10"); // EV は 10 + 20×30% + 30×20%、PV は 10 + 20×5/10
+  const progress = page.locator('.is-evm .cm-table [data-r="3"][data-c="7"]');
+  await expect(progress).toHaveText("30%今は 80%");
+  await expect(band.locator(".cm-evm-notes")).toContainText("その日の値です（ページの履歴から）");
+  await expect(band.locator(".cm-evm-notes")).toContainText("同じ名前の作業が無いので、今の進捗で計算しています：実装");
+  expect(asked.at(-1)).toContain(String(await page.evaluate("+new Date(2026, 11, 19) - 1")));
+
+  // Copilot にも同じ値を渡す
+  await band.getByRole("button", { name: "Copilotで評価" }).click();
+  await page.getByRole("button", { name: "コピーして Copilot を開く" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "コピーしました" })).toBeVisible();
+  expect(await page.evaluate<string>("navigator.clipboard.readText()")).toMatch(/\| SPI \| 1\.10 \|/);
+
+  // 押すと、直すのは今の値
+  await progress.click();
+  await expect(page.locator(".cm-cell-input")).toHaveValue("80%");
+  await page.keyboard.press("Escape");
+  expect(await saved(page)).toBe(before);
+
+  // 取り出せない日は今の値で出し、記録はしない
+  answer = { status: 500, body: "{}" };
+  await band.getByLabel("基準日").fill("2026-12-17");
+  await expect(band.locator(".cm-evm-notes")).toContainText("取り出せなかったので");
+  await band.getByRole("button", { name: "この時点を記録" }).click();
+  await expect(page.locator(".toast")).toContainText("記録していません");
+  expect(await saved(page)).toBe(before);
+
+  await band.getByRole("button", { name: "今日に戻す" }).click();
+  await expect(progress).toHaveText("80%");
+});
