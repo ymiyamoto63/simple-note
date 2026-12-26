@@ -28,7 +28,11 @@ export default defineConfig({
     trace: "retain-on-failure",
     screenshot: screenshotMode,
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  projects: [
+    { name: "chromium", testIgnore: "**/speed.e2e.ts", use: { ...devices["Desktop Chrome"] } },
+    // 速さは、ほかのテストが終わって機械が空いてから測る。記録を取ると遅くなるので取らない
+    { name: "speed", testMatch: "**/speed.e2e.ts", dependencies: ["chromium"], use: { ...devices["Desktop Chrome"], trace: "off" } },
+  ],
   webServer: {
     command: "node e2e/server.ts",
     url: `http://127.0.0.1:${PORT}/api/health`,

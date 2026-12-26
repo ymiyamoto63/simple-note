@@ -17,7 +17,9 @@ import { watchAction } from "./watch";
 import { confirmRemove } from "../../kit/confirmRemove";
 import { toast } from "../../kit/toast";
 import { useDone } from "../../kit/useDone";
-import { isMac, isTypingTarget } from "../../kit/util";
+import { combo, isMac, isTypingTarget } from "../../kit/util";
+import { follow as followPage, type Opened } from "./domain/autoOpen";
+import { shortTitles } from "./domain/shortTitle";
 import { NameInput } from "./NameInput";
 import { NotebookDialog } from "./NotebookDialog";
 import { WsMenu, type WsMenuAt, type WsMenuItem } from "./WsMenu";
@@ -46,14 +48,15 @@ const isDeleteKey = (e: KeyboardEvent) =>
   !e.isComposing && !e.repeat && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && (e.key === "Delete" || (isMac && e.key === "Backspace"));
 
 // 開いているワークスペースは見え方の話なので、この端末にだけ覚える
-const loadOpen = () => {
+const loadSet = (key: string): ReadonlySet<string> => {
   try {
-    return new Set<string>(JSON.parse(localStorage.getItem("ws-open") ?? "[]"));
+    return new Set<string>(JSON.parse(localStorage.getItem(key) ?? "[]"));
   } catch {
     return new Set<string>();
   }
 };
-const saveOpen = (s: Set<string>) => localStorage.setItem("ws-open", JSON.stringify([...s]));
+/** ページを開いたために自動で開いた物。ほかのページへ移ったら閉じる */
+const AUTO_KEY = "ws-auto";
 
 /**
  * 左メニューのワークスペース。ディレクトリのように入れ子で並べ、ページをドラッグで移せる。
@@ -68,7 +71,16 @@ export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId
   const bookNode = book ? find(tree.roots, book) : undefined;
   /** 左メニューの一番上に並べる物。ノートブックを見ている間は、その中身だけ */
   const roots = book ? (bookNode?.children ?? []) : tree.roots;
-  const [open, setOpen] = useState(loadOpen);
+  const [{ open }, setOpened] = useState<Opened>(() => ({ open: loadSet("ws-open"), auto: loadSet(AUTO_KEY) }));
+  const changeOpened = (change: (now: Opened) => Opened) =>
+    setOpened((now) => {
+      const next = change(now);
+      localStorage.setItem("ws-open", JSON.stringify([...next.open]));
+      localStorage.setItem(AUTO_KEY, JSON.stringify([...next.auto]));
+      return next;
+    });
+  /** 自分で開く。ほかのページへ移っても閉じない */
+  const openByHand = (paths: string[]) => changeOpened((now) => ({ open: new Set([...now.open, ...paths]), auto: new Set([...now.auto].filter((p) => !paths.includes(p))) }));
   const [more, setMore] = useState(new Set<string>());
   const [renaming, setRenaming] = useState<string | null>(null);
   /** 一番上の段に作る名前の欄を出す所。押したボタンのそばに出す */
@@ -102,21 +114,17 @@ export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId
   }, [book]);
 
   const current = currentId ? state.pages.get(currentId) : undefined;
-  // 開いたページのワークスペースは自動で開く
+  // 開いたページのワークスペースは自動で開き、前に自動で開いた所は閉じる
   useEffect(() => {
-    const need = current ? (current.folder ? ancestors(current.folder) : [LOOSE]) : [];
-    if (need.every((p) => open.has(p))) return;
-    const next = new Set([...open, ...need]);
-    setOpen(next);
-    saveOpen(next);
+    if (!current) return;
+    const need = current.folder ? ancestors(current.folder) : [LOOSE];
+    changeOpened((now) => followPage(now, need, picked === currentId));
   }, [currentId, current?.folder]);
 
   const toggle = (path: string) => {
-    const next = new Set(open);
-    if (next.has(path)) next.delete(path);
-    else next.add(path);
-    setOpen(next);
-    saveOpen(next);
+    if (!open.has(path)) return openByHand([path]);
+    const without = (s: ReadonlySet<string>) => new Set([...s].filter((p) => p !== path));
+    changeOpened((now) => ({ open: without(now.open), auto: without(now.auto) }));
   };
 
   /** 中に作るワークスペースの名前の欄を出す。閉じた中にあっても見えるように、親まで開く */
@@ -125,11 +133,7 @@ export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId
     if (parent === now) return setAdding("head");
     if (now && !isUnder(parent, now)) showNotebook(null);
     setAddingIn(parent);
-    setOpen((now) => {
-      const next = new Set([...now, ...ancestors(parent)]);
-      saveOpen(next);
-      return next;
-    });
+    openByHand(ancestors(parent));
   };
 
   // 検索欄（Ctrl+K）からも追加できる。左メニューを隠していれば出す
@@ -169,11 +173,9 @@ export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId
 
   /** 開いている印を、新しい名前に付け替える */
   const follow = (from: string, to: string) => {
-    const next = new Set([...open].map((p) => movedFolder(p, from, to) ?? p));
-    for (const a of ancestors(parentOf(to))) next.add(a);
-    if (open.has(from)) next.add(to);
-    setOpen(next);
-    saveOpen(next);
+    const moved = (s: ReadonlySet<string>) => new Set([...s].map((p) => movedFolder(p, from, to) ?? p));
+    changeOpened((now) => ({ open: moved(now.open), auto: moved(now.auto) }));
+    openByHand(ancestors(parentOf(to)));
     if (book === from) showNotebook(to);
   };
 
@@ -212,11 +214,8 @@ export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId
     const text = empty ? "中にページはありません。" : "中のページと子ワークスペースは残り、一段上へ移ります。";
     if (!(await confirmRemove({ title: `${kindOf(ws)}「${ws}」を削除しますか？`, text, ok: "削除" }))) return;
     const n = deleteWorkspace(ws);
-    setOpen((now) => {
-      const next = new Set([...now].filter((p) => p !== ws && !p.startsWith(ws + "/")));
-      saveOpen(next);
-      return next;
-    });
+    const without = (s: ReadonlySet<string>) => new Set([...s].filter((p) => !isUnder(p, ws)));
+    changeOpened((now) => ({ open: without(now.open), auto: without(now.auto) }));
     toast(n ? `「${ws}」を削除し、${n}ページを移しました` : `「${ws}」を削除しました`);
   };
 
@@ -242,11 +241,7 @@ export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId
     setTimeout(() => setDrag(what));
   };
 
-  const expand = (folder: string | null) => {
-    const next = new Set([...open, ...(folder ? ancestors(folder) : [LOOSE])]);
-    setOpen(next);
-    saveOpen(next);
-  };
+  const expand = (folder: string | null) => openByHand(folder ? ancestors(folder) : [LOOSE]);
 
   const togglePageSelection = (id: string) => {
     setPicked(null);
@@ -321,13 +316,9 @@ export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId
     const copies = copyPages([...clipboard], pasteDestination);
     const destination = pasteDestination ? `「${pasteDestination}」` : "未分類";
     if (copies.length) {
-      const next = new Set(open);
-      if (pasteDestination) for (const a of ancestors(pasteDestination)) next.add(a);
-      else next.add(LOOSE);
-      setOpen(next);
-      saveOpen(next);
+      expand(pasteDestination);
       flashWorkspace(pasteDestination);
-      toast(`${copies.length}ページを${destination}へペーストしました`);
+      toast(`${copies.length}ページを${destination}へ貼り付けました`);
     }
   };
 
@@ -462,6 +453,7 @@ export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId
 
   const pageLinks = (key: string, pages: Page[]) => {
     const shown = more.has(key) ? pages : pages.slice(0, SHOW);
+    const names = shortTitles(pages);
     return (
       <>
         {shown.map((p) => (
@@ -504,9 +496,10 @@ export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId
                 e.preventDefault();
                 void (selected.has(p.id) ? removeSelected() : removeOne(p.id));
               }}
-              title={`${isMac ? "⌘" : "Ctrl"}+クリックで複数選択、Delete キーで削除`}
+              aria-label={p.title || "無題"}
+              title={`${p.title || "無題"}\n${combo("クリック")}で複数選択、Delete キーで削除`}
             >
-              {p.title || "無題"}
+              {names.get(p.id) || "無題"}
             </a>
             <button class="ws-act" title="ページを削除" aria-label={`「${p.title || "無題"}」を削除`} onClick={() => void removeOne(p.id)}>
               <Icon name="trash" size={14} />
@@ -652,7 +645,7 @@ export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId
         </button>
         <div class="side-head-actions">
           {clipboard.size > 0 && (
-            <button class="ws-text-act" title={`選択したペースト先へ貼り付け（${isMac ? "⌘" : "Ctrl"}+V）`} aria-label="ペースト先へ貼り付け" onClick={pasteCopied}>ペースト</button>
+            <button class="ws-text-act" title={`選択した所へ貼り付け（${combo("V")}）`} aria-label="貼り付け先へ貼り付け" onClick={pasteCopied}>貼り付け</button>
           )}
           {book && (
             <button
@@ -693,14 +686,14 @@ export function Sidebar({ currentId, onNavigate, onShow, onResize }: { currentId
           >
             移動
           </button>
-          <button class="ws-text-act" title={`選択したページをコピー（${isMac ? "⌘" : "Ctrl"}+C）`} aria-label="選択したページをコピー" onClick={copySelected}>{copied === "selected" ? <Icon name="done" size={14} /> : "コピー"}</button>
+          <button class="ws-text-act" title={`選択したページをコピー（${combo("C")}）`} aria-label="選択したページをコピー" onClick={copySelected}>{copied === "selected" ? <Icon name="done" size={14} /> : "コピー"}</button>
           <button class="ws-text-act danger" aria-label="選択したページを削除" onClick={() => void removeSelected()}>削除</button>
           <button class="ws-text-act" aria-label="選択をやめる" onClick={() => setSelected(new Set())}>解除</button>
         </div>
       )}
       {clipboard.size > 0 && (
         <div class="ws-paste-bar">
-          ペースト先: {pasteDestination ? pasteDestination : "未分類"}
+          貼り付け先: {pasteDestination ? pasteDestination : "未分類"}
           <button
             type="button"
             title="選択を解除"

@@ -107,7 +107,7 @@ test("ダークモードに切り替えると、図や検索パネルも暗く�
   const node = page.locator(".cm-mermaid svg .node rect").first();
   const white = "rgb(255, 255, 255)";
   const dark = "rgb(25, 26, 29)";
-  const lightNode = "rgb(240, 241, 254)"; // Mermaid の明るいテーマの箱の色
+  const lightNode = "rgb(255, 244, 227)"; // 明るい配色の --accent-soft
   await expect(node).toHaveCSS("fill", lightNode);
   await expect(body).toHaveCSS("background-color", white);
   await page.keyboard.press("Control+f");

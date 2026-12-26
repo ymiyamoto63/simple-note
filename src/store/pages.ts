@@ -91,7 +91,7 @@ export function createPage(init: Partial<Pick<Page, "id" | "title" | "body" | "f
   return p;
 }
 
-/** 複数ページを複製して、指定ディレクトリへペーストする。元ページは変更しない */
+/** 複数ページを複製して、指定ディレクトリへ貼り付けする。元ページは変更しない */
 export function copyPages(ids: Iterable<string>, folder: string | null): Page[] {
   const copies: Page[] = [];
   for (const id of ids) {

@@ -18,7 +18,7 @@ import { askNotes } from "../copilot/askNotes";
 import { isQuestion } from "../copilot/domain/material";
 import { currentFolder, newPage } from "../page/newPage";
 import { noticeJump, noticeText } from "../notices/notice";
-import { modKey, nameOf, timeAgo } from "../../kit/util";
+import { combo, nameOf, timeAgo } from "../../kit/util";
 
 type Item =
   | { kind: "create"; title: string; folder: string | null }
@@ -217,7 +217,7 @@ export function Palette({ onClose }: { onClose: () => void }) {
                         新規作成：<b>{item.title}</b>
                         {item.folder && <span class="pi-folder">{item.folder}</span>}
                       </span>
-                      <kbd>{i === sel ? "Enter" : `${modKey}Enter`}</kbd>
+                      <kbd>{i === sel ? "Enter" : combo("Enter")}</kbd>
                     </>
                   ) : item.kind === "ask" ? (
                     <>
@@ -267,7 +267,7 @@ export function Palette({ onClose }: { onClose: () => void }) {
             <kbd>Enter</kbd> 開く
           </span>
           <span>
-            <kbd>{modKey}Enter</kbd> この名前で新規作成
+            <kbd>{combo("Enter")}</kbd> この名前で新規作成
           </span>
           <span>
             <kbd>Esc</kbd> 閉じる

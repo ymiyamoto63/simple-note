@@ -160,8 +160,9 @@ function drawJudged({ day, items }: Judged, m: Metrics) {
 /** input が null なら、基準日の欄を除いて作る（updateBand で今の帯に入れる分） */
 export function drawBand(b: Band, input: HTMLInputElement | null, act: (a: BandAction) => void): HTMLElement {
   const root = tag("div", "cm-evm");
-  const button = (label: string, a: BandAction, title = "") => {
-    const e = tag("button", "", label) as HTMLButtonElement;
+  // is-extra は、狭い画面では「ほかの操作」を押すまで隠す
+  const button = (label: string, a: BandAction, title = "", cls = "") => {
+    const e = tag("button", cls, label) as HTMLButtonElement;
     e.type = "button";
     e.title = title;
     e.onclick = () => act(a);
@@ -185,25 +186,30 @@ export function drawBand(b: Band, input: HTMLInputElement | null, act: (a: BandA
   seg.append(effort, money);
   head.append(tag("span", "cm-evm-unit", `単位：${b.money ? "万円" : b.unit}`));
   if (!b.money && b.unit !== "人時" && !b.mixed && b.canRecord) {
-    const hours = button("人時に直す", "toHours", "計画工数と実績工数の値を時間に掛け直して、見出しも書き換える（推移の記録も一緒に）");
+    const hours = button("人時に直す", "toHours", "計画工数と実績工数の値を時間に掛け直して、見出しも書き換える（推移の記録も一緒に）", "is-extra");
     hours.dataset.hours = "";
     head.append(hours);
   }
   if (b.filtered) head.append(tag("span", "cm-evm-filtered", "絞り込み中の行だけ"));
-  head.append(tag("span", "cm-evm-space"), seg, button(b.detail ? "閉じる" : "詳しく", "detail"));
-  const terms = button("用語", "terms", "用語の説明。SPI や EAC などの意味と計算のしかた");
+  head.append(tag("span", "cm-evm-space"), seg, button(b.detail ? "閉じる" : "詳しく", "detail", "", "is-extra"));
+  const terms = button("用語", "terms", "用語の説明。SPI や EAC などの意味と計算のしかた", "is-extra");
   terms.setAttribute("aria-label", "用語の説明");
   terms.setAttribute("aria-expanded", String(b.terms));
   head.append(terms);
   head.append(button("自分の実績を入れる", "log", "週ごと・作業ごとに、かけた時間を入れる。実績工数は全員の合計になる"));
   if (b.canRecord) {
-    const judge = button("Copilotで評価", "judge", "指標ごとに、青・黄・赤と理由を Copilot に付けてもらう（絞り込みに関係なく全体を評価）");
+    const judge = button("Copilotで評価", "judge", "指標ごとに、青・黄・赤と理由を Copilot に付けてもらう（絞り込みに関係なく全体を評価）", "is-extra");
     judge.dataset.judge = "";
     head.append(judge);
-    const record = button("この時点を記録", "record", "今の PV・EV・AC を、下の「推移の記録」の表に1行足す（絞り込みに関係なく全体を記録）");
+    const record = button("この時点を記録", "record", "今の PV・EV・AC を、下の「推移の記録」の表に1行足す（絞り込みに関係なく全体を記録）", "is-extra");
     record.dataset.record = "";
     head.append(record);
   }
+  const others = tag("button", "cm-evm-others", "ほかの操作") as HTMLButtonElement;
+  others.type = "button";
+  // 帯は描き直しで中身だけが替わるので、開いているかは残り続ける .cm-evm の側に付ける
+  others.onclick = () => others.closest(".cm-evm")?.classList.toggle("is-all");
+  head.append(others);
   root.append(head);
 
   if (b.money && !b.priced) {

@@ -84,7 +84,7 @@ test("印刷すると題名と本文だけになり、長いページも最後�
   const text = (await page.evaluate("window.printed")) as string;
   expect(text).toContain("段落1\n");
   expect(text).toContain("段落120\n");
-  expect(await page.evaluate("window.fill")).toBe("rgb(240, 241, 254)");
+  expect(await page.evaluate("window.fill")).toBe("rgb(255, 244, 227)");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await page.emulateMedia({ media: "print" });
   for (const cls of [".topbar", ".sidebar", ".page-meta"]) await expect(page.locator(cls)).toBeHidden();
