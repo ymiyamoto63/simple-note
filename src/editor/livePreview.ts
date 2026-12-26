@@ -8,7 +8,11 @@ import { readItem } from "../note/listEdit";
 import { envOf } from "./env";
 import { footnoteText } from "./footnote";
 import { okfRange } from "./okf";
-import { CodeCopyWidget } from "./codeCopy";
+import { CodeTools } from "./codeCopy";
+import { hasWideLine } from "./codeView";
+import { noWrap } from "./codeWrap";
+import { hiddenLists } from "./doneList";
+import { loadToggleState, setToggle } from "./toggles";
 import { BulletWidget, CalloutWidget, CheckboxWidget, HangWidget, HrWidget, ImageWidget, ProgressWidget } from "./widgets";
 
 /**
@@ -71,13 +75,14 @@ function build(view: EditorView): DecorationSet {
 
   /** 進み具合を数え終えた箇条書きの最後の行（同じ箇条書きを何度も数えない） */
   let counted = 0;
+  let hidden: Set<number> | null = null;
   const progress = (pos: number) => {
     const line = doc.lineAt(pos).number;
     if (line <= counted) return;
     const p = listProgress((i) => doc.line(i + 1).text, doc.lines, line - 1);
     if (!p) return;
     counted = p.to + 1;
-    if (p.total < 2) return;
+    if (p.total < 2 || (hidden ??= hiddenLists(state)).has(p.first)) return;
     const end = doc.line(p.first + 1).to;
     if (view.visibleRanges.some((r) => end >= r.from && end <= r.to)) {
       out.push(Decoration.widget({ widget: new ProgressWidget(p.done, p.total), side: 1 }).range(end));
@@ -293,7 +298,7 @@ function build(view: EditorView): DecorationSet {
               const cls = l === first ? "cm-code cm-code-first" : l === last ? "cm-code cm-code-last" : "cm-code";
               out.push(lineDeco(hidden.has(l) ? `${cls} cm-code-fence` : cls).range(doc.line(l).from));
             }
-            out.push(Decoration.widget({ widget: new CodeCopyWidget(), side: -1 }).range(node.from));
+            out.push(Decoration.widget({ widget: new CodeTools(node.from === doc.line(first).from && last - first > 1 && hasWideLine(doc, first + 1, last - 1), state.field(noWrap, false) ?? false), side: -1 }).range(node.from));
             return editing ? undefined : false;
           }
           case "CodeInfo":
@@ -326,7 +331,7 @@ export const livePreview = ViewPlugin.fromClass(
       this.decorations = safeBuild(view, () => Decoration.none);
     }
     update(u: ViewUpdate) {
-      if (u.docChanged || u.viewportChanged || u.selectionSet || u.focusChanged || u.transactions.some((tr) => tr.effects.some((e) => e.is(redraw))) || syntaxTree(u.startState) !== syntaxTree(u.state)) {
+      if (u.docChanged || u.viewportChanged || u.selectionSet || u.focusChanged || u.transactions.some((tr) => tr.effects.some((e) => e.is(redraw) || e.is(setToggle) || e.is(loadToggleState))) || u.startState.field(noWrap, false) !== u.state.field(noWrap, false) || syntaxTree(u.startState) !== syntaxTree(u.state)) {
         const before = this.decorations;
         this.decorations = safeBuild(u.view, () => before.map(u.changes));
       }

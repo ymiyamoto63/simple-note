@@ -10,6 +10,8 @@ import { tableEditing } from "../features/tables/editor/tableEdit";
 import { tableTab } from "../features/tables/editor/tableTab";
 import { TableWidget } from "../features/tables/editor/tableWidget";
 import { readEmbed } from "../note/section";
+import { codeDeco, codeViewChanged } from "./codeView";
+import { doneDeco } from "./doneList";
 import { EmbedWidget } from "./embed";
 import { findInBlocks, foundHere } from "./findInBlocks";
 import { markClass, marksField, marksIn } from "./marks";
@@ -74,6 +76,7 @@ function compute(state: EditorState): Blocks {
   }
 
   const sameHeader = new Map<string, number>();
+  const sameCode = new Map<string, number>();
   tree.iterate({
     from: body,
     enter: (node) => {
@@ -97,7 +100,11 @@ function compute(state: EditorState): Blocks {
       }
       if (node.name === "FencedCode") {
         const info = node.node.getChild("CodeInfo");
-        if (!info || doc.sliceString(info.from, info.to).trim().toLowerCase() !== "mermaid") return false;
+        if (!info || doc.sliceString(info.from, info.to).trim().toLowerCase() !== "mermaid") {
+          const deco = codeDeco(state, node.node, sameCode, inside);
+          if (!isCollapsed(node.from)) out.push(...deco);
+          return false;
+        }
         const from = doc.lineAt(node.from).from;
         const to = doc.lineAt(node.to).to;
         if (isCollapsed(from) || inside(from, to)) return false;
@@ -108,13 +115,16 @@ function compute(state: EditorState): Blocks {
       }
     },
   });
+  const done = doneDeco(state, inside, isCollapsed);
+  out.push(...done);
+  atomic.push(...done.filter((d) => d.to > d.from));
   return { deco: Decoration.set(out, true), atomic: Decoration.set(atomic, true), toggles };
 }
 
 export const blocksField = StateField.define<Blocks>({
   create: compute,
   update(v, tr) {
-    if (tr.docChanged || tr.selection || tr.effects.some((e) => e.is(setToggle) || e.is(loadToggleState) || e.is(hideRaw)) || tr.startState.field(marksField) !== tr.state.field(marksField) || tr.startState.field(cursorPlaced) !== tr.state.field(cursorPlaced) || tr.startState.field(foundHere) !== tr.state.field(foundHere) || syntaxTree(tr.startState) !== syntaxTree(tr.state)) return compute(tr.state);
+    if (tr.docChanged || tr.selection || tr.effects.some((e) => e.is(setToggle) || e.is(loadToggleState) || e.is(hideRaw)) || tr.startState.field(marksField) !== tr.state.field(marksField) || tr.startState.field(cursorPlaced) !== tr.state.field(cursorPlaced) || tr.startState.field(foundHere) !== tr.state.field(foundHere) || codeViewChanged(tr.startState, tr.state) || syntaxTree(tr.startState) !== syntaxTree(tr.state)) return compute(tr.state);
     return v;
   },
   provide: (f) => [EditorView.decorations.from(f, (v) => v.deco), EditorView.atomicRanges.of((view) => view.state.field(f).atomic)],

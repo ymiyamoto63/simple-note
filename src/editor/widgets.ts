@@ -4,6 +4,7 @@ import { WidgetType, type EditorView } from "@codemirror/view";
 import { cheer, strike } from "../kit/feel";
 import { isRun, listDone } from "../../shared/tasks";
 import { stampLine } from "../features/runs/domain/runs";
+import { openListMenu } from "./doneList";
 import { envOf } from "./env";
 
 /** pos にある [ ] / [x] を書き換える */
@@ -58,8 +59,17 @@ export class ProgressWidget extends WidgetType {
   eq(o: ProgressWidget) {
     return o.done === this.done && o.total === this.total;
   }
-  toDOM() {
+  toDOM(view: EditorView) {
     const s = document.createElement("span");
+    s.setAttribute("role", "button");
+    s.tabIndex = 0;
+    const open = (e: Event) => {
+      e.preventDefault();
+      openListMenu(view, s);
+    };
+    s.onmousedown = (e) => e.preventDefault(); // カーソルを動かさない
+    s.onclick = open;
+    s.onkeydown = (e) => (e.key === "Enter" || e.key === " ") && open(e);
     s.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><circle cx="8" cy="8" r="6" pathLength="100"/></svg><span></span>';
     this.updateDOM(s);
     return s;
@@ -67,13 +77,13 @@ export class ProgressWidget extends WidgetType {
   /** 作り直さず数だけ変えると、輪が前の位置から伸びる */
   updateDOM(s: HTMLElement) {
     s.className = "cm-progress" + (this.done === this.total ? " is-full" : "");
-    s.title = `${this.total}件のうち${this.done}件が完了`;
+    s.title = `${this.total}件のうち${this.done}件が完了${this.done ? "。押すと、済んだ項目を隠すか、まとめて外せます" : ""}`;
     s.style.setProperty("--left", String(100 - (this.done / this.total) * 100));
     s.lastElementChild?.replaceChildren(`${this.done}/${this.total}`);
     return true;
   }
   ignoreEvent() {
-    return false;
+    return true;
   }
 }
 

@@ -20,6 +20,7 @@ type Props = {
   /** リンクをコピーした直後か */
   copied: boolean;
   onCopyLink: () => Promise<boolean>;
+  onFind: () => void;
   onHistory: () => void;
   onFiles: () => void;
   onSlides: () => void;
@@ -112,7 +113,7 @@ export function PageMenu(props: Props) {
   );
 }
 
-function groupsOf({ page, onCopyLink, onHistory, onFiles, onSlides, onTakeOut, onEditInfo, onPrint, onCopilot }: Props): Group[] {
+function groupsOf({ page, onCopyLink, onFind, onHistory, onFiles, onSlides, onTakeOut, onEditInfo, onPrint, onCopilot }: Props): Group[] {
   const { id } = page;
   const kind = pageKind(page);
   const watched = isWatched(page);
@@ -120,6 +121,7 @@ function groupsOf({ page, onCopyLink, onHistory, onFiles, onSlides, onTakeOut, o
     {
       actions: [
         { main: true, label: COPY, keys: "link url りんく URL 共有 きょうゆう コピー", run: () => void onCopyLink().then((ok) => ok && toast("リンクをコピーしました")) },
+        { main: true, label: "ページ内を検索", keys: "find けんさく 検索 置換 ちかん 探す さがす", run: onFind },
         { main: true, label: "履歴", keys: "history りれき 前の版 バージョン 版", run: onHistory },
         {
           main: true,

@@ -3,12 +3,16 @@ import { type Command, EditorView, type KeyBinding, ViewPlugin, keymap, drawSele
 import { defaultKeymap, history, historyField, historyKeymap, indentWithTab, isolateHistory, redo, undo } from "@codemirror/commands";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { languages } from "@codemirror/language-data";
-import { HighlightStyle, syntaxHighlighting, foldGutter, foldKeymap, indentOnInput, bracketMatching } from "@codemirror/language";
+import { syntaxHighlighting, foldGutter, foldKeymap, indentOnInput, bracketMatching } from "@codemirror/language";
 import { type CompletionSource, autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } from "@codemirror/autocomplete";
 import { closeSearchPanel, openSearchPanel, searchKeymap, highlightSelectionMatches } from "@codemirror/search";
 import { finishCell } from "../features/tables/editor/tableEdit";
 import { searchPanel } from "./searchPanel";
-import { tags as t } from "@lezer/highlight";
+import { highlight } from "./highlight";
+import { codeView, printCode, revealCode } from "./codeView";
+import { revealDone } from "./doneList";
+import { dragLines } from "./dragLines";
+import { sameWords } from "./sameWords";
 import { editorEnv, type EditorEnv, envOf } from "./env";
 import { smallestChange } from "./change";
 import { copyHtml } from "./copyHtml";
@@ -43,24 +47,6 @@ import { FORMATS, formatting } from "./format";
 import { getTheme, onThemeChange } from "../kit/theme";
 import { isBlankNote } from "../note/newNote";
 import { downloadUrl } from "../kit/downloadUrl";
-
-const highlight = HighlightStyle.define([
-  { tag: t.heading, fontWeight: "700" },
-  { tag: t.strong, fontWeight: "700" },
-  { tag: t.emphasis, fontStyle: "italic" },
-  { tag: t.strikethrough, textDecoration: "line-through" },
-  { tag: t.link, class: "tok-link" },
-  { tag: t.url, class: "tok-url" },
-  { tag: t.monospace, class: "tok-mono" },
-  { tag: t.keyword, class: "tok-keyword" },
-  { tag: [t.string, t.special(t.string)], class: "tok-string" },
-  { tag: t.comment, class: "tok-comment" },
-  { tag: [t.number, t.bool, t.atom], class: "tok-number" },
-  { tag: [t.function(t.variableName), t.propertyName], class: "tok-fn" },
-  { tag: [t.typeName, t.className], class: "tok-type" },
-  { tag: t.processingInstruction, class: "tok-meta" },
-  { tag: t.meta, class: "tok-meta" },
-]);
 
 /** クリックでリンクを開く（ページ内は遷移、外部は新しいタブ）。Ctrl/⌘ を押しながらか中ボタンなら、ページも新しいタブ */
 const linkClicks = EditorView.domEventHandlers({
@@ -142,6 +128,7 @@ function writing(opts: { env: EditorEnv; preview: Extension; undoKeys: readonly 
     pasteHandlers,
     linkPreview,
     moveLines,
+    sameWords,
     copilotMenu,
     formatting,
     lists,
@@ -185,12 +172,14 @@ const preview: Extension = [
     },
   }),
   openState,
+  codeView,
   livePreview,
   listHome,
   terms,
   marks,
   blocks,
   copyHtml,
+  dragLines,
 ];
 
 export function createEditor(opts: { parent: HTMLElement; doc: string; env: EditorEnv; /** saveState で控えた、前に開いていた時の状態 */ saved?: unknown; onChange: (doc: string) => void; onFocusTitle?: () => void }) {
@@ -313,7 +302,7 @@ export const openFind = (view: EditorView) => openSearchPanel(view);
 export const clearHits = (view: EditorView) => view.dispatch({ effects: setHits.of([]) });
 
 /** pos を隠しているトグルと、畳んだ見出しを開く */
-const unhide = (view: EditorView, pos: number) => [...revealEffects(view.state, pos), ...unfoldAt(view.state, pos)];
+const unhide = (view: EditorView, pos: number) => [...revealEffects(view.state, pos), ...revealCode(view.state, pos), ...revealDone(view.state, pos), ...unfoldAt(view.state, pos)];
 
 /** 指定の行を画面の上の方に出す（目次・見出しへのリンク用）。カーソルは動かさない */
 export function scrollToLine(view: EditorView, line: number) {
@@ -364,7 +353,7 @@ export async function prepareForPrint(view: EditorView) {
   finishCell(view);
   closeSearchPanel(view);
   view.contentDOM.blur(); // カーソルのある行の記号（# など）を隠す
-  view.dispatch({ effects: [hideRaw.of(null), setHits.of([])] });
+  view.dispatch({ effects: [hideRaw.of(null), setHits.of([]), printCode.of(true)] });
   full(true);
   const waiting = () => {
     const imgs = [...view.contentDOM.querySelectorAll("img")];
@@ -374,7 +363,10 @@ export async function prepareForPrint(view: EditorView) {
   const end = Date.now() + 5000;
   do await sleep(150);
   while (Date.now() < end && waiting());
-  return () => full(false);
+  return () => {
+    view.dispatch({ effects: printCode.of(false) });
+    full(false);
+  };
 }
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
